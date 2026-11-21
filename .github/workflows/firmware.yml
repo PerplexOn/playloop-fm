@@ -39,13 +39,18 @@ jobs:
           python3 firmware/bsp/tools/fm1pkg.py firmware/bsp/examples/hwtest/build/hwtest.bin build/loader/ota.bin \
             build/hwtest.fwsc --product FM-1_1200
           ls -la build/*.fwsc
-      - name: Start-up code (for the log)
+      - name: Image layout (for the log)
         run: |
-          awk '/<_start>:/,0' build/playloop.dis | head -60
-          echo ----- fm1_cstart
-          awk '/<fm1_cstart>:/{p=1} p{print; if (++n > 140) exit}' build/playloop.dis
-          echo ----- pl_fm1_main
-          awk '/<pl_fm1_main>:/{p=1} p{print; if (++n > 120) exit}' build/playloop.dis
+          TC=$HOME/.jieli/toolchain/common/bin
+          $TC/objdump -h build/playloop.elf
+          $TC/objdump -t build/playloop.elf | grep -E " (_start|_etext|_rt_load|_rt_start|_rt_end|_data_load|_data_start|_data_end|_bss_start|_bss_end|_pool_start|_pool_end|fm1_cstart|pl_fm1_main|fm1_vectors|_vectors|isr_alnk0|isr_timer5|fm1_fault|bootguard)$"
+          echo ----- hwtest
+          $TC/objdump -h firmware/bsp/examples/hwtest/build/hwtest/hwtest.elf
+          echo ----- first code
+          sed -n '1,80p' build/playloop.dis
+          echo ----- cstart
+          grep -n -A90 'fm1_cstart>:' build/playloop.dis | head -100
+          xxd build/playloop.bin | head -8
       - uses: actions/upload-artifact@v5
         with:
           name: playloop-fm-firmware
