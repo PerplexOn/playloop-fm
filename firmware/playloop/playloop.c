@@ -6,7 +6,7 @@
 #define PL_VERSION "1.0"
 #endif
 #ifndef FELUCCA_ID
-#define FELUCCA_ID "FM-1_PLAYLOOP"   /* the package identity the installer sees (== the .fwsc marker) */
+#define FELUCCA_ID "FM-1_970"   /* the package identity the installer sees (== the .fwsc marker): MODEL_NUMBER */
 #endif
 #define FELUCCA_FLASH 1              /* the flash driver: songs, user sounds, settings */
 #define FELUCCA_OTA 1                /* the M-UPGRADE update entry: the installer can replace PlayLoop (back to Felucca or stock) */

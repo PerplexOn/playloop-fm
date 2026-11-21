@@ -46,7 +46,7 @@ SDK_SHA256 = {
     "cfg_tool.bin": "276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b",
     "cfg/eq_cfg_hw.bin": "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d",
 }
-PRODUCT = "FM-1_PLAYLOOP"           # package identity (firmware/playloop/playloop.c FELUCCA_ID)
+PRODUCT = "FM-1_970"                # package identity, MODEL_NUMBER as the updaters parse it (== playloop.c FELUCCA_ID)
 VERSION = None
 DIAG = False                         # --diag: start-up stages drawn on the screen
 # the app's units: the sound engine at -O2 (the audio interrupt), everything else -Os
@@ -313,6 +313,8 @@ def main():
     for rel, sha in SDK_SHA256.items():
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
             print(f"warning: SDK {rel} differs from AC79NN_SDK_V1.2.1; the package will not match the reference")
+    if not re.fullmatch(r"FM-1_\d+", PRODUCT):
+        raise SystemExit(f"identity {PRODUCT!r}: the updaters need FM-1_<number>")
     OUT.mkdir(parents=True, exist_ok=True)
     ota = build_loader()
     img, syms, dis, rt = build_app()

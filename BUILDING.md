@@ -18,7 +18,7 @@ export AC79_SDK=/pfad/zum/AC79NN_SDK_V1.2.1
 ```
 
 Ergebnis in `build/`: `playloop.bin` (App), `loader/ota.bin` (Update-Loader aus Felucca) und
-`playloop.fwsc` (installierbares Paket, Kennung `FM-1_PLAYLOOP`).
+`playloop.fwsc` (installierbares Paket, Kennung `FM-1_970`).
 
 Der Build prüft selbst: keine offenen Symbole (keine libm/compiler-rt), RAM- und Pool-Reserve,
 keine direkten Registerzugriffe im `app/`-Code. Compiler-Flags wie bei Felucca: `-mcpu=r3 -mfprev1
