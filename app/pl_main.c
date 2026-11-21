@@ -27,20 +27,25 @@ static void demo_pattern(void)
 void pl_app_init(float sample_rate, uint32_t ms)
 {
     eng_init(sample_rate);
+    PL_DIAG_MARK(5);
     SET.palette = 0; SET.invert = 0; SET.leds = 1; SET.sync = 0;
     SET.rnd_style = 0; SET.rnd_density = 4; SET.lib_open = 0;
     song_new();
+    PL_DIAG_MARK(6);
     if (!store_boot()) demo_pattern();
+    PL_DIAG_MARK(7);
     RNG.s ^= ms * 2654435761u + 1u;
     seq_init();
     kit_send_all();
     mix_send();
     eng_set_sync_out(SET.sync == 1);
+    PL_DIAG_MARK(8);
     plat_set_palette(SET.palette, SET.invert);
     plat_set_leds_level(SET.leds);
     ui_init();
     now_ms = ms;
     splash_start(ms);
+    PL_DIAG_MARK(9);
 }
 
 static float master_gain(uint16_t pot)   /* the MASTER pot: an audio taper */

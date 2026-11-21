@@ -220,6 +220,30 @@ static void lcd_solid(uint16_t c)            /* crash and update screens */
     lcd_full = 1;
 }
 
+#ifdef PL_DIAG
+/* Diagnostic build: each start-up stage draws one square (6 per row, stage 1 at the top left), so a photo
+ * of the screen says where the start stops. Squares come from a RAM row (as felucca-bsp's hwtest draws);
+ * square 2 alone comes from the pool, the buffer the app's screen uses. */
+static uint16_t diag_row[GW];
+static void diag_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c, int from_pool)
+{
+    uint32_t i;
+    uint16_t *src = from_pool ? strip[0] : diag_row;
+    c = swap16(c);
+    for (i = 0; i < w; i++) src[i] = c;
+    lcd_window(x, y, x + w - 1u, y + h - 1u);
+    for (i = 0; i < h; i++) lcd_data_wait(src, w * 2u);
+}
+void plat_diag(int stage)
+{
+    static const uint16_t C[6] = {0xF800, 0x07E0, 0x001F, 0xFFE0, 0x07FF, 0xF81F};
+    uint32_t k = (uint32_t)(stage - 1), x = 6u + (k % 6u) * 39u, y = 6u + (k / 6u) * 39u;
+    fm1_wdt_feed();
+    diag_rect(x, y, 33, 33, C[k % 6u], stage == 2);
+    fm1_delay_ms(150);
+}
+#endif
+
 /* ------------------------------------------------------------ LEDs */
 static uint8_t led_col[NLEDS], led_bit[NLEDS];
 static uint8_t leds_level = 1;
@@ -435,10 +459,20 @@ static void pl_fm1_main(void)
         flash_ok = id == 0x856014u || id == 0xB36014u;   /* the two 1 MiB parts FM-1s have */
         irq_restore(f);
     }
+#ifdef PL_DIAG
+    lcd_init();                              /* the screen first, so every later stage can show */
+    lcd_solid(0x0000);
+    fm1_lcd_backlight(1);
+    plat_diag(1);
+    plat_diag(2);
+#endif
     if (flash_ok) ota_boot_cleanup();        /* what an interrupted update left behind */
+    PL_DIAG_MARK(3);
+#ifndef PL_DIAG
     lcd_init();
     lcd_solid(0x0000);
     fm1_lcd_backlight(1);
+#endif
     fm1_input_init();
     fm1_adc_init();
     leds_map();
@@ -448,13 +482,33 @@ static void pl_fm1_main(void)
         if (a >= 0) pot_sm = a * 16;
         inp.master = (uint16_t)(pot_sm / 16);
     }
+    PL_DIAG_MARK(4);
     pl_app_init(FS_HZ, 0);
     audio_silence();
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+    PL_DIAG_MARK(10);
     usb_start();
+    PL_DIAG_MARK(11);
     fm1_timer5_start(isr_timer5, 4);         /* above ALNK0 (3): the scan nests into the render */
     fm1_guard_lock_top();
     fm1_irq_enable_all();
+    PL_DIAG_MARK(12);
+#ifdef PL_DIAG
+    {   /* 13: the timer runs, 14: the audio interrupt renders, 15: one app frame and the LEDs; then the app */
+        uint32_t t0 = fm1_ms, e0 = eng_now(), i;
+        for (i = 0; i < 400000u && fm1_ms - t0 < 200u; i++) fm1_wdt_feed();
+        if (fm1_ms - t0 >= 200u) plat_diag(13);
+        for (i = 0; i < 400000u && eng_now() == e0; i++) { fm1_wdt_feed(); fm1_delay_ms(1); }
+        if (eng_now() != e0) plat_diag(14);
+        input_read(fm1_ms);
+        pl_app_frame(&inp, fm1_ms);
+        leds_out();
+        plat_diag(15);
+        fm1_delay_ms(5000);
+        fm1_wdt_feed();
+        lcd_full = 1;
+    }
+#endif
 
     for (;;) {
         uint32_t m = fm1_ms;
@@ -489,7 +543,11 @@ void fm1_cstart(void)
     fm1_cpu1_stop();                             /* a second core left running by another firmware */
     fm1_time_init();
     fm1_reset_reason();
+#ifdef PL_DIAG
+    fm1_wdt_arm(0x0F);                           /* 32 s: time to read the screen */
+#else
     fm1_wdt_arm(0x0D);
+#endif
     if (bootguard.magic != BOOTGUARD_MAGIC) {
         bootguard.magic = BOOTGUARD_MAGIC;
         bootguard.failed = 0;

@@ -48,6 +48,7 @@ SDK_SHA256 = {
 }
 PRODUCT = "FM-1_PLAYLOOP"           # package identity (firmware/playloop/playloop.c FELUCCA_ID)
 VERSION = None
+DIAG = False                         # --diag: start-up stages drawn on the screen
 # the app's units: the sound engine at -O2 (the audio interrupt), everything else -Os
 APP_UNITS = ["pl_engine.c", "pl_gfx.c", "pl_data.c", "pl_rand.c", "pl_seq.c", "pl_lab.c", "pl_undo.c",
              "pl_store.c", "pl_ui.c", "pl_draw.c", "pl_splash.c", "pl_main.c"]
@@ -184,6 +185,8 @@ def build_app():
     flags = [*CFLAGS, *FPU, *HAL_INC, "-Iapp", "-Ifirmware/playloop", "-DPL_FM1=1", f'-DFELUCCA_ID="{PRODUCT}"']
     if VERSION:
         flags.append(f'-DPL_VERSION="{VERSION}"')
+    if DIAG:
+        flags.append("-DPL_DIAG=1")
     units = [("cc", "-c", hal_file("crt0.S"), "-o", OUT / "crt0.o"),
              ("cc", "-c", hal_file("fm1_vec.S"), "-o", OUT / "fm1_vec.o"),
              ("cc", "-c", hal_file("fm1_isr.S"), "-o", OUT / "fm1_isr.o"),
@@ -291,12 +294,14 @@ def mmio_check():
 
 
 def main():
-    global PRODUCT, VERSION
+    global PRODUCT, VERSION, DIAG
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: version string vX.Y in the package name")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
+    ap.add_argument("--diag", action="store_true", help="diagnostic build: each start-up stage drawn on the screen")
     a = ap.parse_args()
-    name = "playloop.fwsc"
+    DIAG = a.diag
+    name = "playloop-diag.fwsc" if a.diag else "playloop.fwsc"
     if a.release:
         if not re.fullmatch(r"\d+\.\d+(\.\d+)?(-[A-Za-z0-9]+)?", a.release):
             raise SystemExit(f"--release {a.release}: use X.Y or X.Y.Z")

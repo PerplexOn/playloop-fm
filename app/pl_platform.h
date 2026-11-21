@@ -22,6 +22,14 @@ int plat_flash_read(int sector, uint32_t off, void *dst, uint32_t n);
 int plat_flash_erase(int sector);
 int plat_flash_prog(int sector, uint32_t off, const void *src, uint32_t n);
 
+/* diagnostic build only (build.py --diag): the target marks each start-up stage on the screen */
+#ifdef PL_DIAG
+void plat_diag(int stage);
+#define PL_DIAG_MARK(n) plat_diag(n)
+#else
+#define PL_DIAG_MARK(n) ((void)0)
+#endif
+
 /* the two-colour palettes (RGB565): ink, paper */
 static const uint16_t PL_PALETTES[6][2] = {
     {0x3186, 0xB596},                    /* PLAYDATE: the memory LCD's dark grey on silver */

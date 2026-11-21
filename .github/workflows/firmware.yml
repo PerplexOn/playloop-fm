@@ -29,7 +29,8 @@ jobs:
       - name: Build firmware
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
-          ./build.sh
+          ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
+          ./build.sh                    # playloop.fwsc
           ls -la build
       - uses: actions/upload-artifact@v5
         with:
