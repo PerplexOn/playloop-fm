@@ -10,28 +10,28 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Host simulator tests
         run: |
           cd host && ./build.sh
           ./sim t_func.txt
           ./sim t_save0.txt > /dev/null && ./sim t_load.txt
       - name: JieLi toolchain and AC79 SDK (cached)
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.jieli
-          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'firmware/bsp/tools/get_sdk.sh') }}
+          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'tools/ci_fetch_sdk.sh') }}
       - name: Fetch toolchain and SDK
         run: |
           sudo apt-get install -y -q libtinfo5 libncurses5 || true
           [ -e ~/.jieli/toolchain ] || tools/get_toolchain.sh
-          [ -f ~/.jieli/ac79-sdk/cpu/wl82/tools/uboot.boot ] || sh firmware/bsp/tools/get_sdk.sh ~/.jieli/ac79-sdk
+          tools/ci_fetch_sdk.sh ~/.jieli/ac79-sdk
       - name: Build firmware
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
           ./build.sh
           ls -la build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: playloop-fm-firmware
           path: |
