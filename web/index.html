@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlayLoop FM emulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday instrument: the device is the page, quiet around it
+   IDEA the M-VAVE FM-1 itself, laid out from Felucca's measured panel photo (1750 x 1050)
+   PICTURE the whole panel: screen, seven encoders, fourteen buttons, 27 keys with their LEDs
+   COLOUR charcoal body #1d1f22, silver print #c9ccd1, LED amber #ffb347, desk ground #0e0f11
+   TYPE Space Grotesk for the printed labels, Inter for the notes
+   LAYOUT device full width on top; shortcuts and notes in two columns under it, stacked on a phone */
+:root{color-scheme:dark;--bg:#0e0f11;--ink:#e6e7ea;--dim:#8d929b;--body:#1d1f22;--edge:#2b2e33;--print:#c9ccd1;--led:#ffb347}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1500px;margin:0 auto;padding:16px max(2vw,12px) 32px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin:4px 4px 12px}
+h1{font:700 clamp(24px,3vw,34px)/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--dim)}
+.dev{position:relative;width:100%;aspect-ratio:1750/1050;background:linear-gradient(180deg,#25282c,#1b1d20 60%,#17191b);border-radius:2.2%/3.6%;box-shadow:0 1px 0 #3a3e44 inset,0 18px 40px #000a;user-select:none;-webkit-user-select:none;touch-action:none}
+.dev>*{position:absolute}
+.lbl{font:500 clamp(7px,.8vw,12px)/1 "Space Grotesk",sans-serif;color:var(--print);text-align:center;white-space:nowrap;transform:translate(-50%,0);pointer-events:none}
+.enc{border-radius:50%;background:radial-gradient(circle at 40% 32%,#4a4e55,#202326 62%,#141518);box-shadow:0 3px 6px #000c,0 0 0 2px #0b0c0d;cursor:ns-resize}
+.enc i{position:absolute;left:calc(50% - 1.5px);top:8%;width:3px;height:28%;background:#e9ebee;border-radius:2px;transform-origin:50% 150%}
+.btn{border-radius:18%;background:linear-gradient(180deg,#3a3d42,#2a2c30);box-shadow:0 2px 0 #0a0b0c,0 0 0 1px #0a0b0c;cursor:pointer;display:grid;place-items:center}
+.btn b{font:600 clamp(6px,.75vw,11px)/1 "Space Grotesk",sans-serif;color:var(--print)}
+.btn.dn,.key.dn{transform:translateY(1px);filter:brightness(1.25)}
+.led{position:absolute;width:16%;aspect-ratio:1;border-radius:50%;left:42%;top:8%;background:var(--led);opacity:0;box-shadow:0 0 6px 2px var(--led)}
+.scr{background:#000;border-radius:2px;box-shadow:0 0 0 6px #0b0c0d,0 0 0 7px #34373c}
+.scr canvas{width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.keys{left:5.2%;top:55.7%;width:89.2%;height:34.9%}
+.key{position:absolute;border-radius:0 0 8px 8px;cursor:pointer}
+.key.w{background:linear-gradient(180deg,#d9dadc,#c4c6c9);box-shadow:0 3px 0 #8d9096,0 0 0 1px #4d5056 inset}
+.key.b{background:linear-gradient(180deg,#2d3034,#1a1c1f);box-shadow:0 3px 0 #000,0 0 0 1px #000;z-index:2}
+.key .led{top:auto;bottom:9%;width:28%;left:36%}
+.key.b .led{bottom:12%}
+.key s{position:absolute;left:0;right:0;bottom:24%;text-align:center;text-decoration:none;font:700 clamp(7px,.8vw,12px)/1 "Space Grotesk",sans-serif;color:#40444b}
+.key.b s{color:#9aa0a8;bottom:30%}
+.pot{border-radius:50%;background:radial-gradient(circle at 40% 30%,#5a5e66,#26282c 65%);box-shadow:0 3px 6px #000c,0 0 0 2px #0b0c0d;cursor:ns-resize}
+.pot i{position:absolute;left:calc(50% - 2px);top:6%;width:4px;height:30%;background:var(--led);border-radius:2px;transform-origin:50% 147%}
+#power{inset:0;display:grid;place-items:center;background:#0e0f11d9;border-radius:inherit;z-index:5;cursor:pointer}
+#power div{text-align:center}
+#power b{display:block;font:700 clamp(18px,2.4vw,30px)/1.1 "Space Grotesk",sans-serif}
+#power span{color:var(--dim)}
+#big{display:none;width:min(100%,480px);aspect-ratio:1;margin:0 auto 12px;image-rendering:pixelated;image-rendering:crisp-edges;border-radius:4px;box-shadow:0 0 0 6px #0b0c0d,0 0 0 7px #34373c}
+@media (max-width:700px){#big{display:block}}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px 28px;margin-top:22px}
+.info h2{font:700 18px/1.2 "Space Grotesk",sans-serif;margin:0 0 6px}
+.info dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 12px;margin:0}
+.info dt{color:var(--led);font-weight:600;white-space:nowrap}
+.info dd{margin:0;color:#c2c5cb}
+.info p{margin:0 0 6px;color:#c2c5cb}
+kbd{font:600 12px/1 Inter,sans-serif;background:#26292d;border:1px solid #3a3e44;border-bottom-width:2px;border-radius:4px;padding:2px 5px;color:#e6e7ea}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tools button{font:600 14px/1 Inter,sans-serif;color:var(--ink);background:#26292d;border:1px solid #3a3e44;border-radius:8px;padding:12px 14px;min-height:44px;cursor:pointer}
+.tools button:focus-visible,.btn:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.btn.dn,.key.dn{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>PlayLoop FM</h1><p>Die FM-1-Firmware im Browser: derselbe C-Code, nach WebAssembly übersetzt.</p></header>
+<canvas id="big" width="240" height="240"></canvas>
+<div class="dev" id="dev">
+  <div id="power"><div><b>Einschalten</b><span>klicken zum Starten (mit Ton)</span></div></div>
+</div>
+<div class="tools"><button id="reset" type="button">Neu starten</button><button id="wipe" type="button">Gespeicherte Songs löschen</button></div>
+<section class="info">
+  <div>
+    <h2>Am Gerät</h2>
+    <dl>
+      <dt>Weiße Tasten</dt><dd>die 16 Steps: tippen setzt oder löscht eine Note, halten + Knopf drehen bearbeitet sie</dd>
+      <dt>K S H P</dt><dd>erste vier schwarze Tasten: Spur wählen und anhören; mit REC live einspielen</dd>
+      <dt>1 2 3 4</dt><dd>die vier Sounds der Spur (bei gehaltenen Steps: diesen Sound zuweisen)</dd>
+      <dt>M C U</dt><dd>Mute (M + Spur: diese Spur), C halten löscht, U rückgängig (halten: wiederholen)</dd>
+      <dt>KNOB 1–4</dt><dd>die vier Werte unten im Display</dd>
+      <dt>FX halten</dt><dd>weiße Tasten werden zu 16 Punch-in-Effekten</dd>
+      <dt>SELECT</dt><dd>Tempo · ALGORITHM: alle Sounds morphen · PRESETS: Sounds durchblättern</dd>
+      <dt>Seiten</dt><dd>HOME Steps, SCL Tonhöhe, LFO Groove, ENV Sound (nochmal: Würfeln), EDIT Synth, ARP Zufall, GLO Mix/Setup, SEQ Patterns/Song, SAVE Bibliothek (nochmal: speichern)</dd>
+      <dt>OCT− OCT+</dt><dd>Seite zurück / vor; beide zusammen: Hilfe</dd>
+    </dl>
+  </div>
+  <div>
+    <h2>Computertastatur</h2>
+    <dl>
+      <dt><kbd>1</kbd>…<kbd>8</kbd> <kbd>Q</kbd>…<kbd>I</kbd></dt><dd>Steps 1–8 und 9–16</dd>
+      <dt><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd></dt><dd>Spuren K S H P</dd>
+      <dt><kbd>G</kbd><kbd>H</kbd><kbd>J</kbd><kbd>K</kbd></dt><dd>Sounds 1–4 · <kbd>L</kbd> Mute · <kbd>Ö</kbd> Clear · <kbd>Ä</kbd> Undo</dd>
+      <dt><kbd>Space</kbd> <kbd>Enter</kbd></dt><dd>PLAY, REC · <kbd>Shift</kbd> gehalten: FX</dd>
+      <dt><kbd>Y</kbd>…<kbd>.</kbd></dt><dd>HOME SCL LFO ENV EDIT ARP SEQ GLO SAVE</dd>
+      <dt><kbd>9</kbd> <kbd>0</kbd></dt><dd>OCT− OCT+</dd>
+      <dt>Knöpfe</dt><dd>Mausrad oder hoch/runter ziehen; Pfeile: KNOB 1 (↑↓) und SELECT (←→)</dd>
+    </dl>
+    <p style="margin-top:10px">Songs und eigene Sounds bleiben in diesem Browser gespeichert. Der Ton läuft mit 44,1 kHz über Web Audio; das echte FM-1 spielt dieselben Samples.</p>
+  </div>
+</section>
+</main>
+<script>
+{
+const P = {   /* control boxes in the photo's pixels (Felucca tools/gen_panel_diagram.py) */
+  MASTER:[124,117,219,237], SELECT:[299,117,394,240], PRESETS:[114,287,217,410], ALGORITHM:[286,286,394,413],
+  K1:[919,113,1019,238], K2:[1108,115,1203,238], K3:[1294,112,1389,238], K4:[1477,113,1577,236],
+  FX:[962,319,1037,394], SCL:[1066,318,1141,393], ENV:[1170,318,1245,393], LFO:[1274,318,1349,393], EDIT:[1378,317,1452,392], GLO:[1482,317,1557,392],
+  HOME:[963,421,1038,497], SAVE:[1068,420,1143,496], ARP:[1172,420,1247,496], SEQ:[1276,420,1351,495], PLAY:[1380,419,1455,495], REC:[1483,419,1559,495],
+  'OCT-':[154,461,241,509], 'OCT+':[284,461,371,508], SCREEN:[480,96,856,472]
+};
+const BTN = ['FX','SCL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY','REC','OCT-','OCT+'];
+const ENC = ['SELECT','ALGORITHM','PRESETS','K1','K2','K3','K4'];
+const WHITE = [0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26], BLACK = [1,3,5,8,10,13,15,17,20,22,25];
+const BLBL = ['K','S','H','P','1','2','3','4','M','C','U'];
+const dev = document.getElementById('dev');
+const pct = (b) => `left:${b[0]/17.5}%;top:${b[1]/10.5}%;width:${(b[2]-b[0])/17.5}%;height:${(b[3]-b[1])/10.5}%`;
+const lab = (t, b, dy) => `<span class="lbl" style="left:${(b[0]+b[2])/2/17.5}%;top:${(b[3]+(dy||10))/10.5}%">${t}</span>`;
+let html = '';
+html += `<div class="scr" style="${pct(P.SCREEN)}"><canvas id="scr" width="240" height="240"></canvas></div>`;
+html += `<div class="pot" id="pot" style="${pct(P.MASTER)}"><i></i></div>` + lab('MASTER', P.MASTER);
+ENC.forEach((n, i) => { html += `<div class="enc" data-enc="${i}" style="${pct(P[n])}"><i></i></div>` + lab(n.replace(/^K(\d)$/, 'KNOB $1'), P[n]); });
+BTN.forEach((n, i) => { html += `<div class="btn" data-btn="${i}" style="${pct(P[n])}" tabindex="0"><b>${n.replace('-', '−')}</b><em class="led" style="left:auto;right:6%;top:6%;width:13%"></em></div>`; });
+html += '<div class="keys" id="keys"></div>';
+dev.insertAdjacentHTML('beforeend', html);
+const keys = document.getElementById('keys');
+let kh = '';
+WHITE.forEach((k, i) => { kh += `<div class="key w" data-key="${k}" style="left:${i*100/16+.25}%;width:${100/16-.5}%;top:0;height:100%"><s>${i+1}</s><em class="led"></em></div>`; });
+BLACK.forEach((k, j) => {
+  let wl = 0; WHITE.forEach((w, i) => { if (w < k) wl = i; });
+  kh += `<div class="key b" data-key="${k}" style="left:${(wl+1)*100/16-1.9}%;width:3.8%;top:0;height:58%"><s>${BLBL[j]}</s><em class="led"></em></div>`;
+});
+keys.innerHTML = kh;
+
+const ledEls = [];
+document.querySelectorAll('.btn').forEach(e => { ledEls[+e.dataset.btn] = e.querySelector('.led'); });
+document.querySelectorAll('.key').forEach(e => { ledEls[14 + +e.dataset.key] = e.querySelector('.led'); });
+
+let W = null, ctx = null, proc = null, buttons = 0, keysDown = 0, master = 820, started = false, img = null;
+const sctx = document.getElementById('scr').getContext('2d'), bctx = document.getElementById('big').getContext('2d');
+const now = () => Math.floor(performance.now());
+
+/* the flash: kept in this browser */
+function saveFlash() {
+  try {
+    const b = new Uint8Array(W.memory.buffer, W.emu_flash(), W.emu_flash_size());
+    let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+    localStorage.setItem('playloop-fm-flash', btoa(s));
+  } catch (e) {}
+}
+function loadFlash() {
+  try {
+    const s = localStorage.getItem('playloop-fm-flash');
+    if (!s) return;
+    const raw = atob(s), b = new Uint8Array(W.memory.buffer, W.emu_flash(), W.emu_flash_size());
+    if (raw.length !== b.length) return;
+    for (let i = 0; i < b.length; i++) b[i] = raw.charCodeAt(i);
+  } catch (e) {}
+}
+
+async function boot() {
+  const r = await fetch('playloop.wasm');
+  const { instance } = await WebAssembly.instantiate(await r.arrayBuffer(), {});
+  W = instance.exports;
+  W.emu_flash_blank();
+  loadFlash();
+  try { ctx = new AudioContext({ sampleRate: 44100 }); } catch (e) { ctx = new AudioContext(); }
+  W.emu_init(ctx.sampleRate, now());
+  proc = ctx.createScriptProcessor(1024, 0, 2);
+  proc.onaudioprocess = (ev) => {
+    const n = ev.outputBuffer.length;
+    W.emu_audio(n);
+    ev.outputBuffer.getChannelData(0).set(new Float32Array(W.memory.buffer, W.emu_left(), n));
+    ev.outputBuffer.getChannelData(1).set(new Float32Array(W.memory.buffer, W.emu_right(), n));
+  };
+  proc.connect(ctx.destination);
+  await ctx.resume();
+  img = sctx.createImageData(240, 240);
+  started = true;
+  requestAnimationFrame(loop);
+}
+
+let last = 0, saveAt = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  if (!started || t - last < 15) return;
+  last = t;
+  W.emu_input(buttons, keysDown, master);
+  W.emu_frame(now());
+  img.data.set(new Uint8Array(W.memory.buffer, W.emu_screen(), 240 * 240 * 4));
+  sctx.putImageData(img, 0, 0);
+  if (bctx.canvas.offsetParent) bctx.putImageData(img, 0, 0);
+  const L = new Uint8Array(W.memory.buffer, W.emu_leds(), 41), br = 0.15 + 0.6 * (0.5 - 0.5 * Math.cos(t / 1100 * Math.PI * 2));
+  for (let i = 0; i < 41; i++) if (ledEls[i]) ledEls[i].style.opacity = [0, 0.12, 0.42, br, 1][L[i]] ?? 0;
+  if (W.emu_flash_take_dirty()) saveAt = t + 400;
+  if (saveAt && t > saveAt) { saveAt = 0; saveFlash(); }
+  if (W.emu_uboot()) { started = false; sctx.fillStyle = '#000'; sctx.fillRect(0, 0, 240, 240); }
+}
+
+/* pointer: buttons and keys (multi-touch), encoders and the pot by dragging or the wheel */
+const held = new Map();
+function press(el, on) {
+  if (el.dataset.btn !== undefined) { const b = 1 << +el.dataset.btn; buttons = on ? buttons | b : buttons & ~b; }
+  else { const k = 1 << +el.dataset.key; keysDown = on ? keysDown | k : keysDown & ~k; }
+  el.classList.toggle('dn', on);
+}
+dev.addEventListener('pointerdown', (e) => {
+  if (!started) return;
+  const el = e.target.closest('.btn,.key,.enc,.pot');
+  if (!el) return;
+  e.preventDefault();
+  dev.setPointerCapture(e.pointerId);
+  if (el.matches('.btn,.key')) press(el, true);
+  held.set(e.pointerId, { el, y: e.clientY, acc: 0 });
+});
+dev.addEventListener('pointermove', (e) => {
+  const h = held.get(e.pointerId);
+  if (!h || !h.el.matches('.enc,.pot')) return;
+  h.acc += h.y - e.clientY; h.y = e.clientY;
+  if (h.el.matches('.pot')) { master = Math.max(0, Math.min(1023, master + h.acc * 4)); h.acc = 0; turnPot(); return; }
+  while (Math.abs(h.acc) >= 10) { const d = h.acc > 0 ? 1 : -1; h.acc -= d * 10; turn(+h.el.dataset.enc, d); }
+});
+const up = (e) => { const h = held.get(e.pointerId); if (!h) return; if (h.el.matches('.btn,.key')) press(h.el, false); held.delete(e.pointerId); };
+dev.addEventListener('pointerup', up); dev.addEventListener('pointercancel', up);
+dev.addEventListener('wheel', (e) => {
+  const el = e.target.closest('.enc,.pot');
+  if (!el || !started) return;
+  e.preventDefault();
+  const d = e.deltaY < 0 ? 1 : -1;
+  if (el.matches('.pot')) { master = Math.max(0, Math.min(1023, master + d * 40)); turnPot(); } else turn(+el.dataset.enc, d);
+}, { passive: false });
+const encAngle = [0, 0, 0, 0, 0, 0, 0];
+function turn(i, d) {
+  W.emu_turn(i, d);
+  encAngle[i] += d * 15;
+  document.querySelector(`[data-enc="${i}"] i`).style.transform = `rotate(${encAngle[i]}deg)`;
+}
+function turnPot() { document.querySelector('#pot i').style.transform = `rotate(${-135 + master / 1023 * 270}deg)`; }
+turnPot();
+
+/* the computer keyboard */
+const KB = {};
+'12345678'.split('').forEach((c, i) => KB['Digit' + c] = ['k', WHITE[i]]);
+'QWERTYUI'.split('').forEach((c, i) => KB['Key' + c] = ['k', WHITE[8 + i]]);
+'ASDFGHJKL'.split('').forEach((c, i) => KB['Key' + c] = ['k', BLACK[i]]);
+KB.Semicolon = ['k', BLACK[9]]; KB.Quote = ['k', BLACK[10]];
+KB.Space = ['b', 10]; KB.Enter = ['b', 11]; KB.ShiftLeft = ['b', 0]; KB.ShiftRight = ['b', 0];
+[['KeyZ', 6], ['KeyX', 1], ['KeyC', 3], ['KeyV', 2], ['KeyB', 4], ['KeyN', 8], ['KeyM', 9], ['Comma', 5], ['Period', 7], ['Digit9', 12], ['Digit0', 13]]
+  .forEach(([c, b]) => KB[c] = ['b', b]);
+function kbEl(m) { return m[0] === 'b' ? document.querySelector(`[data-btn="${m[1]}"]`) : document.querySelector(`[data-key="${m[1]}"]`); }
+window.addEventListener('keydown', (e) => {
+  if (!started || e.metaKey || e.ctrlKey || e.altKey) return;
+  const arrows = { ArrowUp: [3, 1], ArrowDown: [3, -1], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.code];
+  if (arrows) { e.preventDefault(); turn(arrows[0], arrows[1]); return; }
+  const m = KB[e.code];
+  if (!m) return;
+  e.preventDefault();
+  if (!e.repeat) press(kbEl(m), true);
+});
+window.addEventListener('keyup', (e) => { const m = KB[e.code]; if (m) press(kbEl(m), false); });
+window.addEventListener('blur', () => { buttons = 0; keysDown = 0; document.querySelectorAll('.dn').forEach(x => x.classList.remove('dn')); });
+
+document.getElementById('power').addEventListener('click', async (e) => {
+  const p = e.currentTarget;
+  p.querySelector('b').textContent = 'Startet …';
+  try { await boot(); p.remove(); } catch (err) { p.querySelector('b').textContent = 'Start fehlgeschlagen'; p.querySelector('span').textContent = String(err); }
+});
+document.getElementById('reset').addEventListener('click', () => { if (!W) return; saveFlash(); W.emu_init(ctx.sampleRate, now()); });
+document.getElementById('wipe').addEventListener('click', (e) => {
+  try { localStorage.removeItem('playloop-fm-flash'); } catch (err) {}
+  if (W) { W.emu_flash_blank(); W.emu_init(ctx.sampleRate, now()); }
+  e.currentTarget.textContent = 'Gelöscht';
+});
+}
+</script>
+</body>
+</html>

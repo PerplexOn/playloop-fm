@@ -1,0 +1,864 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM: the FM-1 interface. PlayLoop's d-pad, A, B and crank become the FM-1's controls:
+ *   16 white keys     the 16 steps of the selected track (tap: note on / off; hold + knob: edit)
+ *   black keys        K S H P (select, audition, live record), sounds 1-4, MUTE, CLEAR, UNDO
+ *   KNOB 1-4          the four values of the page
+ *   page buttons      HOME step, SCL pitch, LFO groove, ENV sound, EDIT synth, ARP random,
+ *                     FX punch-in, GLO mix / setup, SEQ patterns / song, SAVE library
+ *   FX held + keys    the 16 punch-in effects, from any page
+ *   SELECT            tempo         ALGORITHM   morph (the crank)      PRESETS   the sound
+ *   OCT- / OCT+       previous / next page; both together: help; both held 5 s: update mode */
+#include "pl_ui.h"
+#include "pl_gfx.h"
+#include "pl_port.h"
+
+ui_t U;
+uint8_t pl_leds[NLEDS];
+uint32_t frame, now_ms;
+
+const uint8_t WHITE_KEY[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+const uint8_t BLACK_KEY[NBK] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
+
+static pl_input_t prev;
+static uint32_t key_at[NKEYS], btn_at[NBTN];
+static uint8_t key_used[NKEYS], key_had[NKEYS], btn_used[NBTN];
+static int white_of[NKEYS], black_of[NKEYS];     /* note key -> white index / black index, -1 */
+static uint32_t both_at;                         /* OCT- and OCT+ both down since */
+static int rec;                                  /* REC armed */
+static uint32_t undo_at;
+
+#define HOLD_MS 600u
+#define TAP_MS 450u
+
+static const char *const PAGE_NAMES[NPAGES] = {
+    "STEP", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
+    "LIBRARY", "SETUP"};
+const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
+
+void toast(const char *msg)
+{
+    pl_strncpy(U.toast, msg, sizeof U.toast);
+    U.toast_at = now_ms;
+    U.toast_on = 1;
+}
+
+void ui_mark_dirty(void)
+{
+    U.dirty = 1;
+    U.last_edit = now_ms;
+}
+
+static int is_step_page(int p)
+{
+    return p == PG_STEP || p == PG_PITCH || p == PG_GROOVE || p == PG_SOUND || p == PG_SYNTH || p == PG_RANDOM ||
+           p == PG_MIX || p == PG_SETUP;
+}
+
+void ui_init(void)
+{
+    int k;
+    pl_memset(&U, 0, sizeof U);
+    for (k = 0; k < NKEYS; k++) white_of[k] = black_of[k] = -1;
+    for (k = 0; k < 16; k++) white_of[WHITE_KEY[k]] = k;
+    for (k = 0; k < NBK; k++) black_of[BLACK_KEY[k]] = k;
+    for (k = 0; k < STEPS; k++) U.pop[k] = U.ghost[k] = 99;
+    U.page = PG_STEP;
+    U.sel_slot = 0;
+    U.full_redraw = 1;
+}
+
+static void go_page(int p)
+{
+    if (p == U.page) return;
+    U.page_slide = p > U.page ? 1 : -1;
+    U.page = p;
+    U.full_redraw = 1;
+    if (p == PG_LIB) {                                 /* the open song, else the first free slot */
+        int k, bpm, pats;
+        U.lib_sel = SET.lib_open ? SET.lib_open - 1 : 0;
+        if (!SET.lib_open)
+            for (k = 0; k < 16; k++) if (!plat_slot_info(k + 1, &bpm, &pats)) { U.lib_sel = k; break; }
+    }
+}
+
+/* ------------------------------------------------------------ step editing */
+
+static step_t *cur_steps(void) { return S.pat[Q.cur_slot].t[Q.cur].s; }
+
+/* the steps the knobs edit: held ones, else the cursor's; none = the next note */
+static int edit_targets(step_t **out)
+{
+    step_t *s = cur_steps();
+    int n = 0, i;
+    if (U.held_steps) {
+        for (i = 0; i < STEPS; i++)
+            if (((U.held_steps >> i) & 1u) && s[i].on) out[n++] = &s[i];
+        return n;
+    }
+    if (s[U.cursor].on) out[n++] = &s[U.cursor];
+    return n;
+}
+
+static void edit_steps(int knob, int d)
+{
+    static const int8_t DIVS[3] = {1, 2, 4};
+    step_t *t[STEPS], *last = &CH[Q.cur].last;
+    int n = edit_targets(t), i, changed = 0;
+    track_t *tr = &S.pat[Q.cur_slot].t[Q.cur];
+    if (U.page == PG_GROOVE && knob >= 2) {          /* the track: length and speed */
+        undo_touch(U_TRACK, Q.cur_slot, Q.cur);
+        if (knob == 2) tr->len = (uint8_t)pl_clampi(tr->len + d, 1, STEPS);
+        else {
+            int idx = tr->div == 4 ? 2 : tr->div == 2 ? 1 : 0;
+            tr->div = (uint8_t)DIVS[pl_clampi(idx + (d > 0 ? 1 : -1), 0, 2)];
+        }
+        ui_mark_dirty();
+        return;
+    }
+    if (n) undo_touch(U_TRACK, Q.cur_slot, Q.cur);
+    for (i = -1; i < n; i++) {                       /* -1: the next note follows the edit */
+        step_t *st = i < 0 ? last : t[i];
+        step_t before = *st;
+        if (i < 0 && n) continue;
+        switch (U.page) {
+        case PG_PITCH:
+            if (knob == 0) st->pit = (int8_t)pl_clampi(st->pit + d, -24, 24);
+            else if (knob == 1) st->pit = (int8_t)pl_clampi(st->pit + d * 12, -24, 24);
+            else if (knob == 2) st->bnd = (int8_t)pl_clampi(st->bnd + d, -8, 8);
+            else st->bln = (int8_t)pl_clampi(st->bln + d, 1, 12);
+            break;
+        case PG_GROOVE:
+            if (knob == 0) st->dly = (int8_t)pl_clampi(st->dly + d, 0, 7);
+            else st->pan = (int8_t)pl_clampi(st->pan + d, -4, 4);
+            break;
+        default:                                     /* STEP */
+            if (knob == 0) st->vol = (int8_t)pl_clampi(st->vol + d, 1, 8);
+            else if (knob == 1) st->len = (int8_t)pl_clampi(st->len + d, 1, 12);
+            else if (knob == 2) st->prob = (int8_t)pl_clampi(st->prob + d * 10, 10, 100);
+            else cond_set(st, cond_index(st) + (d > 0 ? 1 : -1));
+        }
+        if (pl_memcmp(&before, st, sizeof before)) changed = 1;
+    }
+    if (n) {
+        *last = *t[n - 1];                           /* new notes take what was just set */
+        for (i = 0; i < NKEYS; i++)
+            if (white_of[i] >= 0 && ((U.held_steps >> white_of[i]) & 1u)) key_used[i] = 1;
+    }
+    if (changed) {
+        ui_mark_dirty();
+        if (!Q.playing) seq_trigger(Q.cur, n ? t[n - 1] : last, eng_now(), 1.0f);
+    }
+}
+
+/* ------------------------------------------------------------ the knobs */
+
+static int snd_cur(void) { return CH[Q.cur].last.snd & 3; }
+
+static void knob(int k, int d)
+{
+    switch (U.page) {
+    case PG_STEP: case PG_PITCH: case PG_GROOVE:
+        edit_steps(k, d);
+        break;
+    case PG_SOUND:
+        undo_touch(U_SOUND, Q.cur, snd_cur());
+        shape_adjust(Q.cur, snd_cur(), k, d);
+        ui_mark_dirty();
+        break;
+    case PG_SYNTH: {
+        int p = LAB_COLS[U.sub][k];
+        if (p == 255) break;
+        undo_touch(U_SOUND, Q.cur, snd_cur());
+        lab_set(Q.cur, snd_cur(), p, d);
+        ui_mark_dirty();
+        break;
+    }
+    case PG_RANDOM:
+        if (k == 0) SET.rnd_style = (uint8_t)pl_clampi(SET.rnd_style + d, 0, NSTYLES - 1);
+        else if (k == 1) SET.rnd_density = (uint8_t)pl_clampi(SET.rnd_density + d, 1, 8);
+        break;
+    case PG_FX: {
+        int fx = U.fx_row * 4 + k;
+        if (fx_bend(fx, (float)d / 24.0f)) Q.lane_pop[0] = Q.lane_pop[0];
+        Q.focus_fx = fx;
+        ui_mark_dirty();
+        break;
+    }
+    case PG_MIX: {
+        uint8_t *v = k == 0 ? &S.mix.vol : k == 1 ? &S.mix.comp : k == 2 ? &S.mix.drive : &S.mix.verb;
+        int step = (d > 1 || d < -1) ? d * 4 : d * 2;
+        *v = (uint8_t)pl_clampi(*v + step, 0, 100);
+        mix_send();
+        ui_mark_dirty();
+        break;
+    }
+    case PG_PATTERN:
+        if (k == 0) { S.bpm = (uint8_t)pl_clampi(S.bpm + d, 40, 240); ui_mark_dirty(); }
+        break;
+    case PG_SONG:
+        if (k == 0) {
+            undo_touch(U_SONG, 0, 0);
+            S.song[U.sel_slot] = (uint8_t)pl_clampi(S.song[U.sel_slot] + d, 0, SLOTS);
+            U.pop[U.sel_slot] = 2;
+            ui_mark_dirty();
+        }
+        break;
+    case PG_SETUP:
+        if (k == 0) { SET.palette = (uint8_t)((SET.palette + (d > 0 ? 1 : 5)) % 6); plat_set_palette(SET.palette, SET.invert); }
+        else if (k == 1) { SET.invert ^= 1u; plat_set_palette(SET.palette, SET.invert); }
+        else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
+        else { SET.sync = (uint8_t)pl_clampi(SET.sync + d, 0, 1); eng_set_sync_out(SET.sync == 1); }
+        U.full_redraw = 1;
+        break;
+    default:
+        break;
+    }
+}
+
+/* ------------------------------------------------------------ actions */
+
+static void do_undo(int redo)
+{
+    char lab[24], msg[40];
+    if (redo ? undo_redo(lab, sizeof lab) : undo_undo(lab, sizeof lab)) {
+        g_fmt(msg, sizeof msg, "%s: %s", redo ? "redo" : "undo", lab);
+        ui_mark_dirty();
+    } else {
+        pl_strncpy(msg, redo ? "nothing to redo" : "nothing to undo", sizeof msg);
+    }
+    toast(msg);
+}
+
+static void roll(int all)
+{
+    char msg[40];
+    undo_touch(U_RANDOM, Q.cur_slot, 0);
+    if (all) {
+        int i;
+        rnd_kit(-1);
+        for (i = 0; i < NTRK; i++) rnd_track(i);
+        g_fmt(msg, sizeof msg, "rolled %s + kit", style_name(SET.rnd_style));
+    } else {
+        static const char TR[4] = {'K', 'S', 'H', 'P'};
+        rnd_track(Q.cur);
+        g_fmt(msg, sizeof msg, "rolled %c", TR[Q.cur]);
+    }
+    {
+        int s;
+        for (s = 0; s < STEPS; s++) U.pop[s] = -(((s % 4) + s / 4) * 2) / 2 - (s / 4);
+    }
+    U.rolled_at = now_ms;
+    toast(msg);
+    ui_mark_dirty();
+}
+
+static void dice(void)
+{
+    static const char *const NAMES[3] = {"dice: nudge", "dice: mix", "dice: wild"};
+    if (now_ms - U.dice_at > 1200u) U.dice_n = 0;
+    U.dice_n = U.dice_n < 3 ? U.dice_n + 1 : 3;
+    U.dice_at = now_ms;
+    undo_touch(U_SOUND, Q.cur, snd_cur());
+    lab_dice(Q.cur, snd_cur(), U.dice_n);
+    U.rolled_at = now_ms;
+    toast(NAMES[U.dice_n - 1]);
+    ui_mark_dirty();
+}
+
+static void save_sound(void)
+{
+    char msg[40];
+    int slot = lab_store_user(Q.cur, snd_cur(), -1);
+    if (slot < 0) { toast("user bank full (32)"); return; }
+    plat_save_user();
+    g_fmt(msg, sizeof msg, "saved as user %02d", slot + 1);
+    toast(msg);
+}
+
+static void lib_save(int slot)
+{
+    char msg[40];
+    if (plat_save_slot(slot + 1) == 0) {
+        SET.lib_open = (uint8_t)(slot + 1);
+        plat_save_user();
+        g_fmt(msg, sizeof msg, "saved to %02d", slot + 1);
+        U.pop[slot] = 0;
+    } else {
+        pl_strncpy(msg, "memory full", sizeof msg);
+    }
+    toast(msg);
+}
+
+static void lib_load(int slot)
+{
+    char msg[40];
+    int bpm, pats;
+    if (!plat_slot_info(slot + 1, &bpm, &pats)) {   /* an empty slot: a new song there */
+        song_new();
+        kit_send_all();
+        mix_send();
+        Q.cur_slot = 0; Q.queued = -1;
+        SET.lib_open = (uint8_t)(slot + 1);
+        undo_reset();
+        g_fmt(msg, sizeof msg, "new song %02d", slot + 1);
+    } else if (plat_load_slot(slot + 1) == 0) {
+        kit_send_all();
+        mix_send();
+        Q.cur_slot = 0; Q.queued = -1;
+        SET.lib_open = (uint8_t)(slot + 1);
+        undo_reset();
+        if (Q.playing) seq_start();
+        g_fmt(msg, sizeof msg, "loaded %02d", slot + 1);
+    } else {
+        g_fmt(msg, sizeof msg, "song %02d unreadable", slot + 1);
+    }
+    plat_save_user();
+    toast(msg);
+    U.full_redraw = 1;
+}
+
+static void clear_action(void)                    /* CLEAR held: what it clears depends on the page */
+{
+    char msg[40];
+    static const char TR[4] = {'K', 'S', 'H', 'P'};
+    switch (U.page) {
+    case PG_FX:
+        undo_touch(U_LANE, Q.cur_slot, 0);
+        pl_memset(S.pat[Q.cur_slot].fx, 0, sizeof S.pat[Q.cur_slot].fx);
+        toast("fx lane cleared");
+        break;
+    case PG_PATTERN:
+        undo_touch(U_PATTERN, Q.cur_slot, 0);
+        pattern_clear(Q.cur_slot);
+        g_fmt(msg, sizeof msg, "pattern %02d cleared", Q.cur_slot + 1);
+        toast(msg);
+        break;
+    case PG_SONG:
+        undo_touch(U_SONG, 0, 0);
+        pl_memset(S.song, 0, sizeof S.song);
+        S.song_on = 0;
+        toast("song cleared");
+        break;
+    case PG_LIB:
+        if (plat_delete_slot(U.lib_sel + 1) == 0) {
+            if (SET.lib_open == U.lib_sel + 1) SET.lib_open = 0;
+            U.ghost[U.lib_sel] = 0;
+            plat_save_user();
+            g_fmt(msg, sizeof msg, "deleted %02d", U.lib_sel + 1);
+            toast(msg);
+        }
+        break;
+    case PG_SOUND: case PG_SYNTH:
+        undo_touch(U_SOUND, Q.cur, snd_cur());
+        S.kit[Q.cur][snd_cur()] = lab_factory(lab_first(Q.cur) + snd_cur());
+        S.shape[Q.cur][snd_cur()].tune = S.shape[Q.cur][snd_cur()].dec = S.shape[Q.cur][snd_cur()].tone = 0;
+        kit_send(Q.cur, snd_cur());
+        toast("sound reset");
+        break;
+    default: {
+        int s;
+        undo_touch(U_TRACK, Q.cur_slot, Q.cur);
+        for (s = 0; s < STEPS; s++) if (cur_steps()[s].on) U.ghost[s] = 0;
+        track_clear(Q.cur_slot, Q.cur);
+        g_fmt(msg, sizeof msg, "%c cleared", TR[Q.cur]);
+        toast(msg);
+    }
+    }
+    ui_mark_dirty();
+}
+
+/* the step that sounds now on track ch, for live recording */
+static int audible_step(int ch, int *late)
+{
+    track_t *tr = &S.pat[Q.cur_slot].t[ch];
+    float dur = seq_step_samples(), behind = (float)(int32_t)(Q.next_sample - eng_now()) / dur;
+    float t = pl_u2f(Q.tick_count) - behind;
+    int tick = (int)pl_floorf(t), div = tr->div ? tr->div : 1, len = tr->len ? tr->len : STEPS, pos;
+    float in = t - (float)tick;
+    *late = 0;
+    if (in > 0.5f) { tick++; *late = 1; }             /* the second half of a step: the next one */
+    if (tick < 0) tick = 0;
+    pos = (tick / div) % len;
+    return pos;
+}
+
+static void track_pad(int ch)
+{
+    if (prev.keys & (1u << BLACK_KEY[BK_MUTE])) {   /* MUTE held + pad: that track */
+        static const char TR[4] = {'K', 'S', 'H', 'P'};
+        char msg[24];
+        CH[ch].mute ^= 1u;
+        key_used[BLACK_KEY[BK_MUTE]] = 1;
+        g_fmt(msg, sizeof msg, CH[ch].mute ? "%c muted" : "%c is back", TR[ch]);
+        toast(msg);
+        return;
+    }
+    if (ch != Q.cur) { Q.cur = ch; U.full_redraw = 1; }
+    if (rec && Q.playing) {                         /* live recording: onto the step that sounds */
+        int late, pos = audible_step(ch, &late);
+        step_t st = CH[ch].last;
+        undo_touch(U_TRACK, Q.cur_slot, ch);
+        st.on = 1; st.dly = 0; st.met = 1; st.mph = 0; st.prob = 100;
+        S.pat[Q.cur_slot].t[ch].s[pos] = st;
+        U.pop[pos] = 0;
+        ui_mark_dirty();
+    }
+    seq_audition(ch, CH[ch].last.snd & 3);
+}
+
+static void sound_pad(int n)
+{
+    int i;
+    step_t *s = cur_steps();
+    CH[Q.cur].last.snd = (int8_t)n;
+    if (U.held_steps) {
+        undo_touch(U_TRACK, Q.cur_slot, Q.cur);
+        for (i = 0; i < STEPS; i++)
+            if (((U.held_steps >> i) & 1u) && s[i].on) s[i].snd = (int8_t)n;
+        for (i = 0; i < NKEYS; i++)
+            if (white_of[i] >= 0 && ((U.held_steps >> white_of[i]) & 1u)) key_used[i] = 1;
+        ui_mark_dirty();
+    }
+    seq_audition(Q.cur, n);
+    U.full_redraw = 1;
+}
+
+/* ------------------------------------------------------------ keys */
+
+static int fx_mode(void) { return U.page == PG_FX || ((prev.buttons >> B_FX) & 1u); }
+
+static void white_down(int w, int key)
+{
+    step_t *s = cur_steps();
+    if (fx_mode()) {                                  /* punch-in */
+        Q.fx_live[w] = 1;
+        Q.focus_fx = w;
+        U.fx_row = w / 4;
+        btn_used[B_FX] = 1;
+        if (rec) undo_touch(U_LANE, Q.cur_slot, 0);
+        return;
+    }
+    switch (U.page) {
+    case PG_PATTERN: {
+        int k, src = -1;
+        for (k = 0; k < 16; k++)                      /* another pattern key held: copy it here */
+            if (k != w && ((prev.keys >> WHITE_KEY[k]) & 1u)) src = k;
+        if (src >= 0) {
+            char msg[32];
+            undo_touch(U_PATTERN, w, 0);
+            pattern_copy(w, src);
+            key_used[WHITE_KEY[src]] = 1;
+            key_used[key] = 1;
+            U.pop[w] = 0;
+            g_fmt(msg, sizeof msg, "copied %02d > %02d", src + 1, w + 1);
+            toast(msg);
+            ui_mark_dirty();
+        }
+        return;
+    }
+    case PG_SONG: case PG_LIB:
+        return;                                       /* on release (LIB: hold loads) */
+    default:
+        break;
+    }
+    /* a step page: an empty step gets a note at once, a set one goes on release (if not edited) */
+    U.cursor = w;
+    U.held_steps |= (uint16_t)(1u << w);
+    key_had[key] = s[w].on;
+    if (!s[w].on) {
+        step_place(w);
+        U.pop[w] = 0;
+        key_used[key] = 1;                            /* (the release keeps it) */
+        ui_mark_dirty();
+    } else {
+        CH[Q.cur].last = s[w];
+        if (!Q.playing) seq_trigger(Q.cur, &s[w], eng_now(), 1.0f);
+    }
+}
+
+static void white_up(int w, int key, uint32_t held)
+{
+    step_t *s = cur_steps();
+    if (Q.fx_live[w] && fx_mode()) { Q.fx_live[w] = 0; return; }
+    Q.fx_live[w] = 0;
+    switch (U.page) {
+    case PG_PATTERN:
+        if (key_used[key]) return;
+        if (Q.playing && !S.song_on) {
+            char msg[24];
+            Q.queued = w != Q.cur_slot ? w : -1;
+            if (Q.queued >= 0) { g_fmt(msg, sizeof msg, "next up: %02d", w + 1); toast(msg); }
+        } else if (!Q.playing) {
+            Q.cur_slot = w;
+            Q.slot_pop = 0;
+        } else {
+            toast("song mode is on");
+        }
+        U.pop[w] = 2;
+        return;
+    case PG_SONG: {
+        char msg[32];
+        if (S.song[w] == 0) {
+            undo_touch(U_SONG, 0, 0);
+            S.song[w] = (uint8_t)(Q.cur_slot + 1);
+            U.pop[w] = 0;
+            ui_mark_dirty();
+        } else if (U.sel_slot == w) {
+            if (S.song_on && Q.run_from == w) {
+                S.song_on = 0; Q.run_from = 0;
+                toast("song off");
+            } else {
+                S.song_on = 1; Q.queued = -1;
+                Q.song_pos = w; Q.run_from = w;
+                g_fmt(msg, sizeof msg, "song from %02d", w + 1);
+                toast(msg);
+            }
+        }
+        U.sel_slot = w;
+        return;
+    }
+    case PG_LIB:
+        if (U.hold_kind == 2 && U.hold_arg == w) U.hold_kind = 0;   /* let go before the load */
+        if (held < HOLD_MS) U.lib_sel = w;
+        return;
+    default:
+        break;
+    }
+    U.held_steps &= (uint16_t)~(1u << w);
+    if (key_had[key] && !key_used[key] && held < TAP_MS && s[w].on) {
+        undo_touch(U_TRACK, Q.cur_slot, Q.cur);
+        s[w].on = 0;
+        U.ghost[w] = 0;
+        ui_mark_dirty();
+    }
+}
+
+static void black_down(int b, int key)
+{
+    (void)key;
+    if (b <= BK_P) track_pad(b);
+    else if (b <= BK_S4) sound_pad(b - BK_S1);
+    else if (b == BK_CLEAR) {
+        if (rec && Q.playing && (U.page == PG_FX || ((prev.buttons >> B_FX) & 1u))) {
+            undo_touch(U_LANE, Q.cur_slot, 0);
+            Q.erasing = 1;                           /* live: wipes the lane under the playhead */
+        } else {
+            U.hold_kind = 1;
+            U.hold_from = now_ms;
+        }
+    } else if (b == BK_UNDO) {
+        undo_at = now_ms;
+    }
+}
+
+static void black_up(int b, int key, uint32_t held)
+{
+    if (b == BK_MUTE && !key_used[key]) {
+        static const char TR[4] = {'K', 'S', 'H', 'P'};
+        char msg[24];
+        CH[Q.cur].mute ^= 1u;
+        g_fmt(msg, sizeof msg, CH[Q.cur].mute ? "%c muted" : "%c is back", TR[Q.cur]);
+        toast(msg);
+    } else if (b == BK_CLEAR) {
+        Q.erasing = 0;
+        if (U.hold_kind == 1) U.hold_kind = 0;
+    } else if (b == BK_UNDO && !key_used[key]) {
+        if (held < 500u) do_undo(0);
+    }
+}
+
+/* ------------------------------------------------------------ buttons */
+
+static void button_down(int b)
+{
+    switch (b) {
+    case B_PLAY:
+        seq_toggle();
+        toast(Q.playing ? "play" : "stop");
+        break;
+    case B_REC:
+        rec = !rec;
+        toast(rec ? (U.page == PG_FX ? "rec: hold fx" : "rec: play the pads") : "rec off");
+        break;
+    case B_HOME: go_page(PG_STEP); break;
+    case B_SCL: go_page(PG_PITCH); break;
+    case B_LFO: go_page(PG_GROOVE); break;
+    case B_ENV:
+        if (U.page == PG_SOUND) dice();               /* again: roll the dice on this sound */
+        else go_page(PG_SOUND);
+        break;
+    case B_EDIT:
+        if (U.page == PG_SYNTH) { U.sub = (U.sub + 1) % 5; U.full_redraw = 1; }
+        else go_page(PG_SYNTH);
+        break;
+    case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : PG_MIX); break;
+    case B_SEQ: go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); break;
+    case B_SAVE:
+        if (U.ask_kind == 1) {                        /* the second press: overwrite */
+            U.ask_kind = 0;
+            U.overlay = OV_NONE;
+            lib_save(U.ask_arg);
+        } else if (U.page == PG_SOUND || U.page == PG_SYNTH) {
+            save_sound();
+        } else if (U.page != PG_LIB) {
+            go_page(PG_LIB);
+        } else {
+            int bpm, pats;
+            if (!plat_slot_info(U.lib_sel + 1, &bpm, &pats) || SET.lib_open == U.lib_sel + 1) {
+                lib_save(U.lib_sel);
+            } else {
+                U.ask_kind = 1;
+                U.ask_arg = U.lib_sel;
+                g_fmt(U.ask_title, sizeof U.ask_title, "OVERWRITE %02d?", U.lib_sel + 1);
+                pl_strncpy(U.ask_a, "SAVE again: save over it", sizeof U.ask_a);
+                pl_strncpy(U.ask_b, "any other key: keep it", sizeof U.ask_b);
+                U.overlay = OV_ASK;
+                U.overlay_until = now_ms + 4000u;
+            }
+        }
+        break;
+    case B_ARP:
+        if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
+        break;
+    case B_OCTDN: case B_OCTUP:
+        break;                                        /* on release: page, or help with both */
+    default:
+        break;
+    }
+}
+
+static void button_up(int b, uint32_t held)
+{
+    if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
+    if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
+    if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
+        int p = U.page + (b == B_OCTUP ? 1 : -1);
+        go_page((p + NPAGES) % NPAGES);
+    }
+}
+
+/* ------------------------------------------------------------ the frame */
+
+static void help_input(uint32_t bp, uint32_t kp)
+{
+    if (bp & (1u << B_OCTUP)) U.help = U.help % 4 + 1;
+    else if (bp & (1u << B_OCTDN)) U.help = (U.help + 2) % 4 + 1;
+    else if (bp || kp) U.help = 0;
+    U.full_redraw = 1;
+}
+
+void ui_frame(const pl_input_t *in)
+{
+    uint32_t bp = in->buttons & ~prev.buttons, br = ~in->buttons & prev.buttons;
+    uint32_t kp = in->keys & ~prev.keys, kr = ~in->keys & prev.keys;
+    uint32_t both = (1u << B_OCTDN) | (1u << B_OCTUP);
+    int i;
+    frame++;
+
+    /* OCT- + OCT+: tap both = help, hold 5 s = update mode */
+    if ((in->buttons & both) == both) {
+        if (!both_at) both_at = now_ms ? now_ms : 1;
+        btn_used[B_OCTDN] = btn_used[B_OCTUP] = 1;
+        if (now_ms - both_at > 2000u) {
+            int left = (int)((5000u - (now_ms - both_at) + 999u) / 1000u);
+            if (now_ms - both_at >= 5000u) plat_uboot();
+            if (left != U.uboot_left) { U.uboot_left = left; U.full_redraw = 1; }
+        }
+        bp &= ~both;
+    } else {
+        if (both_at && (in->buttons & both) == 0) {
+            if (now_ms - both_at < 1000u) { U.help = U.help ? 0 : 1; U.full_redraw = 1; }
+            both_at = 0;
+            br &= ~both;
+        }
+        if (U.uboot_left) { U.uboot_left = 0; U.full_redraw = 1; toast("update cancelled"); }
+    }
+
+    if (U.help) {                                     /* help pages: OCT turns, anything else closes */
+        if (bp || kp) help_input(bp, kp);
+        prev = *in;
+        for (i = 0; i < NBTN; i++) btn_used[i] = 1;
+        for (i = 0; i < NKEYS; i++) key_used[i] = 1;
+        goto rest;
+    }
+    if (U.overlay == OV_ASK && (bp & ~(1u << B_SAVE) || kp || now_ms > U.overlay_until)) {
+        U.ask_kind = 0;                               /* any other key cancels */
+        U.overlay = OV_NONE;
+        toast("not saved");
+        bp &= (1u << B_SAVE);
+        kp = 0;
+    }
+
+    /* buttons */
+    for (i = 0; i < NBTN; i++) {
+        if ((bp >> i) & 1u) { btn_at[i] = now_ms; btn_used[i] = 0; button_down(i); }
+    }
+    for (i = 0; i < NBTN; i++)
+        if ((br >> i) & 1u) button_up(i, now_ms - btn_at[i]);
+    /* ARP held on RANDOM: everything + kit */
+    if (((in->buttons >> B_ARP) & 1u) && U.page == PG_RANDOM && !btn_used[B_ARP] && now_ms - btn_at[B_ARP] >= HOLD_MS) {
+        btn_used[B_ARP] = 1;
+        roll(1);
+    }
+
+    /* keys: presses, then releases */
+    prev.buttons = in->buttons;                       /* (fx_mode reads the FX button) */
+    for (i = 0; i < NKEYS; i++) {
+        if (!((kp >> i) & 1u)) continue;
+        key_at[i] = now_ms;
+        key_used[i] = 0;
+        if (white_of[i] >= 0) white_down(white_of[i], i);
+        else black_down(black_of[i], i);
+        prev.keys |= 1u << i;
+    }
+    for (i = 0; i < NKEYS; i++) {
+        if (!((kr >> i) & 1u)) continue;
+        if (white_of[i] >= 0) white_up(white_of[i], i, now_ms - key_at[i]);
+        else black_up(black_of[i], i, now_ms - key_at[i]);
+    }
+    /* FX released: every effect it held goes off */
+    if (!fx_mode())
+        for (i = 0; i < NFX; i++) Q.fx_live[i] = 0;
+
+    /* holds: UNDO -> redo, CLEAR -> clear, a library slot -> load */
+    {
+        int uk = BLACK_KEY[BK_UNDO];
+        if (((in->keys >> uk) & 1u) && !key_used[uk] && now_ms - key_at[uk] >= 500u) {
+            key_used[uk] = 1;
+            do_undo(1);
+        }
+    }
+    if (U.page == PG_LIB && !fx_mode())
+        for (i = 0; i < 16; i++) {
+            int k = WHITE_KEY[i];
+            if (((in->keys >> k) & 1u) && !key_used[k]) {
+                if (U.hold_kind != 2 || U.hold_arg != i) { U.hold_kind = 2; U.hold_arg = i; U.hold_from = key_at[k]; }
+            }
+        }
+    if (U.hold_kind) {
+        uint32_t need = U.hold_kind == 2 ? 700u : HOLD_MS;
+        U.hold_frac = pl_u2f(now_ms - U.hold_from) / pl_u2f(need);
+        if (U.hold_frac >= 1.0f) {
+            int kind = U.hold_kind;
+            U.hold_kind = 0;
+            if (kind == 1) { key_used[BLACK_KEY[BK_CLEAR]] = 1; clear_action(); }
+            else { key_used[WHITE_KEY[U.hold_arg]] = 1; U.lib_sel = U.hold_arg; lib_load(U.hold_arg); }
+        }
+    }
+
+    /* encoders */
+    if (in->enc[E_SELECT]) {
+        int d = in->enc[E_SELECT];
+        if (d > 2 || d < -2) d *= 3;
+        S.bpm = (uint8_t)pl_clampi(S.bpm + d, 40, 240);
+        U.overlay = OV_TEMPO;
+        U.overlay_until = now_ms + 1400u;
+        ui_mark_dirty();
+    }
+    if (in->enc[E_ALGO]) {
+        S.morph = pl_clampf(S.morph + (float)in->enc[E_ALGO] / 24.0f, 0.0f, 1.0f);
+        U.overlay = OV_MORPH;
+        U.overlay_until = now_ms + 1400u;
+        ui_mark_dirty();
+    }
+    if (in->enc[E_PRESETS]) {
+        int d = in->enc[E_PRESETS] > 0 ? 1 : -1, n = in->enc[E_PRESETS] > 0 ? in->enc[E_PRESETS] : -in->enc[E_PRESETS];
+        undo_touch(U_SOUND, Q.cur, snd_cur());
+        while (n--) lab_browse(Q.cur, snd_cur(), d);
+        U.overlay = OV_PRESET;
+        U.overlay_until = now_ms + 1600u;
+        ui_mark_dirty();
+    }
+    for (i = 0; i < 4; i++)
+        if (in->enc[E_K1 + i]) knob(i, in->enc[E_K1 + i]);
+
+rest:
+    prev = *in;
+    if (U.overlay != OV_NONE && U.overlay != OV_ASK && now_ms > U.overlay_until) { U.overlay = OV_NONE; U.full_redraw = 1; }
+
+    /* the sequencer: punch-in, recording, scheduling */
+    Q.live_bits = 0;
+    for (i = 0; i < NFX; i++) if (Q.fx_live[i]) Q.live_bits |= (uint16_t)(1u << i);
+    if (Q.focus_fx >= 0 && !Q.fx_live[Q.focus_fx] && U.page != PG_FX) Q.focus_fx = -1;
+    Q.rec_arm = rec && Q.playing && (Q.live_bits || Q.erasing);
+    if (Q.rec_arm && Q.live_bits) ui_mark_dirty();
+    seq_apply_fx();
+    seq_schedule(0);
+    undo_tick();
+
+    /* autosave: stopped, and the song has not changed for 4 s */
+    if (U.dirty && !Q.playing && now_ms - U.last_edit > 4000u) {
+        U.dirty = 0;
+        plat_save_slot(0);
+    }
+    if (U.toast_on && now_ms - U.toast_at > 1400u) { U.toast_on = 0; U.full_redraw = 1; }
+    for (i = 0; i < STEPS; i++) {
+        if (U.pop[i] < 99) U.pop[i]++;
+        if (U.ghost[i] < 99) U.ghost[i]++;
+        if (Q.lane_pop[i] < 99) Q.lane_pop[i]++;
+    }
+    if (U.page_slide) U.page_slide = 0;
+    ui_leds();
+    ui_draw();
+}
+
+int ui_rec_armed(void) { return rec; }
+
+/* ------------------------------------------------------------ LEDs */
+
+static int playhead_step(int ch)
+{
+    if (!Q.playing) return -1;
+    return CH[ch].shown;
+}
+
+void ui_leds(void)
+{
+    static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ,
+                                              B_SAVE, B_GLO};
+    int i, w, beat;
+    uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();
+    for (i = 0; i < NLEDS; i++) pl_leds[i] = LED_GLOW;
+    pl_leds[PAGE_BTN[U.page]] = LED_ON;
+    beat = Q.playing && (int32_t)(now - Q.beat_at) >= 0 && now - Q.beat_at < sp;
+    pl_leds[B_PLAY] = Q.playing ? (beat ? LED_ON : LED_MID) : LED_GLOW;
+    pl_leds[B_REC] = rec ? (Q.rec_arm ? LED_ON : LED_BREATH) : LED_GLOW;
+    pl_leds[B_FX] = Q.live_bits ? LED_ON : (Q.shown_bits ? LED_MID : LED_GLOW);
+
+    /* white keys */
+    for (w = 0; w < 16; w++) {
+        uint8_t *l = &pl_leds[NBTN + WHITE_KEY[w]];
+        if (fx_mode()) {
+            *l = Q.fx_live[w] ? LED_ON : ((Q.shown_bits >> w) & 1u) ? LED_MID : LED_OFF;
+        } else if (U.page == PG_PATTERN) {
+            *l = (Q.queued == w) ? LED_BREATH : (Q.cur_slot == w) ? LED_ON : pattern_has_notes(w) ? LED_MID : LED_OFF;
+        } else if (U.page == PG_SONG) {
+            *l = (S.song_on && Q.playing && Q.song_pos - 1 == w) ? LED_ON : (U.sel_slot == w) ? LED_BREATH
+                 : S.song[w] ? LED_MID : LED_OFF;
+        } else if (U.page == PG_LIB) {
+            int bpm, pats;
+            *l = (U.lib_sel == w) ? LED_BREATH : (SET.lib_open == w + 1) ? LED_ON
+                 : plat_slot_info(w + 1, &bpm, &pats) ? LED_MID : LED_OFF;
+        } else {
+            const track_t *tr = &S.pat[Q.cur_slot].t[Q.cur];
+            const step_t *st = &tr->s[w];
+            int head = playhead_step(Q.cur) == w;
+            if (w >= tr->len) *l = LED_OFF;
+            else if (st->on) *l = head ? LED_OFF : (st->prob < 100 || st->met > 1) ? LED_MID : LED_ON;
+            else *l = head ? LED_ON : LED_OFF;
+            if ((U.held_steps >> w) & 1u) *l = LED_ON;
+        }
+    }
+    /* black keys */
+    for (i = 0; i < 4; i++) {
+        uint8_t *l = &pl_leds[NBTN + BLACK_KEY[BK_K + i]];
+        uint32_t hit = Q.hit_at[i][CH[i].shown >= 0 ? CH[i].shown : 0];
+        int flash = Q.playing && (int32_t)(now - hit) >= 0 && now - hit < sp / 2u;
+        *l = CH[i].mute ? LED_OFF : (i == Q.cur || flash) ? LED_ON : LED_GLOW;
+    }
+    for (i = 0; i < 4; i++)
+        pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == snd_cur() ? LED_ON : LED_GLOW;
+    pl_leds[NBTN + BLACK_KEY[BK_MUTE]] = CH[Q.cur].mute ? LED_ON : LED_GLOW;
+    pl_leds[NBTN + BLACK_KEY[BK_CLEAR]] = U.hold_kind == 1 || Q.erasing ? LED_ON : LED_GLOW;
+    pl_leds[NBTN + BLACK_KEY[BK_UNDO]] = LED_GLOW;
+}

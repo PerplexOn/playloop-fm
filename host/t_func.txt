@@ -1,0 +1,55 @@
+wait 3600
+echo --- after boot (demo pattern, playing)
+stat
+steps 0
+tap PLAY
+echo --- stopped, place notes on K at 3 and 7, remove the one at 5
+tap w3
+tap w7
+tap w5
+steps 0
+echo --- hold w3 and turn K1 down 3: volume of step 3
+down w3
+turn K1 -3
+up w3
+steps 0
+echo --- tap w3 again after the edit: removed? (should be removed since it is a fresh tap)
+tap w3
+steps 0
+echo --- undo should bring it back
+tap UNDO
+wait 100
+stat
+steps 0
+echo --- redo by holding UNDO
+down UNDO
+wait 700
+up UNDO
+stat
+steps 0
+echo --- select track H with black key, clear it by holding CLEAR
+tap H
+steps 2
+down CLEAR
+wait 800
+up CLEAR
+steps 2
+tap UNDO
+steps 2
+echo --- pattern page: hold 1, tap 5 = copy
+tap SEQ
+down w1
+tap w5
+up w1
+stat
+echo --- switch to pattern 5 (stopped: immediate)
+tap w5
+stat
+steps 0
+echo --- library: SAVE goes to the page, SAVE again saves to slot 1
+tap HOME
+tap SAVE
+tap SAVE
+stat
+wait 200
+flash save out/f1.bin

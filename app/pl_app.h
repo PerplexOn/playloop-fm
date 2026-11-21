@@ -1,0 +1,245 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM: the app's state and its modules. One instance, plain globals: the main loop owns
+ * all of it; the audio interrupt only ever sees the engine (pl_engine.c). */
+#ifndef PL_APP_H
+#define PL_APP_H
+#include <stdint.h>
+#include "pl_engine.h"
+#include "pl_math.h"
+
+#define STEPS 16
+#define SLOTS 16
+#define NTRK 4
+#define NUSER 32
+#define NAME_N 12
+
+/* ------------------------------------------------------------ the platform (pl_platform.h) */
+/* logical buttons (the FM-1's printed labels) */
+enum { B_FX, B_SCL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC,
+       B_OCTDN, B_OCTUP, NBTN };
+/* logical encoders */
+enum { E_SELECT, E_ALGO, E_PRESETS, E_K1, E_K2, E_K3, E_K4, NENC };
+#define NKEYS 27                         /* note keys, 0 = F3 .. 26 = G5 */
+
+typedef struct {
+    uint32_t buttons;                    /* bit per B_* (held) */
+    uint32_t keys;                       /* bit per note key (held) */
+    int16_t enc[NENC];                   /* clicks since the last frame, + = clockwise */
+    uint16_t master;                     /* MASTER pot 0..1023 */
+    uint8_t battery;                     /* 0..100, 255 unknown */
+    uint8_t usb;                         /* a host is connected */
+} pl_input_t;
+
+/* LED levels, one per control: 41 = 14 buttons then 27 keys */
+enum { LED_OFF, LED_GLOW, LED_MID, LED_BREATH, LED_ON };
+#define NLEDS (NBTN + NKEYS)
+extern uint8_t pl_leds[NLEDS];
+
+/* ------------------------------------------------------------ steps and patterns */
+typedef struct {
+    uint8_t on;                          /* a note is set */
+    int8_t vol, len, pit, bnd, bln;      /* 1..8, 1..12, -24..24, -8..8, 1..12 */
+    int8_t snd;                          /* 0..3 */
+    int8_t dly, pan;                     /* 0..7 (eighths of a step late), -4..4 */
+    int8_t met, mph;                     /* plays on loop mph of every met */
+    int8_t prob;                         /* 10..100 % */
+} step_t;
+
+typedef struct {
+    step_t s[STEPS];
+    uint8_t len, div;                    /* 1..16 steps; 1, 2, 4 sixteenths per step */
+} track_t;
+
+/* punch-in effects, in the order of the white keys on the FX page */
+enum { FX_REP, FX_ROLL, FX_HALF, FX_SKIP,
+       FX_REV, FX_TAPE, FX_ECHO, FX_GATE,
+       FX_FILTER, FX_SWEEP, FX_CRUSH, FX_FUZZ,
+       FX_RING, FX_FM, FX_PITCH, FX_MORPH, NFX };
+
+typedef struct { uint16_t mask; uint8_t amt[NFX]; } fxstep_t;   /* a recorded lane step: amounts 0..255 */
+
+typedef struct {
+    track_t t[NTRK];
+    fxstep_t fx[STEPS];
+} pattern_t;
+
+/* ------------------------------------------------------------ sounds */
+typedef struct { char name[NAME_N]; float p[ENG_NPARAM]; } sound_t;
+typedef struct { int8_t tune, dec, tone, to; } shape_t;        /* -12..12, -8..8, -10..10, 0..3 */
+
+typedef struct { char fam; const char *name; float p[ENG_NPARAM]; } factory_t;
+extern const factory_t LAB_F[];
+extern const int LAB_NF;
+
+/* ------------------------------------------------------------ effects table */
+typedef struct {
+    const char *name, *label;            /* "REPEAT", "LENGTH" */
+    uint8_t kind;                        /* 0 list, 1 linear, 2 exponential */
+    float lo, hi;
+    const float *list; uint8_t nlist;
+    const char *const *txt;              /* list values as text */
+    const char *unit;                    /* after the number */
+    uint8_t bi, sign, dec1;              /* filter: low/high; show the sign; one decimal */
+    float def;
+    uint16_t eng;                        /* the engine's mask bit, 0 = the sequencer plays it */
+} fxdef_t;
+extern const fxdef_t FXDEF[NFX];
+
+/* ------------------------------------------------------------ the song state (saved) */
+typedef struct {
+    uint8_t vol, comp, drive, verb;      /* 0..100 */
+} mix_t;
+
+typedef struct {
+    pattern_t pat[SLOTS];
+    uint8_t song[SLOTS];                 /* 0 = empty position, else pattern 1..16 */
+    uint8_t song_on;
+    uint8_t bpm;
+    float fxamt[NFX];                    /* crank positions 0..1 */
+    mix_t mix;
+    shape_t shape[NTRK][4];
+    float morph;                         /* 0..1 */
+    sound_t kit[NTRK][4];
+} song_t;
+
+typedef struct {                         /* a channel's runtime */
+    uint8_t mute;
+    int pos, loop, shown, apos;
+    step_t last;                         /* the next note: values a new step gets */
+} chan_t;
+
+typedef struct {                         /* settings (saved with the user sounds) */
+    uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
+} settings_t;
+
+extern song_t S;                         /* the working song */
+extern chan_t CH[NTRK];
+extern settings_t SET;
+extern sound_t USER[NUSER];
+extern uint8_t user_used[NUSER];
+
+/* ------------------------------------------------------------ the sequencer (pl_seq.c) */
+typedef struct {
+    int playing;
+    int cur;                             /* track 0..3 */
+    int cur_slot;                        /* pattern 0..15 */
+    int queued;                          /* -1 none */
+    int song_pos;
+    int run_from;
+    uint32_t tick_count;
+    uint32_t next_sample;
+    float frac;
+    uint32_t look;                       /* samples ahead */
+    uint32_t beat_at;
+    int bar_shown;                       /* 0..15, the bar position of the last scheduled step */
+    int hold_mode, hold_start;
+    /* punch-in */
+    uint8_t fx_live[NFX];                /* held now */
+    uint8_t fx_on[NFX];                  /* what the sequencer plays at this step */
+    float fx_use[NFX];
+    uint16_t live_bits, shown_bits;
+    int focus_fx;                        /* the effect the knobs bend, -1 */
+    int rec_arm, erasing;
+    int lane_pop[STEPS];
+    /* step animation and hit times */
+    uint32_t hit_at[NTRK][STEPS];
+    int slot_pop;
+    int capture;
+    int sync_silent;
+} seq_t;
+extern seq_t Q;
+
+void seq_init(void);
+void seq_start(void);
+void seq_stop(void);
+void seq_toggle(void);
+void seq_schedule(uint32_t extra);       /* call often: schedules notes up to Q.look ahead */
+void seq_apply_fx(void);                 /* live / recorded fx to the engine, every frame */
+float seq_step_samples(void);
+void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
+void seq_audition(int ch, int snd);
+float fx_value(int k);                   /* held: live position, else recorded or live */
+float fx_value_of(int k, float a);
+int fx_list_index(int k, float a);
+void fx_text(int k, char *buf, int cap);
+int fx_bend(int k, float delta);         /* move an effect's macro; 1 = a list value changed */
+uint16_t fx_engine_mask(uint16_t bits);
+
+/* steps */
+step_t step_default(int ch);
+void step_place(int idx);                /* a note from CH[cur].last */
+int cond_index(const step_t *st);        /* 0..6 in COND */
+void cond_set(step_t *st, int c);
+extern const int8_t COND[7][2];
+
+/* sounds */
+void kit_send(int ch, int snd);
+void kit_send_all(void);
+void kit_default(void);
+sound_t lab_factory(int n);
+int lab_first(int fam);                  /* first factory sound of a family 0..3 */
+int lab_family(char f);
+void lab_changed(int ch, int snd);       /* a value moved: mark, send, audition */
+void lab_dice(int ch, int snd, int strength);   /* 1 nudge, 2 mix, 3 wild */
+void lab_revert(int ch, int snd);
+int lab_store_user(int ch, int snd, int slot);  /* -1: no free slot */
+int lab_browse(int ch, int snd, int dir);       /* PRESETS: next / previous sound; returns the list index */
+void lab_browse_name(int ch, int snd, char *buf, int cap);
+
+/* the sound lab's 18 values */
+typedef struct {
+    uint8_t k;                           /* index in sound_t.p */
+    const char *name, *info;
+    const char *const *list; uint8_t nlist;
+    float lo, hi, mul, add; uint8_t zero;
+    uint8_t fmt;                         /* 0 hz, 1 ms, 2 pct, 3 semitones, 4 db, 5 one decimal, 6 list */
+    const void *alt;                     /* per mod mode (rate, amount) */
+} labp_t;
+extern const labp_t LABP[ENG_NPARAM];
+extern const uint8_t LAB_COLS[5][4];     /* the edit grid: 255 = empty */
+extern const char *const LAB_COLNAME[5];
+void lab_set(int ch, int snd, int k, int d);
+void lab_text(int ch, int snd, int k, char *buf, int cap);
+float lab_frac(int ch, int snd, int k, int *bipolar);
+
+/* shape (tune, decay, tone, morph target) */
+void shape_adjust(int ch, int snd, int row, int d);
+void shape_text(int ch, int snd, int row, char *buf, int cap);
+
+/* the randomizer */
+typedef struct { const char *name; } style_info_t;
+extern const int NSTYLES;
+const char *style_name(int i);
+void rnd_track(int ch);
+void rnd_kit(int only);                  /* -1 every channel */
+
+/* undo */
+enum { U_NONE, U_TRACK, U_PATTERN, U_SOUND, U_SONG, U_LANE, U_RANDOM };
+void undo_touch(int kind, int a, int b); /* before an edit of that target */
+void undo_tick(void);                    /* every frame: settle what changed */
+int undo_undo(char *label, int cap);
+int undo_redo(char *label, int cap);
+void undo_reset(void);
+
+/* patterns, song */
+int pattern_has_notes(int slot);
+void pattern_clear(int slot);
+void pattern_copy(int dst, int src);
+void track_clear(int slot, int ch);
+void song_new(void);                     /* an empty song: demo pattern in 1 */
+void mix_send(void);
+
+/* persistence (pl_store.c) */
+int store_song_size(void);
+int store_song_encode(uint8_t *buf, int cap);
+int store_song_decode(const uint8_t *buf, int n);
+int store_user_encode(uint8_t *buf, int cap);
+int store_user_decode(const uint8_t *buf, int n);
+
+/* misc */
+extern pl_rng_t RNG;
+extern uint32_t frame;                   /* UI frames since boot */
+extern uint32_t now_ms;
+void toast(const char *msg);
+
+#endif

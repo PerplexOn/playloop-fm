@@ -1,0 +1,91 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM: the app's entry points. Every target (the FM-1, the host simulator, the browser
+ * emulator) calls these three and implements pl_platform.h. */
+#include "pl_ui.h"
+#include "pl_gfx.h"
+#include "pl_port.h"
+#include "pl_platform.h"
+
+int store_boot(void);
+void splash_start(uint32_t ms);
+int splash_active(void);
+int splash_update(uint32_t ms, int any_key);
+void splash_overlay(void);
+
+static pl_input_t mask_in;               /* controls held when the splash ended: ignored until let go */
+static int swallow;
+
+static void demo_pattern(void)
+{
+    static const uint8_t K[4] = {0, 4, 8, 12}, SN[2] = {4, 12}, H[4] = {2, 6, 10, 14};
+    int i;
+    for (i = 0; i < 4; i++) S.pat[0].t[0].s[K[i]] = step_default(0);
+    for (i = 0; i < 2; i++) S.pat[0].t[1].s[SN[i]] = step_default(1);
+    for (i = 0; i < 4; i++) S.pat[0].t[2].s[H[i]] = step_default(2);
+}
+
+void pl_app_init(float sample_rate, uint32_t ms)
+{
+    eng_init(sample_rate);
+    SET.palette = 0; SET.invert = 0; SET.leds = 1; SET.sync = 0;
+    SET.rnd_style = 0; SET.rnd_density = 4; SET.lib_open = 0;
+    song_new();
+    if (!store_boot()) demo_pattern();
+    RNG.s ^= ms * 2654435761u + 1u;
+    seq_init();
+    kit_send_all();
+    mix_send();
+    eng_set_sync_out(SET.sync == 1);
+    plat_set_palette(SET.palette, SET.invert);
+    plat_set_leds_level(SET.leds);
+    ui_init();
+    now_ms = ms;
+    splash_start(ms);
+}
+
+static float master_gain(uint16_t pot)   /* the MASTER pot: an audio taper */
+{
+    float x = (float)pot / 1023.0f;
+    return x * x;
+}
+
+void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
+{
+    pl_input_t in = *in_raw;
+    now_ms = ms;
+    eng_set_master(master_gain(in.master));
+    if (splash_active()) {
+        int any = in.buttons || in.keys, r, i;
+        for (i = 0; i < NENC; i++) any |= in.enc[i] != 0;
+        r = splash_update(ms, any);
+        if (r == 0) return;
+        if (!Q.playing) seq_start();             /* as on the Playdate: the groove starts under the reveal */
+        if (r == 2) { swallow = 1; mask_in = in; }
+        pl_memset(&in, 0, sizeof in);
+        in.master = in_raw->master;
+        ui_frame(&in);
+        if (r == 1) splash_overlay();
+        return;
+    }
+    if (swallow) {                               /* the skip press must not edit anything */
+        mask_in.buttons &= in.buttons;
+        mask_in.keys &= in.keys;
+        in.buttons &= ~mask_in.buttons;
+        in.keys &= ~mask_in.keys;
+        if (!mask_in.buttons && !mask_in.keys) swallow = 0;
+    }
+    if (U.page == PG_MIX && frame % 8 == 0) {    /* meters only where they are shown */
+        eng_meter_t m;
+        eng_meter(&m);
+        U.meter_disp[0] = m.out * 0.6f;
+        U.meter_disp[1] = m.gr * 1.4f;
+        U.meter_disp[2] = m.heat * 0.7f;
+        U.meter_disp[3] = m.verb * 0.9f;
+        if (frame % 48 == 0)
+            g_fmt(U.load_txt, sizeof U.load_txt, "DSP %d%%  MAX %d%%", (int)(m.load_avg * 100.0f + 0.5f),
+                  (int)(m.load_peak * 100.0f + 0.5f));
+    }
+    ui_frame(&in);
+}
+
+void pl_app_audio(float *left, float *right, int n) { eng_render(left, right, n); }

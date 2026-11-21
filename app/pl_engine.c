@@ -1,0 +1,1116 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM: the sound engine. A port of PlayLoop's tonic engine (Playdate C) to the FM-1,
+ * with these changes for the hardware and for the sound:
+ *  - every voice runs at the full rate (the Playdate ran kick, snare and perc at half rate and
+ *    interpolated: audible imaging on bright sounds);
+ *  - the saw is band-limited (PolyBLEP);
+ *  - a voice that is retriggered while it still sounds hands its tail to a fade-out slot (3 ms),
+ *    so rolls, ratchets and quick repeats no longer click;
+ *  - the reverb is a stereo feedback delay network (4 lines, Householder matrix, damping, input
+ *    diffusion and a low cut) instead of three combs and an allpass in mono at 11 kHz;
+ *  - the echo ping-pongs left / right from one line;
+ *  - tape stop reads the capture with Hermite (4-point) interpolation;
+ *  - no libm, no double: the AC79's FPU is single precision. */
+#include "pl_engine.h"
+#include "pl_math.h"
+#include "pl_port.h"
+
+#define BLK 64                       /* the bus is built in blocks; events split them */
+#define QSIZE 128
+#define PEND 64
+#define VOICE_OFF 0.0006f            /* -64 dB: a voice part is finished */
+#define FADE_S 0.003f                /* retrigger fade of the old tail */
+
+/* ------------------------------------------------------------ patches */
+
+typedef struct {
+    uint8_t wave, mmode, fmode, nshape;
+    float freq, oatk, odec, mrate, mamt, nfreq, nq, natk, ndec, mix, dist, eqfreq, eqgain, level;
+    float ngain;                     /* noise level match to the Playdate build (see put_patch) */
+} patch_t;
+
+/* the factory kit (the same sounds as the Playdate build): wave, freq, oAtk, oDec, mMode, mRate,
+ * mAmt, fMode, nFreq, nQ, nShape, nAtk, nDec, mix, dist, eqFreq, eqGain, level */
+const float ENG_FACTORY_KIT[ENG_NCH][ENG_NSND][ENG_NPARAM] = {
+    {   /* K: kick, long kick, zap kick, tom */
+        {0,   52, 0, 0.45f, 0, 0.10f, 30, 0, 3000, 0.7f, 0, 0, 0.03f, 0.08f, 0.35f,  90, 3, 1.00f},
+        {0,   46, 0, 1.40f, 0, 0.16f, 20, 0, 2000, 0.7f, 0, 0, 0.02f, 0.04f, 0.20f,  60, 3, 1.00f},
+        {1,   55, 0, 0.50f, 0, 0.50f, 44, 0, 2000, 0.7f, 0, 0, 0.02f, 0.00f, 0.50f, 100, 2, 0.90f},
+        {0,   95, 0, 0.60f, 0, 0.25f, 12, 0, 1500, 0.7f, 0, 0, 0.03f, 0.06f, 0.15f,   0, 0, 0.90f},
+    },
+    {   /* S: snare, clap, rim, dirty */
+        {1,  185, 0, 0.22f, 0, 0.12f,  8, 2, 1800, 0.8f, 0, 0, 0.30f, 0.55f, 0.30f, 220, 3, 0.90f},
+        {0,  200, 0, 0.05f, 0, 0.10f,  0, 1, 1300, 1.8f, 2, 0, 0.35f, 1.00f, 0.30f, 1200, 3, 1.00f},
+        {0,  430, 0, 0.07f, 1, 1180, 0.20f, 2, 3000, 0.8f, 0, 0, 0.04f, 0.20f, 0.50f,   0, 0, 0.90f},
+        {0,  165, 0, 0.30f, 2, 2500, 0.30f, 0, 6000, 0.9f, 1, 0, 0.28f, 0.50f, 0.55f, 200, 2, 0.85f},
+    },
+    {   /* H: hat, open hat, shaker, ride */
+        {0, 5300, 0, 0.06f, 1, 7900, 0.50f, 2, 7500, 1.2f, 0, 0,     0.08f, 0.70f, 0, 9000, 3, 0.70f},
+        {0, 5300, 0, 0.50f, 1, 7900, 0.50f, 2, 7500, 1.2f, 0, 0,     0.60f, 0.70f, 0, 9000, 3, 0.65f},
+        {0, 1000, 0, 0.01f, 0, 0.10f, 0,    1, 5500, 1.6f, 1, 0.02f, 0.10f, 1.00f, 0,    0, 0, 0.80f},
+        {0, 3100, 0, 1.20f, 1, 4770, 0.60f, 2, 6000, 1.0f, 0, 0,     0.70f, 0.30f, 0, 8000, 2, 0.50f},
+    },
+    {   /* P: cowbell, conga, zap, clave */
+        {1,  540, 0, 0.35f, 1,  800, 0.25f, 1,  800, 1.0f, 0, 0, 0.01f, 0.00f, 0.35f, 800, 4, 0.70f},
+        {0,  220, 0, 0.35f, 0, 0.08f, 7,    0, 2500, 0.7f, 0, 0, 0.02f, 0.06f, 0.10f,   0, 0, 0.90f},
+        {2,  300, 0, 0.30f, 0, 0.35f, 40,   0, 2000, 0.7f, 0, 0, 0.01f, 0.00f, 0.30f,   0, 0, 0.60f},
+        {0, 1800, 0, 0.09f, 0, 0.02f, 5,    0, 2000, 0.7f, 0, 0, 0.01f, 0.00f, 0.20f,   0, 0, 0.80f},
+    },
+};
+
+/* two copies per sound: the main loop writes the one not in use, then flips (no torn reads) */
+static patch_t kit[2][ENG_NCH][ENG_NSND];
+static volatile uint8_t kit_sel[ENG_NCH][ENG_NSND];
+
+static float SR = 44100.0f, INV_SR = 1.0f / 44100.0f;
+
+/* ------------------------------------------------------------ events */
+
+static eng_event_t queue[QSIZE];
+static volatile uint32_t q_write, q_read;
+static eng_event_t pend[PEND];
+static int n_pend;
+static volatile uint32_t g_clock;
+
+int eng_push(const eng_event_t *e)
+{
+    uint32_t w = q_write, next = (w + 1u) & (QSIZE - 1u);
+    if (next == q_read) return 0;
+    queue[w] = *e;
+    PL_BARRIER();
+    q_write = next;
+    return 1;
+}
+
+uint32_t eng_now(void) { return g_clock; }
+float eng_sr(void) { return SR; }
+
+/* ------------------------------------------------------------ voice */
+
+static pl_rng_t noise_rng = {0x12345678u};
+static inline float white(void)
+{
+    uint32_t x = noise_rng.s;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    noise_rng.s = x;
+    return (float)(int32_t)x * (1.0f / 2147483648.0f);
+}
+
+typedef struct {
+    int active;
+    uint32_t ctr;
+    int wave;
+    float phase, inc, f0;
+    float oenv, oatkinc, ocoef; int oatt;
+    int mmode; float mamt, menv, mcoef, mphase, minc, mlp, mlpcoef;
+    float xidx, xphase, xinc;
+    int fmode; float a1, a2, a3, k, ic1, ic2;
+    int nshape, natt; float nenv, natkinc, ncoef, nmaincoef, nlin;
+    int clapn, clapctr, claplen;
+    float go, gn, drive, comp;
+    int eqon; float b0, b1, b2, ea1, ea2, z1, z2;
+    float gl, gr;
+    float fade, fadestep;            /* tails: 1 -> 0 over FADE_S */
+} voice_t;
+
+static voice_t voices[ENG_NCH], tails[ENG_NCH];
+
+static void voice_trigger(voice_t *v, voice_t *tail, const patch_t *p, const eng_event_t *e)
+{
+    float pr = pl_exp2f(e->pitch * (1.0f / 12.0f));
+    float dm = e->decmul < 0.05f ? 0.05f : e->decmul;
+    float mr = e->modrate < 0.05f ? 0.05f : e->modrate;
+    float fc, g, go, gn, pan;
+
+    /* the old note fades out instead of being cut off mid-cycle */
+    if (v->active && (v->oenv * v->go + v->nenv * v->gn) > VOICE_OFF * 4.0f) {
+        *tail = *v;
+        tail->fade = 1.0f;
+        tail->fadestep = 1.0f / (FADE_S * SR);
+    }
+
+    v->ctr = 0;
+    v->wave = p->wave;
+    v->f0 = p->freq * pr * INV_SR;
+    if (v->f0 > 0.45f) v->f0 = 0.45f;
+    v->inc = v->f0;
+    v->phase = 0.0f;
+
+    if (p->oatk > 0.0005f) { v->oatt = 1; v->oenv = 0.0f; v->oatkinc = 1.0f / (p->oatk * SR); }
+    else { v->oatt = 0; v->oenv = 1.0f; }
+    v->ocoef = pl_t60coef(p->odec * dm, SR);
+
+    v->mmode = p->mmode;
+    v->mamt = p->mamt * e->modamt;
+    v->menv = 1.0f;
+    v->mcoef = pl_expf(-6.908f * 8.0f / (p->mrate * mr * SR));   /* per 8 samples */
+    v->mphase = 0.0f;
+    v->minc = p->mrate * pr * mr * INV_SR;
+    if (v->minc > 0.45f) v->minc = 0.45f;
+    v->mlp = 0.0f;
+    v->mlpcoef = 1.0f - pl_expf(-PL_TWO_PI * p->mrate * mr * INV_SR);
+
+    v->xidx = e->xfm;
+    v->xphase = 0.0f;
+    v->xinc = v->f0 * 2.76f;
+    if (v->xinc > 0.45f) v->xinc = 0.45f;
+
+    fc = p->nfreq * pl_exp2f(e->pitch * (1.0f / 24.0f));
+    if (fc < 30.0f) fc = 30.0f;
+    if (fc > 16000.0f) fc = 16000.0f;
+    if (fc > 0.42f * SR) fc = 0.42f * SR;
+    g = pl_tanf(PL_PI * fc * INV_SR);
+    v->k = 1.0f / (p->nq < 0.3f ? 0.3f : p->nq);
+    v->a1 = 1.0f / (1.0f + g * (g + v->k));
+    v->a2 = g * v->a1;
+    v->a3 = g * v->a2;
+    v->ic1 = v->ic2 = 0.0f;
+    v->fmode = p->fmode;
+
+    v->nshape = p->nshape;
+    if (p->natk > 0.0005f) { v->natt = 1; v->nenv = 0.0f; v->natkinc = 1.0f / (p->natk * SR); }
+    else { v->natt = 0; v->nenv = 1.0f; }
+    v->nmaincoef = pl_t60coef(p->ndec * dm, SR);
+    v->ncoef = v->nmaincoef;
+    v->nlin = 1.0f / ((p->ndec * dm < 0.001f ? 0.001f : p->ndec * dm) * SR);
+    v->clapn = 0;
+    if (p->nshape == 2) {              /* three short bursts, then the tail: 11 ms apart */
+        v->clapn = 3;
+        v->claplen = (int)(0.011f * SR);
+        v->clapctr = v->claplen;
+        v->ncoef = pl_t60coef(0.02f, SR);
+    }
+
+    go = 2.0f * (1.0f - p->mix); if (go > 1.0f) go = 1.0f;
+    gn = 2.0f * p->mix;          if (gn > 1.0f) gn = 1.0f;
+    v->go = go * e->vol;
+    v->gn = gn * e->vol * p->ngain;
+
+    if (p->dist > 0.001f) {
+        v->drive = 1.0f + p->dist * p->dist * 24.0f;
+        v->comp = 1.0f / pl_ftanh(v->drive);
+    } else {
+        v->drive = 0.0f;
+        v->comp = 1.0f;
+    }
+
+    v->eqon = (p->eqgain != 0.0f && p->eqfreq > 0.0f);
+    if (v->eqon) {
+        float ef = p->eqfreq > 0.45f * SR ? 0.45f * SR : p->eqfreq;
+        float A = pl_exp2f(p->eqgain * (3.3219281f / 40.0f));   /* 10^(g/40) */
+        float w0 = PL_TWO_PI * ef * INV_SR;
+        float alpha = pl_sinf(w0) / (2.0f * 0.9f);
+        float cs = pl_cosf(w0);
+        float a0 = 1.0f + alpha / A;
+        v->b0 = (1.0f + alpha * A) / a0;
+        v->b1 = (-2.0f * cs) / a0;
+        v->b2 = (1.0f - alpha * A) / a0;
+        v->ea1 = (-2.0f * cs) / a0;
+        v->ea2 = (1.0f - alpha / A) / a0;
+        v->z1 = v->z2 = 0.0f;
+    }
+
+    pan = e->pan;
+    if (pan < -1.0f) pan = -1.0f;
+    if (pan > 1.0f) pan = 1.0f;
+    v->gl = p->level * (pan > 0.0f ? 1.0f - pan : 1.0f);
+    v->gr = p->level * (pan < 0.0f ? 1.0f + pan : 1.0f);
+    v->fade = 1.0f;
+    v->fadestep = 0.0f;
+    v->active = 1;
+}
+
+/* PolyBLEP residual for a unit step at phase t (0..1), increment dt */
+static inline float polyblep(float t, float dt)
+{
+    if (t < dt) {
+        t /= dt;
+        return t + t - t * t - 1.0f;
+    }
+    if (t > 1.0f - dt) {
+        t = (t - 1.0f) / dt;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+
+/* The voice runs in short passes, each a tight loop without decisions inside (the oscillator once
+ * per mod mode and wave, the noise once per filter), then drive and EQ when they are on. */
+static inline __attribute__((always_inline))
+void osc_pass(voice_t *v, float *out, int n, const int mmode, const int wave)
+{
+    const float f0 = v->f0, mamt = v->mamt, mcoef = v->mcoef, minc = v->minc, mlpcoef = v->mlpcoef;
+    const float xidx = v->xidx, xinc = v->xinc, oatkinc = v->oatkinc, ocoef = v->ocoef, go = v->go;
+    uint32_t ctr = v->ctr;
+    float phase = v->phase, inc = v->inc, oenv = v->oenv;
+    float menv = v->menv, mphase = v->mphase, mlp = v->mlp, xphase = v->xphase;
+    int oatt = v->oatt, i;
+    const int xon = xidx != 0.0f;
+    for (i = 0; i < n; i++) {
+        float pm = 0.0f, o;
+        if (mmode == 0) {
+            if ((ctr & 7u) == 0u) {
+                inc = f0 * pl_exp2f(mamt * menv * (1.0f / 12.0f));
+                if (inc > 0.45f) inc = 0.45f;
+                menv *= mcoef;
+            }
+        } else if (mmode == 1) {
+            pm = mamt * pl_fsin01(mphase);
+            mphase += minc;
+            if (mphase >= 1.0f) mphase -= 1.0f;
+        } else {
+            mlp += mlpcoef * (white() - mlp);
+            pm = mamt * mlp * 4.0f;
+        }
+        ctr++;
+        if (xon) {
+            pm += xidx * pl_fsin01(xphase);
+            xphase += xinc;
+            if (xphase >= 1.0f) xphase -= 1.0f;
+        }
+        if (wave == 0) {
+            o = pl_fsin01(pl_wrap01(phase + pm));
+        } else if (wave == 1) {
+            float x = pl_wrap01(phase + pm + 0.25f) - 0.5f;
+            o = 1.0f - 4.0f * (x < 0.0f ? -x : x);
+        } else {
+            float t = pl_wrap01(phase + pm + 0.5f);
+            o = 2.0f * t - 1.0f - polyblep(t, inc);
+        }
+        phase += inc;
+        if (phase >= 1.0f) phase -= 1.0f;
+        if (oatt) {
+            oenv += oatkinc;
+            if (oenv >= 1.0f) { oenv = 1.0f; oatt = 0; }
+        } else {
+            oenv *= ocoef;
+        }
+        out[i] = o * oenv * go;
+    }
+    v->ctr = ctr;
+    v->phase = phase; v->inc = inc; v->oenv = oenv; v->oatt = oatt;
+    v->menv = menv; v->mphase = mphase; v->mlp = mlp; v->xphase = xphase;
+}
+
+static inline __attribute__((always_inline))
+void noise_pass(voice_t *v, float *out, int n, const int fmode, const int add)
+{
+    const float a1 = v->a1, a2 = v->a2, a3 = v->a3, k = v->k, gn = v->gn;
+    const float natkinc = v->natkinc, nlin = v->nlin, nmaincoef = v->nmaincoef;
+    const int nshape = v->nshape, claplen = v->claplen;
+    float ic1 = v->ic1, ic2 = v->ic2, nenv = v->nenv, ncoef = v->ncoef;
+    int natt = v->natt, clapn = v->clapn, clapctr = v->clapctr, i;
+    for (i = 0; i < n; i++) {
+        float in = white();
+        float v3 = in - ic2;
+        float v1 = a1 * ic1 + a2 * v3;
+        float v2 = ic2 + a2 * ic1 + a3 * v3;
+        float nz, y;
+        ic1 = 2.0f * v1 - ic1;
+        ic2 = 2.0f * v2 - ic2;
+        nz = fmode == 0 ? v2 : (fmode == 1 ? v1 : in - k * v1 - v2);
+        if (natt) {
+            nenv += natkinc;
+            if (nenv >= 1.0f) { nenv = 1.0f; natt = 0; }
+        } else if (nshape == 1) {
+            nenv -= nlin;
+            if (nenv < 0.0f) nenv = 0.0f;
+        } else {
+            nenv *= ncoef;
+        }
+        if (clapn) {
+            if (--clapctr <= 0) {
+                nenv = 1.0f;
+                clapctr = claplen;
+                if (--clapn == 0) ncoef = nmaincoef;
+            }
+        }
+        y = nz * nenv * gn;
+        out[i] = add ? out[i] + y : y;
+    }
+    v->ic1 = ic1; v->ic2 = ic2; v->nenv = nenv; v->ncoef = ncoef;
+    v->natt = natt; v->clapn = clapn; v->clapctr = clapctr;
+}
+
+static void voice_core(voice_t *v, float *out, int n)
+{
+    const int oscon = v->go > 0.0f, noiseon = v->gn > 0.0f;
+    int i;
+    if (oscon) {
+        switch (v->mmode * 3 + v->wave) {      /* constants: each case is its own tight loop */
+        case 0: osc_pass(v, out, n, 0, 0); break;
+        case 1: osc_pass(v, out, n, 0, 1); break;
+        case 2: osc_pass(v, out, n, 0, 2); break;
+        case 3: osc_pass(v, out, n, 1, 0); break;
+        case 4: osc_pass(v, out, n, 1, 1); break;
+        case 5: osc_pass(v, out, n, 1, 2); break;
+        case 6: osc_pass(v, out, n, 2, 0); break;
+        case 7: osc_pass(v, out, n, 2, 1); break;
+        default: osc_pass(v, out, n, 2, 2); break;
+        }
+    } else {
+        v->ctr += (uint32_t)n;
+    }
+    if (noiseon) {
+        switch (v->fmode * 2 + oscon) {
+        case 0: noise_pass(v, out, n, 0, 0); break;
+        case 1: noise_pass(v, out, n, 0, 1); break;
+        case 2: noise_pass(v, out, n, 1, 0); break;
+        case 3: noise_pass(v, out, n, 1, 1); break;
+        case 4: noise_pass(v, out, n, 2, 0); break;
+        default: noise_pass(v, out, n, 2, 1); break;
+        }
+    } else if (!oscon) {
+        for (i = 0; i < n; i++) out[i] = 0.0f;
+    }
+    if (v->drive > 0.0f) {
+        const float drive = v->drive, comp = v->comp;
+        for (i = 0; i < n; i++) out[i] = pl_ftanh(out[i] * drive) * comp;
+    }
+    if (v->eqon) {
+        const float b0 = v->b0, b1 = v->b1, b2 = v->b2, ea1 = v->ea1, ea2 = v->ea2;
+        float z1 = v->z1, z2 = v->z2;
+        for (i = 0; i < n; i++) {
+            float x = out[i];
+            float y = b0 * x + z1;
+            z1 = b1 * x - ea1 * y + z2;
+            z2 = b2 * x - ea2 * y;
+            out[i] = y;
+        }
+        v->z1 = z1 + 1e-20f; v->z2 = z2;
+    }
+    if (noiseon && !v->natt && v->clapn == 0 && v->nenv * v->gn < VOICE_OFF) v->gn = 0.0f;
+    if (oscon && !v->oatt && v->oenv * v->go < VOICE_OFF) v->go = 0.0f;
+    if (!v->oatt && !v->natt && v->clapn == 0 && v->oenv * v->go < VOICE_OFF && v->nenv * v->gn < VOICE_OFF)
+        v->active = 0;
+}
+
+static float vtmp[BLK];
+
+static void voice_render(voice_t *v, float *L, float *R, int n)
+{
+    const float gl = v->gl, gr = v->gr;
+    int i;
+    voice_core(v, vtmp, n);
+    if (v->fadestep > 0.0f) {                      /* a tail: ramps down, then it is done */
+        float f = v->fade, fs = v->fadestep;
+        for (i = 0; i < n; i++) {
+            float y = vtmp[i] * f;
+            L[i] += y * gl;
+            R[i] += y * gr;
+            f -= fs;
+            if (f <= 0.0f) { f = 0.0f; fs = 0.0f; }
+        }
+        v->fade = f;
+        if (f <= 0.0f) v->active = 0;
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        L[i] += vtmp[i] * gl;
+        R[i] += vtmp[i] * gr;
+    }
+}
+
+/* ------------------------------------------------------------ master state */
+
+static volatile int fx_mask;
+static volatile float fx_filter, fx_tempo = 120.0f, fx_crush = 0.18f, fx_tape_sec = 0.6f, fx_fuzz = 0.5f;
+static volatile int fx_rev_div = 4, fx_echo_div = 3, fx_gate_div = 16, fx_swp_div = 8;
+static volatile float fx_ring_hz = 220.0f, fx_step = 5512.5f;
+static volatile uint32_t fx_anchor;
+static volatile int cap_on, sync_on;
+static volatile float mx_vol = 1.0f, mx_comp, mx_drive, mx_verb, mx_master = 1.0f;
+
+/* meters */
+static volatile float mt_out, mt_gr, mt_heat, mt_verb, mt_load, mt_busy, mt_span;
+static volatile int mt_over;
+
+static float duck = 1.0f;
+static float cr_l, cr_r;
+static int cr_ctr;
+static float filt_sm;
+static float fic1l, fic2l, fic1r, fic2r;
+static float fz_m, rg_m, rg_c = 1.0f, rg_s, gate_g = 1.0f;
+static float master_sm = 1.0f;
+
+static float kl[BLK], kr[BLK], ml[BLK], mr[BLK], tmp[BLK];
+
+/* sync pulses: their own lane, never delayed by notes */
+#define CKQ 32
+static uint32_t ck_time[CKQ];
+static volatile uint32_t ck_write, ck_read;
+static int clk_at = -1, clk_left;
+#define CLKLEN_S 0.005f
+
+/* ---- echo: one mono line, ping-pong taps at d (left) and 2d (right) */
+#define ECN 40000                                  /* 0.9 s at 44.1 kHz, 16 bit (80 KB) */
+static int16_t ec_buf[ECN] PL_POOL;
+static uint32_t ec_w, ec_quiet = ECN * 2u;
+static float ec_lp;
+#define EC_SCALE 8000.0f
+
+/* ---- capture of the finished mix for tape stop and reverse: stereo, 16 bit */
+#ifndef PL_CAPN
+#define PL_CAPN 45056                              /* 1.02 s at 44.1 kHz (176 KB): tape stop's 2 s brake lags 1 s */
+#endif
+#define CAPS 8000.0f
+static int16_t cap[PL_CAPN * 2] PL_POOL;
+static uint32_t cap_w, cap_count;
+static int tape_on, rev_on, last_mode;
+static float tape_lag, tape_el, fx_mix;
+static uint32_t rev_anchor, rev_k;
+
+static inline int16_t to_cap(float x)
+{
+    float v = x * CAPS;
+    if (v > 32767.0f) v = 32767.0f;
+    if (v < -32768.0f) v = -32768.0f;
+    return (int16_t)v;
+}
+static inline float cap_at(uint32_t i, int side) { return (float)cap[(i % PL_CAPN) * 2u + (uint32_t)side]; }
+
+/* lag samples behind the newest captured one (cw - 1), Hermite between its neighbours */
+static inline float cap_read_back(uint32_t cw, int side, float lag)
+{
+    uint32_t whole = pl_f2u(lag), i0 = cw - 1u - whole;
+    float f = lag - (float)whole;
+    float xm1 = cap_at(i0 + 1u, side), x0 = cap_at(i0, side), x1 = cap_at(i0 - 1u, side), x2 = cap_at(i0 - 2u, side);
+    float c1 = 0.5f * (x1 - xm1), c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+    float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+    return (((c3 * f + c2) * f + c1) * f + x0) * (1.0f / CAPS);
+}
+
+/* ---- reverb: a 4-line FDN at half rate, stereo out */
+#define RV_N 4
+#define RV_MAX 1801
+static const int rv_len[RV_N] = {1031, 1327, 1523, 1801};       /* at 22.05 kHz: 47 .. 82 ms */
+static int16_t rv_line[RV_N][RV_MAX] PL_POOL;   /* 16 bit, x RV_SCALE: 14 KB */
+#define RV_SCALE 16384.0f
+static int rv_pos[RV_N];
+static float rv_lp[RV_N], rv_g[RV_N];
+#define AP1 142
+#define AP2 107
+static float rv_ap1[AP1], rv_ap2[AP2];
+static int rv_p1, rv_p2;
+static float rv_sm, rv_hp, rv_hpx, rv_acc, rv_l0, rv_r0, rv_l1, rv_r1, rv_decay_for = -1.0f;
+static int rv_tick;
+
+static void rv_set_decay(float amt)                /* RT60 0.4 .. 3.4 s with the amount */
+{
+    float rt = 0.4f + amt * amt * 3.0f, sr2 = SR * 0.5f;
+    int i;
+    for (i = 0; i < RV_N; i++)                     /* g = 10^(-3 len / (rt sr)) */
+        rv_g[i] = pl_exp2f(-3.0f * 3.3219281f * (float)rv_len[i] / (rt * sr2));
+    rv_decay_for = amt;
+}
+
+static inline float allpass(float *buf, int *pos, int len, float x, float g)
+{
+    float b = buf[*pos];
+    float y = b - g * x;
+    buf[*pos] = x + g * y + 1e-20f;
+    if (++*pos >= len) *pos = 0;
+    return y;
+}
+
+/* compressor */
+static float c_env, c_gain = 1.0f, c_target = 1.0f;
+
+/* ------------------------------------------------------------ morph and tone */
+
+static void morph_patch(patch_t *o, const patch_t *a, const patch_t *b, float t)
+{
+    const patch_t *h = t < 0.5f ? a : b;
+    float af, bf;
+    o->wave = h->wave; o->mmode = h->mmode; o->fmode = h->fmode; o->nshape = h->nshape;
+    o->freq = pl_lerplog(a->freq, b->freq, t);
+    o->oatk = pl_lerpf(a->oatk, b->oatk, t);
+    o->odec = pl_lerplog(a->odec, b->odec, t);
+    o->mrate = pl_lerplog(a->mrate, b->mrate, t);
+    o->mamt = pl_lerpf(a->mamt, b->mamt, t);
+    o->nfreq = pl_lerplog(a->nfreq, b->nfreq, t);
+    o->nq = pl_lerpf(a->nq, b->nq, t);
+    o->natk = pl_lerpf(a->natk, b->natk, t);
+    o->ndec = pl_lerplog(a->ndec, b->ndec, t);
+    o->mix = pl_lerpf(a->mix, b->mix, t);
+    o->dist = pl_lerpf(a->dist, b->dist, t);
+    af = a->eqgain != 0.0f ? a->eqfreq : b->eqfreq;   /* an EQ that is off has no frequency */
+    bf = b->eqgain != 0.0f ? b->eqfreq : a->eqfreq;
+    o->eqfreq = pl_lerplog(af, bf, t);
+    o->eqgain = pl_lerpf(a->eqgain, b->eqgain, t);
+    o->level = pl_lerpf(a->level, b->level, t);
+    o->ngain = pl_lerpf(a->ngain, b->ngain, t);
+}
+
+static void tone_patch(patch_t *o, float t)        /* bright opens the noise filter, adds bite */
+{
+    t = pl_clampf(t, -1.0f, 1.0f);
+    o->nfreq *= pl_exp2f(t * 1.5f);
+    if (o->eqfreq > 0.0f) o->eqfreq *= pl_exp2f(t);
+    o->mamt *= 1.0f + 0.5f * t;
+    o->mix = pl_clampf(o->mix + t * 0.12f, 0.0f, 1.0f);
+    if (t > 0.0f) o->dist += t * 0.2f;
+    if (o->dist > 1.0f) o->dist = 1.0f;
+}
+
+static void fire_event(const eng_event_t *e)
+{
+    const patch_t *p;
+    if (e->kind == 1) { duck = 0.2f; return; }
+    if (e->ch >= ENG_NCH || e->snd >= ENG_NSND) return;
+    p = &kit[kit_sel[e->ch][e->snd]][e->ch][e->snd];
+    if ((e->mamt > 0.001f && e->mto != e->snd) || e->tone != 0.0f) {
+        patch_t t = *p;
+        if (e->mamt > 0.001f && e->mto != e->snd && e->mto < ENG_NSND)
+            morph_patch(&t, p, &kit[kit_sel[e->ch][e->mto]][e->ch][e->mto], e->mamt > 1.0f ? 1.0f : e->mamt);
+        if (e->tone != 0.0f) tone_patch(&t, e->tone);
+        voice_trigger(&voices[e->ch], &tails[e->ch], &t, e);
+    } else {
+        voice_trigger(&voices[e->ch], &tails[e->ch], p, e);
+    }
+}
+
+/* ------------------------------------------------------------ the bus */
+
+static inline float grid_phase(float len)          /* 0..1 inside a grid-locked cycle, at this block */
+{
+    int32_t rel = (int32_t)(g_clock - fx_anchor);
+    float r = (float)rel, p = r - len * pl_floorf(r / len);
+    return p / len;
+}
+
+static void svf_low(float *x, int n, float *s1, float *s2, float a1, float a2, float a3)
+{
+    float c1 = *s1, c2 = *s2;
+    int i;
+    for (i = 0; i < n; i++) {
+        float v3 = x[i] + 1e-18f - c2;
+        float v1 = a1 * c1 + a2 * v3;
+        float v2 = c2 + a2 * c1 + a3 * v3;
+        c1 = 2.0f * v1 - c1;
+        c2 = 2.0f * v2 - c2;
+        x[i] = v2;
+    }
+    *s1 = c1; *s2 = c2;
+}
+
+static void svf_high(float *x, int n, float *s1, float *s2, float a1, float a2, float a3, float k)
+{
+    float c1 = *s1, c2 = *s2;
+    int i;
+    for (i = 0; i < n; i++) {
+        float in = x[i];
+        float v3 = in + 1e-18f - c2;
+        float v1 = a1 * c1 + a2 * v3;
+        float v2 = c2 + a2 * c1 + a3 * v3;
+        c1 = 2.0f * v1 - c1;
+        c2 = 2.0f * v2 - c2;
+        x[i] = in - k * v1 - v2;
+    }
+    *s1 = c1; *s2 = c2;
+}
+
+static void render_block(float *outl, float *outr, int n)
+{
+    float *L = kl, *R = kr;
+    int pos = 0, c, i, mask, fmode;
+    float ftg, fa1 = 0.0f, fa2 = 0.0f, fa3 = 0.0f, fk, step, tempo, drv, cmp, vamt;
+    float pk_out = 0.0f, pk_gr = 0.0f, pk_heat = 0.0f, pk_verb = 0.0f;
+    const float filt_k = 0.0542582f * (float)n / 64.0f * 44100.0f * INV_SR;
+
+    clk_at = -1;
+    while (ck_read != ck_write) {                  /* the next pulse: in this block, or long due */
+        int32_t dt = (int32_t)(ck_time[ck_read] - g_clock);
+        if (dt >= n) break;
+        if (clk_at < 0) clk_at = dt < 0 ? 0 : dt;
+        ck_read = (ck_read + 1u) & (CKQ - 1u);
+        if (dt >= 0) break;
+    }
+    for (i = 0; i < n; i++) kl[i] = kr[i] = ml[i] = mr[i] = 0.0f;
+
+    while (pos < n) {                              /* voices, split at each event's sample */
+        int next = n;
+        for (i = 0; i < n_pend;) {
+            int32_t dt = (int32_t)(pend[i].time - (g_clock + (uint32_t)pos));
+            if (dt <= 0) {
+                if (pend[i].kind == 2) clk_at = pos;
+                else fire_event(&pend[i]);
+                pend[i] = pend[--n_pend];
+            } else {
+                if (dt < next - pos) next = pos + dt;
+                i++;
+            }
+        }
+        for (c = 0; c < ENG_NCH; c++) {
+            float *dl = c == 0 ? kl : ml, *dr = c == 0 ? kr : mr;
+            if (tails[c].active) voice_render(&tails[c], dl + pos, dr + pos, next - pos);
+            if (voices[c].active) voice_render(&voices[c], dl + pos, dr + pos, next - pos);
+        }
+        pos = next;
+    }
+
+    mask = fx_mask;
+    ftg = fx_filter;
+    if (mask & FXE_SWEEP) {                        /* sweep: the low-pass swings with the beat */
+        float st = fx_step < 1000.0f ? 1000.0f : fx_step;
+        float ph = grid_phase(st * (float)(fx_swp_div < 1 ? 1 : fx_swp_div));
+        float cc = 0.5f - 0.5f * pl_fsin01(pl_wrap01(ph + 0.25f));
+        ftg = -0.9f + 0.7f * cc;
+    }
+    filt_sm += filt_k * (ftg - filt_sm);
+    fmode = filt_sm < -0.04f ? 1 : (filt_sm > 0.04f ? 2 : 0);
+    fk = (mask & FXE_SWEEP) ? 0.35f : 1.0f / 1.6f;
+    if (fmode) {
+        float fc = fmode == 1 ? 16000.0f * pl_exp2f(filt_sm * 6.5f) : 40.0f * pl_exp2f(filt_sm * 7.0f), g;
+        if (fc > 0.45f * SR) fc = 0.45f * SR;
+        g = pl_tanf(PL_PI * fc * INV_SR);
+        fa1 = 1.0f / (1.0f + g * (g + fk));
+        fa2 = g * fa1;
+        fa3 = g * fa2;
+    } else {
+        fic1l = fic2l = fic1r = fic2r = 0.0f;
+    }
+    tempo = fx_tempo < 30.0f ? 30.0f : fx_tempo;
+    drv = pl_clampf(mx_drive, 0.0f, 1.0f);
+    cmp = pl_clampf(mx_comp, 0.0f, 1.0f);
+    vamt = pl_clampf(mx_verb, 0.0f, 1.0f);
+    step = fx_step < 1000.0f ? 1000.0f : fx_step;
+
+    {   /* bus: kick dry, everything else ducked by the kick */
+        float d = duck;
+        const float dk = 0.00025f * 44100.0f * INV_SR;
+        for (i = 0; i < n; i++) {
+            d += (1.0f - d) * dk;
+            L[i] = kl[i] + ml[i] * d;
+            R[i] = kr[i] + mr[i] * d;
+        }
+        duck = d;
+    }
+
+    if (mask & FXE_CRUSH) {                        /* crush: sample and hold plus coarse steps */
+        float ca = pl_clampf(fx_crush, 0.0f, 1.0f);
+        int hold = 2 + (int)(ca * 22.0f), cc = cr_ctr;
+        float q = 24.0f - ca * 20.0f, iq = 1.0f / q, cl = cr_l, crr = cr_r;
+        for (i = 0; i < n; i++) {
+            if (--cc <= 0) {
+                cc = hold;
+                cl = (float)(int32_t)(L[i] * q) * iq;
+                crr = (float)(int32_t)(R[i] * q) * iq;
+            }
+            L[i] = cl;
+            R[i] = crr;
+        }
+        cr_ctr = cc; cr_l = cl; cr_r = crr;
+    }
+
+    if ((mask & FXE_RING) || rg_m > 0.0f) {        /* ring mod: the carrier turns a pointer */
+        float tg = (mask & FXE_RING) ? 1.0f : 0.0f, m = rg_m;
+        float hz = pl_clampf(fx_ring_hz, 20.0f, 4000.0f);
+        float w = PL_TWO_PI * hz * INV_SR;
+        float cw = 1.0f - w * w * 0.5f, sw = w - w * w * w * (1.0f / 6.0f);
+        float cc = rg_c, sn = rg_s, r;
+        for (i = 0; i < n; i++) {
+            float nc = cc * cw - sn * sw, g;
+            m += (tg - m) * 0.005f;
+            sn = sn * cw + cc * sw;
+            cc = nc;
+            g = 1.0f + m * (sn * 1.4f - 1.0f);
+            L[i] *= g;
+            R[i] *= g;
+        }
+        r = 1.5f - 0.5f * (cc * cc + sn * sn);     /* keep the pointer on the circle */
+        rg_c = cc * r; rg_s = sn * r;
+        rg_m = (tg == 0.0f && m < 0.0005f) ? 0.0f : m;
+    }
+
+    if ((mask & FXE_FUZZ) || fz_m > 0.0f) {        /* fuzz: hard clip, cheap and nasty */
+        float tg = (mask & FXE_FUZZ) ? 1.0f : 0.0f, m = fz_m;
+        float a = pl_clampf(fx_fuzz, 0.0f, 1.0f), gn = 2.0f + a * a * 60.0f;
+        for (i = 0; i < n; i++) {
+            float l = L[i] * gn, r = R[i] * gn;
+            m += (tg - m) * 0.005f;
+            l = l > 1.0f ? 1.0f : (l < -1.0f ? -1.0f : l);
+            r = r > 1.0f ? 1.0f : (r < -1.0f ? -1.0f : r);
+            L[i] += (l * 0.55f - L[i]) * m;
+            R[i] += (r * 0.55f - R[i]) * m;
+        }
+        fz_m = (tg == 0.0f && m < 0.0005f) ? 0.0f : m;
+    }
+
+    if (fmode == 1) {                              /* the morphing filter */
+        svf_low(L, n, &fic1l, &fic2l, fa1, fa2, fa3);
+        svf_low(R, n, &fic1r, &fic2r, fa1, fa2, fa3);
+    } else if (fmode == 2) {
+        svf_high(L, n, &fic1l, &fic2l, fa1, fa2, fa3, fk);
+        svf_high(R, n, &fic1r, &fic2r, fa1, fa2, fa3, fk);
+    }
+
+    if ((mask & FXE_ECHO) || ec_quiet < ECN) {     /* echo: ping-pong, rings out on its own */
+        int send = (mask & FXE_ECHO) != 0;
+        int ediv = fx_echo_div < 1 ? 1 : fx_echo_div;
+        uint32_t d1 = pl_f2u((float)ediv * step), d2, w = ec_w;
+        float lp = ec_lp, pk = 0.0f, sg = send ? 0.5f : 0.0f;
+        int pp;
+        if (d1 > ECN - 2u) d1 = ECN - 2u;
+        d2 = 2u * d1;
+        pp = d2 <= ECN - 2u;                       /* room for the right tap: ping-pong */
+        if (!pp) d2 = d1;
+        for (i = 0; i < n; i++) {
+            float yd = (float)ec_buf[w >= d1 ? w - d1 : w + ECN - d1] * (1.0f / EC_SCALE);
+            float y2 = (float)ec_buf[w >= d2 ? w - d2 : w + ECN - d2] * (1.0f / EC_SCALE);
+            float wv, q;
+            lp += 0.4f * (y2 - lp);
+            wv = (L[i] + R[i]) * sg + lp * (pp ? 0.3025f : 0.55f);
+            q = wv * EC_SCALE;
+            q = q > 32767.0f ? 32767.0f : (q < -32767.0f ? -32767.0f : q);
+            ec_buf[w] = (int16_t)q;
+            if (++w >= ECN) w = 0;
+            if (pl_absf(wv) > pk) pk = pl_absf(wv);
+            L[i] += yd * 0.7f;
+            R[i] += (pp ? y2 * 0.55f : yd) * 0.7f;
+        }
+        ec_w = w; ec_lp = lp;
+        if (pk < 0.0002f && !send) ec_quiet += (uint32_t)n; else ec_quiet = 0;
+        if (ec_quiet >= ECN) { pl_memset(ec_buf, 0, sizeof ec_buf); ec_lp = 0.0f; }
+    }
+
+    if ((mask & FXE_GATE) || gate_g < 1.0f) {      /* gate: chops the whole mix in time */
+        int on = (mask & FXE_GATE) != 0;
+        float len = step * 16.0f / (float)(fx_gate_div < 1 ? 1 : fx_gate_div);
+        float ph = grid_phase(len), inc = 1.0f / len, g = gate_g, gk = 0.06f * 44100.0f * INV_SR;
+        for (i = 0; i < n; i++) {
+            float tg;
+            ph += inc; if (ph >= 1.0f) ph -= 1.0f;
+            tg = (!on || ph < 0.5f) ? 1.0f : 0.0f;
+            g += (tg - g) * gk;                    /* ~0.4 ms edges: hard, but no clicks */
+            L[i] *= g;
+            R[i] *= g;
+        }
+        gate_g = (!on && g > 0.9995f) ? 1.0f : g;
+    }
+
+    if (vamt > 0.0f || rv_sm > 0.0005f) {          /* reverb: FDN at half rate, stereo */
+        float sm = rv_sm, acc = rv_acc, l0 = rv_l0, r0 = rv_r0, l1 = rv_l1, r1 = rv_r1;
+        float hp = rv_hp, hpx = rv_hpx, wet;
+        int ph = rv_tick;
+        if (sm == 0.0f) {                          /* from silence: no frozen old tail */
+            pl_memset(rv_line, 0, sizeof rv_line);
+            pl_memset(rv_ap1, 0, sizeof rv_ap1);
+            pl_memset(rv_ap2, 0, sizeof rv_ap2);
+            pl_memset(rv_lp, 0, sizeof rv_lp);
+            l0 = r0 = l1 = r1 = acc = hp = hpx = 0.0f;
+        }
+        if (pl_absf(rv_decay_for - vamt) > 0.01f) rv_set_decay(vamt);
+        wet = 0.9f;
+        for (i = 0; i < n; i++) {
+            acc += L[i] + R[i];
+            if (++ph >= 2) {                       /* everything slow runs here, at SR / 2 */
+                float in, x, d[RV_N], s, y[RV_N];
+                int j;
+                ph = 0;
+                sm += (vamt - sm) * 0.004f;
+                in = acc * 0.25f;
+                acc = 0.0f;
+                hp = 0.976f * (hp + in - hpx);     /* low cut ~170 Hz: no muddy kick tails */
+                hpx = in;
+                x = allpass(rv_ap1, &rv_p1, AP1, hp, 0.6f);
+                x = allpass(rv_ap2, &rv_p2, AP2, x, 0.6f);
+                s = 0.0f;
+                for (j = 0; j < RV_N; j++) {
+                    float o = (float)rv_line[j][rv_pos[j]] * (1.0f / RV_SCALE);
+                    rv_lp[j] += 0.55f * (o - rv_lp[j]);   /* damping: the tail darkens */
+                    d[j] = rv_lp[j];
+                    s += d[j];
+                }
+                s *= 0.5f;                         /* Householder: y = d - (2/N) sum(d) */
+                for (j = 0; j < RV_N; j++) {
+                    y[j] = (d[j] - s) * rv_g[j];
+                    {
+                        float q = (y[j] + x * 0.35f) * RV_SCALE;
+                        rv_line[j][rv_pos[j]] = (int16_t)(q > 32767.0f ? 32767.0f : q < -32767.0f ? -32767.0f : q);
+                    }
+                    if (++rv_pos[j] >= rv_len[j]) rv_pos[j] = 0;
+                }
+                l0 = l1; r0 = r1;
+                l1 = (d[0] + d[2] - d[1] * 0.5f) * sm * wet;
+                r1 = (d[1] + d[3] - d[2] * 0.5f) * sm * wet;
+                if (pl_absf(l1) > pk_verb) pk_verb = pl_absf(l1);
+            }
+            {
+                float t = ph ? 0.5f : 0.0f;        /* glide between the half-rate outputs */
+                L[i] += l0 + (l1 - l0) * (t + 0.5f);
+                R[i] += r0 + (r1 - r0) * (t + 0.5f);
+            }
+        }
+        if (vamt == 0.0f && sm < 0.0005f) sm = 0.0f;
+        rv_sm = sm; rv_acc = acc; rv_l0 = l0; rv_r0 = r0; rv_l1 = l1; rv_r1 = r1; rv_tick = ph;
+        rv_hp = hp; rv_hpx = hpx;
+    }
+
+    {   /* capture the mix for tape stop and reverse, only while they may be asked for */
+        uint32_t cw0 = cap_w;
+        int capnow = cap_on || (mask & (FXE_TAPE | FXE_REV)) || fx_mix > 0.0f;
+        int want_tape = (mask & FXE_TAPE) != 0, want_rev = (mask & FXE_REV) != 0;
+        float target;
+        if (capnow) {
+            uint32_t ci = cw0 % PL_CAPN;
+            for (i = 0; i < n; i++) {
+                int16_t *cp = &cap[ci * 2u];
+                cp[0] = to_cap(L[i]);
+                cp[1] = to_cap(R[i]);
+                if (++ci >= PL_CAPN) ci = 0;
+            }
+            cap_w = cw0 + (uint32_t)n;
+            if (cap_count < PL_CAPN) cap_count += (uint32_t)n;
+        } else {
+            cap_count = 0;                         /* what is left in there is old */
+        }
+        if (want_tape && !tape_on) { tape_on = 1; tape_lag = 0.0f; tape_el = 0.0f; }
+        if (!want_tape) tape_on = 0;
+        if (want_rev && !rev_on) { rev_on = 1; rev_anchor = cw0 + 1u; rev_k = 0; }
+        if (!want_rev) rev_on = 0;
+        if (tape_on) last_mode = 1; else if (rev_on) last_mode = 2;
+        target = (tape_on || rev_on) ? 1.0f : 0.0f;
+        if (target > 0.0f || fx_mix > 0.0f) {
+            float tape_len = (fx_tape_sec < 0.05f ? 0.05f : fx_tape_sec) * SR, mixv = fx_mix;
+            int rdiv = fx_rev_div < 1 ? 1 : fx_rev_div;
+            uint32_t rev_len = pl_f2u((float)rdiv * SR * 15.0f / tempo);
+            const float mk = 0.01f * 44100.0f * INV_SR;
+            if (rev_len > PL_CAPN - 2048u) rev_len = PL_CAPN - 2048u;
+            if (rev_len < 512u) rev_len = 512u;
+            if (last_mode == 1) {                  /* tape: the platter slows down linearly */
+                float inv = 1.0f / tape_len;
+                for (i = 0; i < n; i++) {
+                    uint32_t cw = cw0 + (uint32_t)i + 1u;
+                    float rate, g;
+                    mixv += (target - mixv) * mk;
+                    if (mixv <= 0.0005f) { mixv = 0.0f; continue; }
+                    rate = 1.0f - tape_el * inv;
+                    if (rate < 0.0f) rate = 0.0f;
+                    tape_lag += 1.0f - rate;
+                    tape_el += 1.0f;
+                    if (tape_lag > (float)(PL_CAPN - 8)) tape_lag = (float)(PL_CAPN - 8);
+                    g = rate * 6.0f; if (g > 1.0f) g = 1.0f;
+                    if (tape_lag + 4.0f >= pl_u2f(cap_count)) g = 0.0f;   /* older than the capture */
+                    L[i] += (cap_read_back(cw, 0, tape_lag) * g - L[i]) * mixv;
+                    R[i] += (cap_read_back(cw, 1, tape_lag) * g - R[i]) * mixv;
+                }
+            } else {                               /* reverse: the last chunk backwards, re-anchored */
+                for (i = 0; i < n; i++) {
+                    uint32_t cw = cw0 + (uint32_t)i + 1u, idx;
+                    float w = 1.0f / CAPS;
+                    mixv += (target - mixv) * mk;
+                    if (mixv <= 0.0005f) { mixv = 0.0f; continue; }
+                    if (rev_k >= rev_len) { rev_k = 0; rev_anchor = cw; }
+                    idx = (rev_anchor - 1u - rev_k) % PL_CAPN;
+                    if (rev_k < 256u) w = (float)rev_k * (1.0f / (256.0f * CAPS));
+                    if (rev_len - rev_k < 256u) w = (float)(rev_len - rev_k) * (1.0f / (256.0f * CAPS));
+                    if (cw - rev_anchor + rev_k + 1u >= cap_count) w = 0.0f;   /* not captured */
+                    L[i] += ((float)cap[idx * 2u] * w - L[i]) * mixv;
+                    R[i] += ((float)cap[idx * 2u + 1u] * w - R[i]) * mixv;
+                    rev_k++;
+                }
+            }
+            fx_mix = mixv;
+        }
+    }
+
+    if (drv > 0.001f) {                            /* drive */
+        float gi = (1.0f + drv * 7.0f) * 0.5f;
+        float dout = 1.0f / pl_ftanh(gi) * (1.0f + drv * 0.15f);
+        for (i = 0; i < n; i++) {
+            float pl = L[i], l = pl_ftanh(pl * gi) * dout, h = pl_absf(pl * gi) - pl_absf(l);
+            L[i] = l;
+            R[i] = pl_ftanh(R[i] * gi) * dout;
+            if (h > pk_heat) pk_heat = h;
+        }
+    }
+
+    if (cmp > 0.001f) {                            /* stereo-linked compressor */
+        float thr = 1.0f - cmp * 0.7f, ex = 1.0f - 1.0f / (1.5f + cmp * 6.5f), make = 1.0f + cmp * 2.4f;
+        float env = c_env, gain = c_gain, tgt = c_target;
+        const float ka = 0.0075f * 44100.0f * INV_SR, kr2 = 0.00016f * 44100.0f * INV_SR, kg = 0.02f * 44100.0f * INV_SR;
+        for (i = 0; i < n; i++) {
+            float al = pl_absf(L[i]), ar = pl_absf(R[i]), a = al > ar ? al : ar, g;
+            env += (a - env) * (a > env ? ka : kr2);          /* 3 ms / 140 ms */
+            if ((i & 15) == 0)
+                tgt = env > thr ? pl_exp2f(ex * pl_log2f(thr / env)) : 1.0f;
+            gain += (tgt - gain) * kg;
+            g = gain * make;
+            L[i] *= g;
+            R[i] *= g;
+            if (1.0f - gain > pk_gr) pk_gr = 1.0f - gain;
+        }
+        c_env = env; c_gain = gain; c_target = tgt;
+    } else {
+        c_gain = 1.0f;
+    }
+
+    {   /* volume, soft clip, MASTER, out */
+        float vol = mx_vol, ms = master_sm, mt = mx_master;
+        const float mk = 0.002f * 44100.0f * INV_SR;
+        if (sync_on) {                             /* left: sync pulses, right: the drums in mono */
+            int cl = clk_left, clen = (int)(CLKLEN_S * SR);
+            for (i = 0; i < n; i++) {
+                float m = (L[i] + R[i]) * 0.5f * vol;
+                ms += (mt - ms) * mk;
+                if (pl_absf(m) > pk_out) pk_out = pl_absf(m);
+                if (i == clk_at) cl = clen;
+                outl[i] = cl > 0 ? 0.95f : 0.0f;
+                if (cl > 0) cl--;
+                outr[i] = pl_ftanh(m * 0.6f) * 0.9766f * ms;
+            }
+            clk_left = cl;
+        } else {
+            clk_left = 0;
+            for (i = 0; i < n; i++) {
+                float l = L[i] * vol, r = R[i] * vol, a = pl_absf(l) > pl_absf(r) ? pl_absf(l) : pl_absf(r);
+                ms += (mt - ms) * mk;
+                if (a > pk_out) pk_out = a;
+                outl[i] = pl_ftanh(l * 0.6f) * 0.9766f * ms;
+                outr[i] = pl_ftanh(r * 0.6f) * 0.9766f * ms;
+            }
+        }
+        master_sm = ms;
+    }
+    if (pk_out > mt_out) mt_out = pk_out;
+    if (pk_gr > mt_gr) mt_gr = pk_gr;
+    if (pk_heat > mt_heat) mt_heat = pk_heat;
+    if (pk_verb > mt_verb) mt_verb = pk_verb;
+    g_clock += (uint32_t)n;
+    (void)tmp;
+}
+
+void eng_render(float *left, float *right, int n)
+{
+    int done = 0;
+    while (q_read != q_write && n_pend < PEND) {
+        pend[n_pend++] = queue[q_read];
+        PL_BARRIER();
+        q_read = (q_read + 1u) & (QSIZE - 1u);
+    }
+    while (done < n) {
+        int k = n - done;
+        if (k > BLK) k = BLK;
+        render_block(left + done, right + done, k);
+        done += k;
+    }
+}
+
+/* ------------------------------------------------------------ main-loop side */
+
+static void put_patch(int ch, int snd, const float *a)
+{
+    patch_t p;
+    int s;
+    if (ch < 0 || ch >= ENG_NCH || snd < 0 || snd >= ENG_NSND) return;
+    p.wave   = (uint8_t)pl_clampf(a[0], 0, 2);
+    p.freq   = pl_clampf(a[1], 10.0f, 12000.0f);
+    p.oatk   = pl_clampf(a[2], 0.0f, 1.0f);
+    p.odec   = pl_clampf(a[3], 0.003f, 6.0f);
+    p.mmode  = (uint8_t)pl_clampf(a[4], 0, 2);
+    p.mrate  = pl_clampf(a[5], 0.002f, 16000.0f);
+    p.mamt   = pl_clampf(a[6], -48.0f, 72.0f);
+    p.fmode  = (uint8_t)pl_clampf(a[7], 0, 2);
+    p.nfreq  = pl_clampf(a[8], 30.0f, 16000.0f);
+    p.nq     = pl_clampf(a[9], 0.3f, 8.0f);
+    p.nshape = (uint8_t)pl_clampf(a[10], 0, 2);
+    p.natk   = pl_clampf(a[11], 0.0f, 1.0f);
+    p.ndec   = pl_clampf(a[12], 0.003f, 6.0f);
+    p.mix    = pl_clampf(a[13], 0.0f, 1.0f);
+    p.dist   = pl_clampf(a[14], 0.0f, 1.0f);
+    p.eqfreq = pl_clampf(a[15], 0.0f, 16000.0f);
+    p.eqgain = pl_clampf(a[16], -18.0f, 18.0f);
+    p.level  = pl_clampf(a[17], 0.0f, 1.5f);
+    /* The Playdate build ran kick, snare and perc sounds that are not bright at half the rate: their
+     * low- and band-passed noise had twice the power density in band (+3 dB). The kits were voiced
+     * with that, so it is kept: those sounds' noise is +3 dB here. (High-passed noise came out the
+     * same either way.) */
+    {
+        int full = (p.mix > 0.3f && p.fmode != 0 && p.nfreq >= 5000.0f) || (p.mix < 0.7f && p.freq >= 3000.0f);
+        p.ngain = (ch != 2 && !full && p.fmode != 2) ? 1.41421356f : 1.0f;
+    }
+    s = kit_sel[ch][snd] ^ 1;
+    kit[s][ch][snd] = p;
+    PL_BARRIER();
+    kit_sel[ch][snd] = (uint8_t)s;                 /* the next hit uses the new sound */
+}
+
+void eng_set_patch(int ch, int snd, const float *p18) { put_patch(ch, snd, p18); }
+
+void eng_init(float sample_rate)
+{
+    int c, s;
+    SR = sample_rate > 8000.0f ? sample_rate : 44100.0f;
+    INV_SR = 1.0f / SR;
+    for (c = 0; c < ENG_NCH; c++)
+        for (s = 0; s < ENG_NSND; s++) {
+            put_patch(c, s, ENG_FACTORY_KIT[c][s]);
+            put_patch(c, s, ENG_FACTORY_KIT[c][s]);
+        }
+    rv_set_decay(0.0f);
+}
+
+void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float decmul, float modamt,
+                 float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt)
+{
+    eng_event_t e;
+    e.time = when;
+    e.kind = 0;
+    e.ch = (uint8_t)ch;
+    e.snd = (uint8_t)snd;
+    e.vol = vol; e.pitch = pitch; e.decmul = decmul; e.modamt = modamt; e.modrate = modrate;
+    e.pan = pan; e.xfm = xfm; e.tone = tone;
+    e.mto = (uint8_t)(morph_to < 0 || morph_to >= ENG_NSND ? snd : morph_to);
+    e.mamt = morph_amt;
+    eng_push(&e);
+}
+
+void eng_sync_pulse(uint32_t when)
+{
+    uint32_t w = ck_write, next = (w + 1u) & (CKQ - 1u);
+    if (next == ck_read) return;
+    ck_time[w] = when;
+    PL_BARRIER();
+    ck_write = next;
+}
+
+void eng_set_fx(int mask) { fx_mask = mask; }
+void eng_set_filter(float f) { fx_filter = f; }
+void eng_set_tempo(float bpm) { fx_tempo = bpm; }
+void eng_set_capture(int on) { cap_on = on != 0; }
+void eng_set_sync_out(int on) { sync_on = on != 0; }
+void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
+                       int gate_per_bar, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th)
+{
+    fx_crush = crush01; fx_tape_sec = tape_sec; fx_rev_div = rev_16ths; fx_fuzz = fuzz01;
+    fx_echo_div = echo_16ths; fx_gate_div = gate_per_bar; fx_ring_hz = ring_hz; fx_swp_div = sweep_16ths;
+    fx_anchor = anchor; fx_step = samples_per_16th;
+}
+void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01)
+{
+    mx_vol = vol_gain; mx_comp = comp01; mx_drive = drive01; mx_verb = verb01;
+}
+void eng_set_master(float gain) { mx_master = gain; }
+
+void eng_note_load(float ld)
+{
+    if (ld < 0.0f || ld > 4.0f) return;
+    if (ld > mt_load) mt_load = ld;
+    if (ld > 1.0f) mt_over++;
+    mt_busy += ld;
+    mt_span += 1.0f;
+}
+
+void eng_meter(eng_meter_t *m)
+{
+    m->out = mt_out; m->gr = mt_gr; m->heat = mt_heat; m->verb = mt_verb;
+    m->load_peak = mt_load;
+    m->load_avg = mt_span > 0.0f ? mt_busy / mt_span : 0.0f;
+    m->over = mt_over;
+    mt_out = mt_gr = mt_heat = mt_verb = 0.0f;
+    mt_load = mt_busy = mt_span = 0.0f;
+    mt_over = 0;
+}

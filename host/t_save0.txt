@@ -1,0 +1,16 @@
+wait 3600
+tap PLAY
+tap w3
+tap w11
+steps 0
+tap SAVE
+tap SAVE
+stat
+tap w2
+tap SAVE
+echo --- slot 2 saved?
+stat
+wait 4500
+echo --- autosave after 4 s
+stat
+flash save out/f2.bin

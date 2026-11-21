@@ -1,0 +1,15 @@
+flash load out/f2.bin
+wait 3600
+tap PLAY
+tap K
+down CLEAR
+wait 800
+up CLEAR
+steps 0
+tap SAVE
+echo --- hold w1 in library: load slot 1
+down w1
+wait 900
+up w1
+stat
+steps 0

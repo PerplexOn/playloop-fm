@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM for the M-VAVE FM-1: the platform unit. The hardware layer is header-only
+ * (felucca-bsp, MPL-2.0); the app (the app directory's .c files) is compiled as units of its own and linked with this.
+ * Build options as Felucca's felucca.c. */
+#ifndef PL_VERSION
+#define PL_VERSION "1.0"
+#endif
+#ifndef FELUCCA_ID
+#define FELUCCA_ID "FM-1_PLAYLOOP"   /* the package identity the installer sees (== the .fwsc marker) */
+#endif
+#define FELUCCA_FLASH 1              /* the flash driver: songs, user sounds, settings */
+#define FELUCCA_OTA 1                /* the M-UPGRADE update entry: the installer can replace PlayLoop (back to Felucca or stock) */
+#define FELUCCA_CDC 0                /* no serial console */
+#ifndef FELUCCA_UAC
+#define FELUCCA_UAC 1                /* USB audio in on the computer: record PlayLoop over the cable (44.1 kHz) */
+#endif
+#define FELUCCA_UAC_48K 0            /* (48 kHz needs Felucca's generated FIR: 44.1 only) */
+#define FELUCCA_UAC_AS_FIRST 1       /* the order older macOS needs (Felucca #67) */
+#define FELUCCA_USB_PRODUCT "PlayLoop FM"
+#define FM1_CRASH_CTX_N 1u
+#define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#define HALF_FRAMES 128u             /* I2S half buffer: 2.9 ms (usb.c sizes its audio ring by it) */
+
+#include <stdint.h>
+#include "fm1_time.h"
+#include "fm1_sys.h"
+#include "fm1_irq.h"
+#include "fm1_guard.h"
+#include "fm1_input.h"
+#include "fm1_timer.h"
+#include "fm1_audio.h"
+#include "fm1_adc.h"
+#include "fm1_lcd_hw.h"
+#include "fm1_flash.h"
+#include "../bsp/chip/libc.c"
+#include "../bsp/chip/usb.c"
+#include "../bsp/chip/ota.c"
+
+#include "pl_platform.h"
+#include "pl_ui.h"
+#include "pl_gfx.h"
+#include "pl_port.h"
+
+extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
+extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
+
+#include "fm1_main.c"

@@ -1,0 +1,100 @@
+# PlayLoop FM
+
+PlayLoop, die Drum Machine für das Playdate, als eigenständige Firmware für den **M-VAVE FM-1** – gebaut auf
+der Basis von [Felucca](https://github.com/hugelton/Felucca) (Boot, Treiber, Flash, USB, OTA-Update-Einstieg).
+Vier Spuren × 16 Steps, 48 Factory-Sounds plus eigener Synth, 16 Punch-in-Effekte, Patterns, Song-Modus,
+Zufallsgenerator und eine Bibliothek mit 16 Songs im internen Flash.
+
+Grafik: 1-Bit wie auf dem Playdate, neu gesetzt für das 240 × 240-Display des FM-1, mit wählbarer Farbpalette
+(Playdate, Paper, Night, Amber, Mint, Blueprint). Beim Einschalten läuft ein animiertes Intro: 16 Würfel fallen
+ins Raster, die Tasten-LEDs leuchten mit, der Playhead spielt die Melodie und die Sequenz startet von selbst.
+
+## Bedienung
+
+Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: Die 16 Steps einer Spur stehen
+über den 16 weißen Tasten, die Knopf-Leiste unten zeigt, was KNOB 1–4 gerade tun.
+
+| Bedienelement | Funktion |
+|---|---|
+| Weiße Tasten | die 16 Steps: tippen = Note an/aus, halten + KNOB 1–4 = Lautstärke, Länge, Tonhöhe, Chance … bearbeiten |
+| Schwarze Tasten K S H P | Spur wählen und anhören; mit REC live einspielen |
+| Schwarze Tasten 1 2 3 4 | Sound der Spur wählen (bei gehaltenen Steps: nur diesen Steps zuweisen) |
+| M | Mute (M + Spurtaste: diese Spur) |
+| C (halten) | aktuelle Seite löschen (Spur, Pattern, Effekt-Spur …) |
+| U | Undo, halten = Redo |
+| SELECT | Tempo |
+| ALGORITHM | alle Sounds in Richtung ihrer Morph-Ziele überblenden |
+| PRESETS | durch die Sound-Bank blättern (Factory, dann eigene) |
+| OCT− / OCT+ | Seite zurück / vor; beide zusammen: Hilfe (4 Seiten) |
+| PLAY / REC | Start/Stop, Aufnahme |
+| FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite |
+
+**Seiten:** HOME Steps · SCL Tonhöhe · LFO Groove/Swing · ENV Sound (nochmal ENV: würfeln – erst sanft,
+dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (tippen: Spur neu würfeln,
+halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup) · SEQ Patterns (eins halten,
+anderes antippen = kopieren; nochmal: Song) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
+
+**Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, GATE · FILTER, SWEEP, CRUSH, FUZZ ·
+RING, FM, PITCH, MORPH. Die Knöpfe verbiegen dabei die Effekte live; mit REC werden sie in die Effekt-Spur
+aufgenommen.
+
+Gespeichert wird automatisch: 4 Sekunden nach der letzten Änderung (bei gestopptem Transport) landet der
+aktuelle Song im Autosave und wird beim nächsten Einschalten wieder geladen.
+
+## Klang – was gegenüber dem Playdate besser ist
+
+- alle Stimmen laufen mit voller Abtastrate (44,1 kHz), Sägezahn bandbegrenzt (PolyBLEP), weiche 3-ms-Übergänge
+  beim Neuanschlag statt Klicks
+- neuer Stereo-Hall: 4-Linien-FDN mit Diffusion und Low-Cut, dichter und ohne metallisches Flattern
+- Echo als Ping-Pong aus einer Delay-Line, Tape-Effekt mit Hermite-Interpolation (kein Zipper)
+- Stereo-Capture für REP/ROLL/REV, Rauschpegel an die volle Rate angeglichen
+- Ausgabe 24 Bit über I²S, zusätzlich als USB-Audio-Interface (UAC) am Rechner
+
+## Browser-Emulator
+
+`web/` enthält denselben App-Code als WebAssembly mit nachgebautem FM-1-Panel (Maus, Touch, Tastatur,
+LEDs, Web Audio, Speicher im Browser). Starten:
+
+```sh
+cd web && python3 -m http.server 8000
+# dann http://localhost:8000 öffnen und auf „Einschalten“ klicken
+```
+
+Tastatur: `1`–`8` und `Q`–`I` Steps, `A S D F` Spuren, `G H J K` Sounds, `L` Mute, `Ö` Clear, `Ä` Undo,
+Leertaste PLAY, Enter REC, Shift = FX, `Y X C V B N M , .` Seiten, `9`/`0` OCT−/OCT+, Pfeile KNOB 1 / SELECT.
+
+## Firmware bauen und installieren
+
+Siehe [BUILDING.md](BUILDING.md). Kurzfassung:
+
+```sh
+tools/get_toolchain.sh                  # JieLi-Toolchain nach ~/.jieli
+export JIELI_TOOLCHAIN=~/.jieli/toolchain
+export AC79_SDK=/pfad/zum/AC79NN_SDK_V1.2.1
+./build.sh                              # → build/playloop.fwsc
+python3 tools/fm1_install.py build/playloop.fwsc
+```
+
+Zurück zur Original-Firmware: das offizielle `FM-1.fwsc` (V15/V16) von M-VAVE mit demselben Installer
+oder über den Felucca-Web-Installer aufspielen. Notfall: OCT− und OCT+ beim Einschalten 5 Sekunden halten
+startet den Update-Modus (UBOOT); nach zwei fehlgeschlagenen Starts geht das Gerät dort von selbst hin.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `app/` | plattformunabhängiger C-Code: Audio-Engine, Sequencer, UI, Grafik, Speicher, Intro |
+| `firmware/playloop/` | FM-1-Plattform: Audio-/Timer-Interrupts, Display-Treiber, LEDs, Tasten, Flash, OTA |
+| `firmware/bsp/`, `firmware/loader/` | aus Felucca/felucca-bsp übernommen |
+| `host/` | Simulator für den Rechner (Skripte, Screenshots, WAV-Ausgabe), Engine-Vergleich mit dem Original |
+| `web/` | Browser-Emulator (WebAssembly) |
+| `tools/` | Build, Paketierung, USB-Installer, Font-Generator |
+
+## Lizenz und Credits
+
+GPL-3.0-only (siehe `LICENSE`).
+
+- PlayLoop für Playdate: Perplex On – Original-Sounds, Sequencer-Konzept und Gestaltung
+- Felucca und felucca-bsp: Leo Kuroshita (@kurogedelic), Hügelton Instruments – Boot, Treiber, Build- und
+  Installationswerkzeuge; Lizenzhinweise in `firmware/bsp/LICENSING.md` und `NOTICE`
+- Schrift Roobert (Playdate-Version): Panic Inc., CC BY 4.0

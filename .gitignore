@@ -1,0 +1,8 @@
+build/
+host/sim
+host/eng_test
+host/out/
+host/cmp/*.o
+host/cmp/one
+host/cmp/bench
+__pycache__/

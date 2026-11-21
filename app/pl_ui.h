@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM: the interface (pl_ui.c input and pages, pl_draw.c pictures). */
+#ifndef PL_UI_H
+#define PL_UI_H
+#include "pl_app.h"
+
+/* pages, in the order OCT- / OCT+ walk them */
+enum { PG_STEP, PG_PITCH, PG_GROOVE, PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX, PG_MIX, PG_PATTERN, PG_SONG,
+       PG_LIB, PG_SETUP, NPAGES };
+
+/* the black keys, left to right: tracks K S H P, sounds 1..4, MUTE, CLEAR, UNDO */
+enum { BK_K, BK_S, BK_H, BK_P, BK_S1, BK_S2, BK_S3, BK_S4, BK_MUTE, BK_CLEAR, BK_UNDO, NBK };
+extern const uint8_t WHITE_KEY[16];      /* note key index of white key n */
+extern const uint8_t BLACK_KEY[NBK];     /* note key index of black key n */
+
+enum { OV_NONE, OV_TEMPO, OV_MORPH, OV_PRESET, OV_ASK };
+
+typedef struct {
+    int page;
+    int sub;                             /* SYNTH: column 0..4 */
+    int cursor;                          /* step 0..15 under the knobs */
+    uint16_t held_steps;                 /* white keys held on a step page */
+    uint16_t step_had[1];
+    int sel_slot;                        /* SONG: the selected position 0..15 */
+    int lib_sel;                         /* LIB: the selected slot 0..15 */
+    int fx_row;                          /* FX page: the row the knobs bend */
+    int help;                            /* 0 = closed, else page 1.. */
+    int overlay;
+    uint32_t overlay_until;
+    char toast[40];
+    uint32_t toast_at;
+    int toast_on;
+    char ask_title[24], ask_a[32], ask_b[32];
+    int ask_kind, ask_arg;
+    /* hold-to-confirm actions (CLEAR, LIB load) */
+    int hold_kind;                       /* 0 none */
+    uint32_t hold_from;
+    int hold_arg;
+    float hold_frac;
+    /* dice escalation */
+    int dice_n;
+    uint32_t dice_at;
+    uint32_t rolled_at;
+    /* animations */
+    int pop[STEPS], ghost[STEPS];
+    int page_slide;
+    float bpm_roll;
+    int uboot_left;
+    uint32_t last_edit;                  /* autosave: the song changed at this time */
+    int dirty;
+    eng_meter_t meter;
+    float meter_disp[4];
+    char load_txt[24];
+    int full_redraw;
+} ui_t;
+extern ui_t U;
+
+void ui_init(void);
+void ui_frame(const pl_input_t *in);     /* input, schedule, animate, draw */
+void ui_draw(void);
+void ui_leds(void);
+void ui_mark_dirty(void);
+const char *page_name(int p);
+int ui_rec_armed(void);
+
+/* platform services the UI calls (pl_platform.h implements them per target) */
+void plat_uboot(void);                   /* enter the update mode (never returns on the device) */
+int plat_save_slot(int slot);            /* 0 = autosave, 1..16 library: write the working song; 0 ok */
+int plat_load_slot(int slot);            /* read it back into S; 0 ok */
+int plat_delete_slot(int slot);
+int plat_slot_info(int slot, int *bpm, int *pats);   /* 1 = the slot holds a song */
+int plat_save_user(void);                /* settings and user sounds */
+const char *plat_version(void);
+void plat_set_palette(int idx, int invert);
+void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
+
+#endif

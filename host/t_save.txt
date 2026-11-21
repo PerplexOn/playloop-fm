@@ -1,0 +1,5 @@
+flash load out/f2.bin
+wait 3600
+echo --- after a reboot: the autosave? (we saved to the library; autosave happens 4 s after edits when stopped)
+stat
+steps 0

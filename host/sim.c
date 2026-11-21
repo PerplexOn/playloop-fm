@@ -1,0 +1,214 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM host simulator: runs the app exactly as the FM-1 does (60 UI frames a second, the
+ * audio rendered in 128-frame halves between them), driven by a script, and writes screenshots
+ * (PPM + the LEDs), a WAV of the output and the flash image.
+ *   sim SCRIPT [OUTDIR]
+ * Script lines:  wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 |
+ *                shot NAME | wav on|off | flash load|save FILE | echo TEXT
+ * CTRL: PLAY REC FX SCL ENV LFO EDIT GLO HOME SAVE ARP SEQ OCT- OCT+ | w1..w16 (white keys) |
+ *       K S H P S1 S2 S3 S4 MUTE CLEAR UNDO (black keys);  ENC: SELECT ALGO PRESETS K1 K2 K3 K4 */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include "../app/pl_platform.h"
+#include "../app/pl_ui.h"
+#include "../app/pl_gfx.h"
+
+#define SR 44100
+#define NSEC 24
+static uint8_t flash[NSEC][4096];
+static int palette, invert;
+static int erases;
+
+int plat_flash_read(int s, uint32_t off, void *d, uint32_t n)
+{
+    if (s < 0 || s >= NSEC || off + n > 4096) return -1;
+    memcpy(d, &flash[s][off], n);
+    return 0;
+}
+int plat_flash_erase(int s)
+{
+    if (s < 0 || s >= NSEC) return -1;
+    memset(flash[s], 0xFF, 4096);
+    erases++;
+    return 0;
+}
+int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
+{
+    uint32_t i;
+    if (s < 0 || s >= NSEC || off + n > 4096) return -1;
+    for (i = 0; i < n; i++) flash[s][off + i] &= ((const uint8_t *)src)[i];   /* NOR: only 1 -> 0 */
+    return 0;
+}
+void plat_uboot(void) { printf("[uboot requested]\n"); }
+const char *plat_version(void) { return "PLAYLOOP FM 1.0 (SIM)"; }
+void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
+void plat_set_leds_level(int lv) { (void)lv; }
+
+static pl_input_t in;
+static uint32_t ms;
+static FILE *wavf;
+static long wav_frames;
+static char outdir[256] = ".";
+
+static void wav_begin(const char *fn)
+{
+    char p[512];
+    snprintf(p, sizeof p, "%s/%s", outdir, fn);
+    wavf = fopen(p, "wb");
+    if (!wavf) { fprintf(stderr, "cannot write %s\n", p); return; }
+    fwrite("RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x44\xac\0\0\x10\xb1\x02\0\x04\0\x10\0data\0\0\0\0", 1, 44, wavf);
+    wav_frames = 0;
+}
+static void wav_end(void)
+{
+    uint32_t v;
+    if (!wavf) return;
+    v = (uint32_t)(36 + wav_frames * 4); fseek(wavf, 4, SEEK_SET); fwrite(&v, 4, 1, wavf);
+    v = (uint32_t)(wav_frames * 4); fseek(wavf, 40, SEEK_SET); fwrite(&v, 4, 1, wavf);
+    fclose(wavf);
+    wavf = 0;
+}
+
+static double audio_acc;
+static float peak;
+static void run_ms(uint32_t dt)
+{
+    uint32_t end = ms + dt;
+    while (ms < end) {
+        float L[128], R[128];
+        int i;
+        /* audio for one ~16.7 ms frame, in halves of 128 as the I2S takes them */
+        audio_acc += SR / 60.0;
+        while (audio_acc >= 128.0) {
+            audio_acc -= 128.0;
+            pl_app_audio(L, R, 128);
+            for (i = 0; i < 128; i++) {
+                if (L[i] > peak) peak = L[i];
+                if (-L[i] > peak) peak = -L[i];
+                if (wavf) {
+                    int16_t s[2] = {(int16_t)(L[i] * 32767.0f), (int16_t)(R[i] * 32767.0f)};
+                    fwrite(s, 2, 2, wavf);
+                    wav_frames++;
+                }
+            }
+        }
+        ms += 17;
+        pl_app_frame(&in, ms);
+        memset(in.enc, 0, sizeof in.enc);
+    }
+}
+
+static void shot(const char *name)
+{
+    char p[512];
+    FILE *f;
+    int x, y, i;
+    uint16_t ink = PL_PALETTES[palette][invert], paper = PL_PALETTES[palette][!invert];
+    snprintf(p, sizeof p, "%s/%s.ppm", outdir, name);
+    f = fopen(p, "wb");
+    if (!f) { fprintf(stderr, "cannot write %s\n", p); return; }
+    fprintf(f, "P6\n240 240\n255\n");
+    for (y = 0; y < 240; y++)
+        for (x = 0; x < 240; x++) {
+            int bit = (g_fb[y * GSTRIDE + (x >> 3)] >> (7 - (x & 7))) & 1;
+            uint16_t c = bit ? ink : paper;
+            uint8_t rgb[3] = {(uint8_t)(((c >> 11) & 31) * 255 / 31), (uint8_t)(((c >> 5) & 63) * 255 / 63), (uint8_t)((c & 31) * 255 / 31)};
+            fwrite(rgb, 1, 3, f);
+        }
+    fclose(f);
+    snprintf(p, sizeof p, "%s/%s.leds", outdir, name);
+    f = fopen(p, "w");
+    if (!f) return;
+    for (i = 0; i < NLEDS; i++) fprintf(f, "%d ", pl_leds[i]);
+    fprintf(f, "\n%u %u\n", in.buttons, in.keys);
+    fclose(f);
+}
+
+static const char *const BTN[NBTN] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"};
+static const char *const BLK[NBK] = {"K", "S", "H", "P", "S1", "S2", "S3", "S4", "MUTE", "CLEAR", "UNDO"};
+static const char *const ENC[NENC] = {"SELECT", "ALGO", "PRESETS", "K1", "K2", "K3", "K4"};
+
+static int ctrl(const char *n, int *is_key)   /* bit index; *is_key 1 = note key */
+{
+    int i;
+    for (i = 0; i < NBTN; i++) if (!strcmp(n, BTN[i])) { *is_key = 0; return i; }
+    for (i = 0; i < NBK; i++) if (!strcmp(n, BLK[i])) { *is_key = 1; return BLACK_KEY[i]; }
+    if (n[0] == 'w') { i = atoi(n + 1); if (i >= 1 && i <= 16) { *is_key = 1; return WHITE_KEY[i - 1]; } }
+    fprintf(stderr, "unknown control %s\n", n);
+    exit(2);
+}
+
+static void set(const char *n, int down)
+{
+    int k, b = ctrl(n, &k);
+    uint32_t *m = k ? &in.keys : &in.buttons;
+    if (down) *m |= 1u << b; else *m &= ~(1u << b);
+}
+
+int main(int argc, char **argv)
+{
+    FILE *sf;
+    char line[256];
+    if (argc < 2) { fprintf(stderr, "usage: sim SCRIPT [OUTDIR]\n"); return 1; }
+    if (argc > 2) snprintf(outdir, sizeof outdir, "%s", argv[2]);
+    memset(flash, 0xFF, sizeof flash);
+    mkdir(outdir, 0755);
+    mkdir("out", 0755);       /* the scripts keep flash images there */
+    sf = fopen(argv[1], "r");
+    if (!sf) { perror(argv[1]); return 1; }
+    in.master = 800;
+    ms = 1000;
+    {   /* a flash image given first ('flash load' before anything else) */
+        long pos = ftell(sf);
+        if (fgets(line, sizeof line, sf) && !strncmp(line, "flash load ", 11)) {
+            FILE *ff;
+            line[strcspn(line, "\r\n")] = 0;
+            ff = fopen(line + 11, "rb");
+            if (ff) { fread(flash, 1, sizeof flash, ff); fclose(ff); }
+        } else {
+            fseek(sf, pos, SEEK_SET);
+        }
+    }
+    pl_app_init(SR, ms);
+    while (fgets(line, sizeof line, sf)) {
+        char cmd[32], a[64], b[64];
+        int n;
+        line[strcspn(line, "\r\n")] = 0;
+        if (!line[0] || line[0] == '#') continue;
+        a[0] = b[0] = 0;
+        n = sscanf(line, "%31s %63s %63s", cmd, a, b);
+        if (n < 1) continue;
+        if (!strcmp(cmd, "wait")) run_ms((uint32_t)atoi(a));
+        else if (!strcmp(cmd, "down")) { set(a, 1); run_ms(17); }
+        else if (!strcmp(cmd, "up")) { set(a, 0); run_ms(17); }
+        else if (!strcmp(cmd, "tap")) { set(a, 1); run_ms(n > 2 ? (uint32_t)atoi(b) : 80); set(a, 0); run_ms(34); }
+        else if (!strcmp(cmd, "turn")) {
+            int i, c = atoi(b);
+            for (i = 0; i < NENC; i++) if (!strcmp(a, ENC[i])) in.enc[i] = (int16_t)c;
+            run_ms(17);
+        } else if (!strcmp(cmd, "pot")) in.master = (uint16_t)atoi(a);
+        else if (!strcmp(cmd, "shot")) shot(a);
+        else if (!strcmp(cmd, "wav")) { if (!strcmp(a, "off")) wav_end(); else wav_begin(a); }
+        else if (!strcmp(cmd, "flash") && !strcmp(a, "save")) {
+            FILE *ff = fopen(b, "wb");
+            if (!ff) { fprintf(stderr, "cannot write %s\n", b); continue; }
+            fwrite(flash, 1, sizeof flash, ff);
+            fclose(ff);
+        } else if (!strcmp(cmd, "echo")) printf("%s\n", line + 5);
+        else if (!strcmp(cmd, "steps")) {        /* the current track's steps as a row: . note, number = vol */
+            int i, t = a[0] ? atoi(a) : Q.cur;
+            char row[17];
+            for (i = 0; i < 16; i++) { const step_t *st = &S.pat[Q.cur_slot].t[t].s[i]; row[i] = st->on ? (char)('0' + st->vol) : '.'; }
+            row[16] = 0;
+            printf("slot %d track %d: %s len=%d\n", Q.cur_slot + 1, t, row, S.pat[Q.cur_slot].t[t].len);
+        }
+        else if (!strcmp(cmd, "stat")) printf("t=%u playing=%d page=%d slot=%d bpm=%d peak=%.3f erases=%d toast='%s'\n", ms, Q.playing, U.page,
+                                            Q.cur_slot, S.bpm, (double)peak, erases, U.toast_on ? U.toast : "");
+        else { fprintf(stderr, "bad line: %s\n", line); return 2; }
+    }
+    wav_end();
+    fclose(sf);
+    return 0;
+}

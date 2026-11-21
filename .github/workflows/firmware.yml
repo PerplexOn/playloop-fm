@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Builds PlayLoop FM for the FM-1 on every push: the installable build/playloop.fwsc as a download.
+name: Firmware
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host simulator tests
+        run: |
+          cd host && ./build.sh
+          ./sim t_func.txt
+          ./sim t_save0.txt > /dev/null && ./sim t_load.txt
+      - name: JieLi toolchain and AC79 SDK (cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/.jieli
+          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'firmware/bsp/tools/get_sdk.sh') }}
+      - name: Fetch toolchain and SDK
+        run: |
+          sudo apt-get install -y -q libtinfo5 libncurses5 || true
+          [ -e ~/.jieli/toolchain ] || tools/get_toolchain.sh
+          [ -f ~/.jieli/ac79-sdk/cpu/wl82/tools/uboot.boot ] || sh firmware/bsp/tools/get_sdk.sh ~/.jieli/ac79-sdk
+      - name: Build firmware
+        run: |
+          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
+          ./build.sh
+          ls -la build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playloop-fm-firmware
+          path: |
+            build/*.fwsc
+            build/*.bin
+          if-no-files-found: error

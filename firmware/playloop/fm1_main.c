@@ -1,0 +1,515 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PlayLoop FM: the FM-1 side. Boot, the two interrupts (TIMER5 10 kHz: key scan, ms, USB;
+ * ALNK0: audio), the screen (1-bit canvas -> RGB565, only the rows that changed), the LEDs, the
+ * flash, the USB update entry. Built on Felucca's base: felucca-bsp's chip layer and FM-1 board
+ * code, and the boot order, boot-loop guard, storage hooks and update hooks of Felucca's main.c,
+ * storage_hw.c and ota_hw.c (GPL-3.0-only, (C) Leo Kuroshita, Hugelton Instruments). */
+
+/* ------------------------------------------------------------ the panel (Felucca panel.c defaults) */
+/* matrix button id per logical button (FX SCL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC OCT- OCT+);
+ * matrix encoder per role (SELECT ALGORITHM PRESETS KNOB1..4): measured on hardware by Felucca */
+static const uint8_t PANEL_BTN[NBTN] = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 1};
+static const uint8_t PANEL_ENC[NENC] = {0, 1, 6, 2, 3, 4, 5};
+
+/* ------------------------------------------------------------ boot guard, diagnostics */
+#define BOOTGUARD_MAGIC 0x504C4231u          /* "PLB1" */
+static struct { uint32_t magic, pending, failed; } bootguard __attribute__((section(".noinit")));
+static volatile uint32_t audio_halves, audio_late, audio_max_us;
+static volatile uint8_t in_audio;
+static volatile uint32_t t5_nested_ticks;
+static uint8_t flash_ok;
+
+/* ------------------------------------------------------------ audio */
+#define HALF_WORDS (HALF_FRAMES * 2u)
+#define FS_HZ 44117.647f                     /* 24 MHz / 544: the I2S clock (Felucca audio.c DAC_TICKS) */
+#define OUT_SCALE 4194176.0f                 /* full scale -> 24-bit at -6 dBFS, as Felucca (Q15 << 7) */
+static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
+static float aL[HALF_FRAMES], aR[HALF_FRAMES];
+#if FELUCCA_UAC
+static int32_t uac_tmp[HALF_WORDS];
+#endif
+
+static void audio_silence(void)              /* IRQs off: the DMA would loop stale audio (buzz) */
+{
+    uint32_t i;
+    for (i = 0; i < 2u * HALF_WORDS; i++) abuf[i] = 0;
+}
+
+void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.S) */
+{
+    uint8_t p;
+    uint32_t t0;
+    in_audio = 1;                            /* TIMER5 nests from here on */
+    p = fm1_audio_pending();
+    t0 = fm1_ticks();
+    t5_nested_ticks = 0;
+    fm1_audio_ack_aux(p);
+    if (p & FM1_AUDIO_HALF) {
+        uint32_t half = fm1_audio_free_half(), i, us;
+        int32_t *o = &abuf[half * HALF_WORDS];
+#if FELUCCA_UAC
+        uac_render_start();
+#endif
+        pl_app_audio(aL, aR, (int)HALF_FRAMES);
+        for (i = 0; i < HALF_FRAMES; i++) {
+            o[2u * i] = (int32_t)(aL[i] * OUT_SCALE);
+            o[2u * i + 1u] = (int32_t)(aR[i] * OUT_SCALE);
+        }
+#if FELUCCA_UAC
+        if (uac.feed) {                      /* the USB audio input wants full-scale 24 bit */
+            for (i = 0; i < HALF_WORDS; i++) uac_tmp[i] = o[i] * 2;
+            uac_tap(uac_tmp, HALF_FRAMES);
+        }
+#endif
+        fm1_audio_ack_half();
+        audio_halves++;
+        us = (fm1_ticks() - t0 - t5_nested_ticks) / FM1_TICKS_PER_US;
+        if (us > audio_max_us) audio_max_us = us;
+        eng_note_load((float)(int32_t)us / (float)(int32_t)(HALF_FRAMES * 1000000u / 44118u));
+        if (fm1_audio_free_half() != half) audio_late++;
+    }
+    in_audio = 0;
+}
+extern void isr_alnk0(void);
+
+/* ------------------------------------------------------------ TIMER5: scan, ms, USB */
+void fm1_timer5_irq(void)
+{
+    static uint32_t sub, owed, last, acc;
+    uint32_t t0 = fm1_ticks(), usb_due = sub % 5u == 0u;
+    fm1_timer5_ack();
+    fm1_input_tick();
+    acc += t0 - last;                        /* milliseconds from the 24 MHz TIMER4 */
+    last = t0;
+    while (acc >= 1000u * FM1_TICKS_PER_US) {
+        acc -= 1000u * FM1_TICKS_PER_US;
+        fm1_ms++;
+    }
+    if (usb_due) owed |= 1u;                 /* 2 kHz: all USB SIE traffic lives here */
+    if (++sub == 10u) sub = 0;
+    if (in_audio) {                          /* nested in the render: only the audio stream */
+#if FELUCCA_UAC
+        if (usb_due) uac_service();
+#endif
+        t5_nested_ticks += fm1_ticks() - t0;
+        return;
+    }
+    if (owed & 1u) usb_poll();
+    owed = 0;
+}
+extern void isr_timer5(void);
+
+/* ------------------------------------------------------------ the screen */
+/* ST7789 240 x 240 on SPI1 (bsp/boards/fm1/fm1_lcd_hw.h); RGB565 sent high byte first. Polled DMA, the
+ * source in RAM. The canvas is compared with what the panel shows (8-row bands, byte columns) and
+ * only the changed boxes go out; while one box's DMA runs the next is converted. */
+#define BAND 8
+static uint8_t fb_shown[GH * GSTRIDE];          /* (RAM: the pool is the big buffers') */
+static uint16_t strip[2][GW * BAND] PL_POOL;
+static uint8_t lcd_busy;
+static uint8_t lcd_small[8];
+static uint16_t pal_ink = 0x3186, pal_paper = 0xB596;
+static uint8_t lcd_full = 1;
+
+static void lcd_sync(void)
+{
+    if (!lcd_busy) return;
+    fm1_lcd_wait();
+    fm1_lcd_deselect();
+    lcd_busy = 0;
+}
+static void lcd_cmd(uint8_t c)
+{
+    lcd_sync();
+    fm1_lcd_send_cmd(c);
+    fm1_lcd_wait();
+    fm1_lcd_deselect();
+}
+static void lcd_data(const void *p, uint32_t n)
+{
+    if (!n) return;
+    lcd_sync();
+    fm1_lcd_send_data(p, n);
+    lcd_busy = 1;
+}
+static void lcd_data_wait(const void *p, uint32_t n) { lcd_data(p, n); lcd_sync(); }
+static void lcd_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
+{
+    lcd_sync();
+    lcd_small[0] = (uint8_t)(x0 >> 8); lcd_small[1] = (uint8_t)x0;
+    lcd_small[2] = (uint8_t)(x1 >> 8); lcd_small[3] = (uint8_t)x1;
+    lcd_cmd(0x2A);
+    lcd_data_wait(lcd_small, 4);
+    lcd_small[4] = (uint8_t)(y0 >> 8); lcd_small[5] = (uint8_t)y0;
+    lcd_small[6] = (uint8_t)(y1 >> 8); lcd_small[7] = (uint8_t)y1;
+    lcd_cmd(0x2B);
+    lcd_data_wait(lcd_small + 4, 4);
+    lcd_cmd(0x2C);
+}
+static void lcd_init(void)
+{
+    static const uint8_t colmod = 0x55, madctl = 0x00;
+    fm1_lcd_hw_init();
+    fm1_delay_ms(50);
+    lcd_cmd(0x01);                           /* SWRESET */
+    fm1_delay_ms(150);
+    lcd_cmd(0x11);                           /* SLPOUT */
+    fm1_delay_ms(120);
+    lcd_cmd(0x3A); lcd_small[0] = colmod; lcd_data_wait(lcd_small, 1);   /* RGB565 */
+    lcd_cmd(0x36); lcd_small[0] = madctl; lcd_data_wait(lcd_small, 1);   /* top-left origin, RGB */
+    lcd_cmd(0x21);                           /* INVON: IPS */
+    lcd_cmd(0x13);                           /* NORON */
+    lcd_cmd(0x29);                           /* DISPON */
+    fm1_lcd_baud(4);                         /* 12 MHz, as Felucca */
+}
+static inline uint16_t swap16(uint16_t c) { return (uint16_t)((c >> 8) | (c << 8)); }
+
+/* send the canvas: the changed byte columns of each band of 8 rows */
+static void lcd_flush(void)
+{
+    uint32_t band, sb = 0;
+    uint16_t ink = swap16(pal_ink), paper = swap16(pal_paper);
+    for (band = 0; band < GH / BAND; band++) {
+        uint32_t y0 = band * BAND, y, c0 = GSTRIDE, c1 = 0, c, x, w;
+        for (y = y0; y < y0 + BAND; y++) {
+            const uint8_t *a = &g_fb[y * GSTRIDE], *b = &fb_shown[y * GSTRIDE];
+            for (c = 0; c < GSTRIDE; c++)
+                if (lcd_full || a[c] != b[c]) {
+                    if (c < c0) c0 = c;
+                    if (c > c1) c1 = c;
+                }
+        }
+        if (c0 > c1) continue;
+        w = (c1 - c0 + 1u) * 8u;
+        {
+            uint16_t *px = strip[sb];
+            lcd_sync();                      /* (the other buffer may still be going out) */
+            for (y = y0; y < y0 + BAND; y++) {
+                const uint8_t *a = &g_fb[y * GSTRIDE];
+                for (c = c0; c <= c1; c++) {
+                    uint8_t v = a[c];
+                    for (x = 0; x < 8u; x++) *px++ = (v & (0x80u >> x)) ? ink : paper;
+                    fb_shown[y * GSTRIDE + c] = v;
+                }
+            }
+            lcd_window(c0 * 8u, y0, c0 * 8u + w - 1u, y0 + BAND - 1u);
+            lcd_data(strip[sb], w * BAND * 2u);
+            sb ^= 1u;
+        }
+        seq_schedule(0);                     /* a long flush must not starve the sequencer */
+    }
+    lcd_sync();
+    lcd_full = 0;
+}
+
+void plat_set_palette(int idx, int invert)
+{
+    idx = idx < 0 || idx > 5 ? 0 : idx;
+    pal_ink = PL_PALETTES[idx][invert ? 1 : 0];
+    pal_paper = PL_PALETTES[idx][invert ? 0 : 1];
+    lcd_full = 1;
+}
+
+static void lcd_solid(uint16_t c)            /* crash and update screens */
+{
+    uint32_t i;
+    lcd_sync();
+    for (i = 0; i < GW * BAND; i++) strip[0][i] = swap16(c);
+    lcd_window(0, 0, GW - 1u, GH - 1u);
+    for (i = 0; i < GH / BAND; i++) lcd_data_wait(strip[0], GW * BAND * 2u);
+    lcd_full = 1;
+}
+
+/* ------------------------------------------------------------ LEDs */
+static uint8_t led_col[NLEDS], led_bit[NLEDS];
+static uint8_t leds_level = 1;
+
+static void leds_map(void)
+{
+    uint32_t id, p, r;
+    for (id = 0; id < NLEDS; id++) {
+        uint32_t mid = id < NBTN ? PANEL_BTN[id] : 14u + (id - NBTN);   /* matrix id */
+        for (p = 0; p < FM1_NCOL; p++)
+            for (r = 1; r < 5u; r++)
+                if (FM1_KEYMAP[r][p] == (int8_t)mid) { led_col[id] = (uint8_t)p; led_bit[id] = (uint8_t)(1u << r); }
+    }
+}
+
+void plat_set_leds_level(int lv)
+{
+    leds_level = (uint8_t)(lv < 0 ? 0 : lv > 2 ? 2 : lv);
+    fm1_led_dim_level(leds_level == 1);      /* DIM: the low glow; BRIGHT: the high one */
+}
+
+static void leds_out(void)
+{
+    uint8_t on[FM1_NCOL] = {0}, dim[FM1_NCOL] = {0}, mid[FM1_NCOL] = {0}, br[FM1_NCOL] = {0};
+    uint32_t i;
+    for (i = 0; i < NLEDS; i++) {
+        uint8_t c = led_col[i], b = led_bit[i];
+        switch (pl_leds[i]) {
+        case LED_ON: on[c] |= b; break;
+        case LED_MID: mid[c] |= b; if (leds_level) dim[c] |= b; break;
+        case LED_BREATH: br[c] |= b; break;
+        case LED_GLOW: if (leds_level) dim[c] |= b; break;
+        default: break;
+        }
+    }
+    for (i = 0; i < FM1_NCOL; i++) {         /* byte writes: the scan reads them any time */
+        fm1_led[i] = on[i];
+        fm1_led_dim[i] = dim[i];
+        fm1_led_mid[i] = mid[i];
+        fm1_led_breath[i] = br[i];
+    }
+}
+
+/* ------------------------------------------------------------ input */
+static pl_input_t inp;
+static int32_t pot_sm = 800 * 16;
+
+static void input_read(uint32_t ms)
+{
+    static uint32_t pot_at;
+    uint32_t i, b = fm1_in.buttons;
+    inp.buttons = 0;
+    for (i = 0; i < NBTN; i++)
+        if ((b >> PANEL_BTN[i]) & 1u) inp.buttons |= 1u << i;
+    inp.keys = fm1_in.notes & ((1u << NKEYS) - 1u);
+    for (i = 0; i < NENC; i++) inp.enc[i] = (int16_t)fm1_enc_take(PANEL_ENC[i]);
+    if (ms - pot_at >= 40u) {                /* the MASTER pot: polled, smoothed */
+        int32_t a = fm1_adc_read(FM1_ADC_MASTER);
+        pot_at = ms;
+        if (a >= 0) pot_sm += (a * 16 - pot_sm) / 4;
+        inp.master = (uint16_t)(pot_sm / 16);
+    }
+    inp.usb = usb.config != 0;
+}
+
+/* ------------------------------------------------------------ flash: 24 sectors in the XDATA areas */
+/* felucca-bsp FL_XDATA0 (0x93000..0x97000, 4 sectors) and FL_XDATA1 from 0xE8000 (20 sectors; Felucca keeps
+ * its FM6 voice bank in 0xE7000): "a firmware's own data", outside Felucca's store */
+static uint32_t sector_off(int s) { return s < 4 ? 0x93000u + (uint32_t)s * 4096u : 0xE8000u + (uint32_t)(s - 4) * 4096u; }
+
+int plat_flash_read(int s, uint32_t off, void *dst, uint32_t n)
+{
+    uint8_t *d = (uint8_t *)dst;
+    uint32_t a;
+    if (!flash_ok || s < 0 || s >= 24 || off + n > 4096u) return -1;
+    a = sector_off(s) + off;
+    while (n) {                              /* 256-byte IRQ-off windows: the audio keeps up */
+        uint32_t k = n > 256u ? 256u : n, f = irq_save();
+        int rc = FL_FAR(fl_read_ram)(a, d, k);
+        irq_restore(f);
+        if (rc) return rc;
+        a += k; d += k; n -= k;
+    }
+    return 0;
+}
+
+int plat_flash_erase(int s)
+{
+    uint32_t took, f, a;
+    int rc;
+    if (!flash_ok || s < 0 || s >= 24) return -1;
+    a = sector_off(s);
+    if (!FL_XDATA_OK(a, 4096u)) return -8;
+    f = irq_save();
+    audio_silence();                         /* the erase stops everything for ~20 ms: silence, not a buzz */
+    fm1__led_lines(0);                       /* (and no column stuck lit) */
+    rc = FL_FAR(fl_erase4k_ram)(a, &took);
+    irq_restore(f);
+    return rc;
+}
+
+int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
+{
+    static uint8_t bounce[256] __attribute__((aligned(4)));   /* the source must be in RAM */
+    const uint8_t *p = (const uint8_t *)src;
+    uint32_t a;
+    if (!flash_ok || s < 0 || s >= 24 || off + n > 4096u) return -1;
+    a = sector_off(s) + off;
+    if (!FL_XDATA_OK(a, n)) return -8;
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n, i;
+        int rc;
+        for (i = 0; i < k; i++) bounce[i] = p[i];
+        rc = fl_write(a, bounce, k);
+        if (rc) return rc;
+        a += k; p += k; n -= k;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------ the update (ota.c hooks, Felucca ota_hw.c) */
+static uint32_t ota_now_ms(void) { return fm1_ms; }
+static void ota_idle(void) { fm1_wdt_feed(); }
+static int ota_in_area(uint32_t off, uint32_t n) { return FL_IN(off, n, OTA_AREA, OTA_AREA + OTA_AREA_LEN); }
+static int ota_erase(uint32_t off)
+{
+    uint32_t took;
+    if (!ota_in_area(off, 0x1000u) || (off & 0xFFFu)) return -8;
+    audio_silence();
+    return fl_erase4k(off, &took);
+}
+static int ota_prog(uint32_t off, const void *p, uint32_t n)
+{
+    if (!ota_in_area(off, n)) return -8;
+    return fl_write(off, (const uint8_t *)p, n);
+}
+static int ota_fread(uint32_t off, void *p, uint32_t n)
+{
+    uint8_t *d = (uint8_t *)p;
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n, f = irq_save();
+        int rc = FL_FAR(fl_read_ram)(off, d, k);
+        irq_restore(f);
+        if (rc) return rc;
+        off += k; d += k; n -= k;
+    }
+    return 0;
+}
+static void ota_show(uint32_t step, int32_t code)   /* the steps as a bar; a failure: the whole bar inverted */
+{
+    g_clear(C_INK);
+    g_caps("UPDATE", 72, 92, 4, C_PAPER);
+    g_rect(20, 130, 200, 16, C_PAPER);
+    if (step < 9u) g_fill(22, 132, (int)(step * 196u / 6u), 12, C_PAPER);
+    else g_caps(code == 1 ? "OK" : "FAILED", 20, 156, 3, C_PAPER);
+    lcd_full = 1;
+    lcd_flush();
+    if (step >= 9u) fm1_delay_ms(1500);
+}
+static void ota_commit(const uint8_t *parm)
+{
+    bootguard.pending = 0;                   /* an intentional reset */
+    usb_detach();
+    fm1_delay_ms(30);
+    fm1_enter_update(parm);
+}
+
+/* ------------------------------------------------------------ platform services */
+const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
+
+void plat_uboot(void)
+{
+    fm1_audio_stop();
+    g_clear(C_INK);
+    g_caps("UPDATE MODE", 32, 108, 3, C_PAPER);
+    lcd_full = 1;
+    lcd_flush();
+    usb_detach();
+    fm1_delay_ms(30);
+    bootguard.pending = 0;
+    fm1_enter_uboot();
+}
+
+static void fm1_fault(const fm1_crash_t *c)  /* a fault: the record survives, the screen says so, reset */
+{
+    char b[16];
+    fm1_audio_stop();
+    g_noclip();
+    g_clear(C_INK);
+    g_caps("PLAYLOOP CRASH", 8, 8, 3, C_PAPER);
+    g_fmt(b, sizeof b, "VEC %d", (int)c->vec);
+    g_caps(b, 8, 40, 2, C_PAPER);
+    {
+        static const char H[] = "0123456789ABCDEF";
+        uint32_t i, v = c->pc;
+        b[0] = 'P'; b[1] = 'C'; b[2] = ' ';
+        for (i = 0; i < 8u; i++) b[3 + i] = H[(v >> (28u - 4u * i)) & 15u];
+        b[11] = 0;
+        g_caps(b, 8, 60, 2, C_PAPER);
+    }
+    lcd_full = 1;
+    lcd_flush();
+    fm1_delay_ms(3000);
+    fm1_reboot();
+}
+
+/* ------------------------------------------------------------ main */
+static void pl_fm1_main(void)
+{
+    uint32_t last_frame = 0;
+    {
+        uint32_t f = irq_save(), id = FL_FAR(fl_jedec_ram)();
+        flash_ok = id == 0x856014u || id == 0xB36014u;   /* the two 1 MiB parts FM-1s have */
+        irq_restore(f);
+    }
+    if (flash_ok) ota_boot_cleanup();        /* what an interrupted update left behind */
+    lcd_init();
+    lcd_solid(0x0000);
+    fm1_lcd_backlight(1);
+    fm1_input_init();
+    fm1_adc_init();
+    leds_map();
+    (void)fm1_adc_read(FM1_ADC_MASTER);      /* (the first conversion after the pin setup: dropped) */
+    {
+        int32_t a = fm1_adc_read(FM1_ADC_MASTER);
+        if (a >= 0) pot_sm = a * 16;
+        inp.master = (uint16_t)(pot_sm / 16);
+    }
+    pl_app_init(FS_HZ, 0);
+    audio_silence();
+    fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+    usb_start();
+    fm1_timer5_start(isr_timer5, 4);         /* above ALNK0 (3): the scan nests into the render */
+    fm1_guard_lock_top();
+    fm1_irq_enable_all();
+
+    for (;;) {
+        uint32_t m = fm1_ms;
+        fm1_wdt_feed();
+        usb_retry(m);
+        if (m > 30000u && bootguard.pending) {   /* it runs: the next boot is not a loop */
+            bootguard.pending = 0;
+            bootguard.failed = 0;
+        }
+        ota_service();                           /* the installer's handshake */
+        if (usb.ota_req) {                       /* and its update: commits and resets, or comes back */
+            usb.ota_req = 0;
+            if (flash_ok) ota_session();
+            lcd_full = 1;
+        }
+        if (usb.uboot_req) plat_uboot();         /* SysEx F0 22 24 35 7D F7 from the host */
+        if (m - last_frame >= 16u) {             /* ~60 frames a second */
+            last_frame = m;
+            input_read(m);
+            pl_app_frame(&inp, m);
+            leds_out();
+            lcd_flush();
+        } else {
+            seq_schedule(0);
+        }
+    }
+}
+
+void fm1_cstart(void)
+{
+    uint32_t *s, *d;
+    fm1_cpu1_stop();                             /* a second core left running by another firmware */
+    fm1_time_init();
+    fm1_reset_reason();
+    fm1_wdt_arm(0x0D);
+    if (bootguard.magic != BOOTGUARD_MAGIC) {
+        bootguard.magic = BOOTGUARD_MAGIC;
+        bootguard.failed = 0;
+        bootguard.pending = 0;
+    }
+    if (bootguard.pending) bootguard.failed++;
+    bootguard.pending = 1;
+    if (bootguard.failed >= 2u) {                /* two boots that never got going: the update mode */
+        bootguard.failed = 0;
+        bootguard.pending = 0;
+        fm1_enter_uboot();
+    }
+    fm1_irq_init();
+    for (d = _bss_start; d < _bss_end; d++) *d = 0;
+    for (d = _pool_start; d < _pool_end; d++) *d = 0;
+    for (s = _data_load, d = _data_start; d < _data_end; s++, d++) *d = *s;
+    for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++) *d = *s;   /* the flash driver, run from RAM */
+    fm1_mailbox_clear();
+    fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+    pl_fm1_main();
+    for (;;)
+        ;
+}
