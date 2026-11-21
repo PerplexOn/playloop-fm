@@ -32,6 +32,20 @@ jobs:
           ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
           ./build.sh                    # playloop.fwsc
           ls -la build
+      - name: Felucca hwtest (cross-check of toolchain, SDK files and package)
+        run: |
+          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
+          sh firmware/bsp/examples/hwtest/build.sh
+          python3 firmware/bsp/tools/fm1pkg.py firmware/bsp/examples/hwtest/build/hwtest.bin build/loader/ota.bin \
+            build/hwtest.fwsc --product FM-1_1200
+          ls -la build/*.fwsc
+      - name: Start-up code (for the log)
+        run: |
+          awk '/<_start>:/,0' build/playloop.dis | head -60
+          echo ----- fm1_cstart
+          awk '/<fm1_cstart>:/{p=1} p{print; if (++n > 140) exit}' build/playloop.dis
+          echo ----- pl_fm1_main
+          awk '/<pl_fm1_main>:/{p=1} p{print; if (++n > 120) exit}' build/playloop.dis
       - uses: actions/upload-artifact@v5
         with:
           name: playloop-fm-firmware
