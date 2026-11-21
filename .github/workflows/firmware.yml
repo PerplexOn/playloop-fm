@@ -41,8 +41,8 @@ jobs:
           ls -la build/*.fwsc
       - name: Start-up code and the SDK's FPU set-up (for the log)
         run: |
-          echo ----- cstart
-          awk '/^fm1_cstart:/{p=1} p{print; if (++n > 260) exit}' build/playloop.dis
+          echo ----- cstart: the boot guard
+          awk '/^fm1_cstart:/{p=1} p{print; if (++n > 75) exit}' build/playloop.dis | grep -n -B2 -A14 'bootguard' | head -40
           echo ----- float instructions: first ones in the image
           grep -n -E "\bf[0-9]+\b|fadd|fmul|fsub|fdiv|fcvt|fmov|fpu" build/playloop.dis | head -15
           echo ----- SDK

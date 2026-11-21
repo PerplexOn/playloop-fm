@@ -13,7 +13,11 @@ static const uint8_t PANEL_ENC[NENC] = {0, 1, 6, 2, 3, 4, 5};
 
 /* ------------------------------------------------------------ boot guard, diagnostics */
 #define BOOTGUARD_MAGIC 0x504C4231u          /* "PLB1" */
-static struct { uint32_t magic, pending, failed; } bootguard __attribute__((section(".noinit")));
+/* Not static, and volatile: .noinit holds whatever the last run (or power-on) left. A file-local object let
+ * the compiler assume its zero start value and fold the magic check into a one-byte flag, so power-on noise
+ * read as "two failed boots" and every start went straight to UBOOT (bsp/chip/fm1_irq.h, fm1_crash). */
+volatile struct { uint32_t magic, pending, failed; } pl_bootguard __attribute__((section(".noinit")));
+#define bootguard pl_bootguard
 static volatile uint32_t audio_halves, audio_late, audio_max_us;
 static volatile uint8_t in_audio;
 static volatile uint32_t t5_nested_ticks;
