@@ -42,7 +42,7 @@ jobs:
       - name: Start-up code and the SDK's FPU set-up (for the log)
         run: |
           echo ----- cstart: the boot guard
-          awk '/^fm1_cstart:/{p=1} p{print; if (++n > 160) exit}' build/playloop.dis | grep -B3 -A22 -m1 'pl_bootguard'
+          awk '/^fm1_cstart:/{p=1} p{print; if (++n > 160) exit}' build/playloop.dis | sed -n '/fm1_p33_read/,/_bss_end/p'
           echo ----- float instructions: first ones in the image
           grep -n -E "\bf[0-9]+\b|fadd|fmul|fsub|fdiv|fcvt|fmov|fpu" build/playloop.dis | head -15
           echo ----- SDK
