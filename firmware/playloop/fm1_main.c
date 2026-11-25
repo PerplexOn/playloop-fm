@@ -32,6 +32,11 @@ static float aL[HALF_FRAMES], aR[HALF_FRAMES];
 #if FELUCCA_UAC
 static int32_t uac_tmp[HALF_WORDS];
 #endif
+/* SETUP > USB OUT: USB ONLY silences the DAC (speaker and headphones: one output, no speaker switch is known)
+ * while a computer records over USB audio. The gain ramps over one half (2.9 ms), Q7. */
+static volatile uint8_t usb_only;
+static int32_t dac_gain = 128;
+void plat_set_usb_only(int on) { usb_only = (uint8_t)(on != 0); }
 
 static void audio_silence(void)              /* IRQs off: the DMA would loop stale audio (buzz) */
 {
@@ -63,6 +68,17 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
         if (uac.feed) {                      /* the USB audio input wants full-scale 24 bit */
             for (i = 0; i < HALF_WORDS; i++) uac_tmp[i] = o[i] * 2;
             uac_tap(uac_tmp, HALF_FRAMES);
+        }
+        {
+            int32_t g1 = (usb_only && uac.feed) ? 0 : 128, g0 = dac_gain;
+            if (g0 != g1 || g1 == 0) {
+                for (i = 0; i < HALF_FRAMES; i++) {
+                    int32_t g = (g0 * (int32_t)(HALF_FRAMES - i) + g1 * (int32_t)i) / (int32_t)HALF_FRAMES;
+                    o[2u * i] = (o[2u * i] >> 7) * g;           /* (24 bit: no 64-bit products, CPU.md) */
+                    o[2u * i + 1u] = (o[2u * i + 1u] >> 7) * g;
+                }
+                dac_gain = g1;
+            }
         }
 #endif
         fm1_audio_ack_half();
@@ -112,7 +128,7 @@ static uint8_t fb_shown[GH * GSTRIDE];          /* (RAM: the pool is the big buf
 static uint16_t strip[2][GW * BAND] PL_POOL;
 static uint8_t lcd_busy;
 static uint8_t lcd_small[8];
-static uint16_t pal_ink = 0x3186, pal_paper = 0xB596;
+static uint16_t pal_ink = 0x0000, pal_paper = 0xEF7D;
 static uint8_t lcd_full = 1;
 
 static void lcd_sync(void)

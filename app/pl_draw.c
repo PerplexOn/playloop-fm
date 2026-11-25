@@ -21,7 +21,7 @@
 
 static const char TRK[4] = {'K', 'S', 'H', 'P'};
 static const char *const NOTE_NAMES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char *const PALETTE_NAMES[6] = {"PLAYDATE", "PAPER", "NIGHT", "AMBER", "MINT", "BLUEPRINT"};
+static const char *const PALETTE_SHORT[6] = {"PLAY", "PAPER", "NIGHT", "AMBER", "MINT", "BLUE"};
 
 static void upcase(char *s) { for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s = (char)(*s - 32); }
 
@@ -329,8 +329,11 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         break;
     }
     case PG_SETUP:
-        k[0].label = "COLORS"; pl_strncpy(k[0].value, PALETTE_NAMES[SET.palette % 6], 20); k[0].frac = SET.palette / 5.0f;
-        k[1].label = "INVERT"; pl_strncpy(k[1].value, SET.invert ? "ON" : "OFF", 20); k[1].frac = SET.invert;
+        /* COLORS: the 6 palettes, each plain then inverted (the screen shows which); USB: BOTH plays on the
+         * device and over USB, ONLY silences the device while a computer records */
+        k[0].label = "COLORS"; pl_strncpy(k[0].value, PALETTE_SHORT[SET.palette % 6], 20);
+        k[0].frac = (SET.palette * 2 + SET.invert) / 11.0f;
+        k[1].label = "USB"; pl_strncpy(k[1].value, SET.usb_only ? "ONLY" : "BOTH", 20); k[1].frac = SET.usb_only;
         k[2].label = "LEDS"; pl_strncpy(k[2].value, SET.leds == 0 ? "OFF" : SET.leds == 1 ? "DIM" : "BRIGHT", 20);
         k[2].frac = SET.leds / 2.0f;
         k[3].label = "SYNC"; pl_strncpy(k[3].value, SET.sync ? "PULSE" : "OFF", 20); k[3].frac = SET.sync;

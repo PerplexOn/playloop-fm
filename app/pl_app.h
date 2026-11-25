@@ -110,6 +110,7 @@ typedef struct {                         /* a channel's runtime */
 
 typedef struct {                         /* settings (saved with the user sounds) */
     uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
+    uint8_t usb_only;                    /* 1: the device's own output is silent while a computer records over USB */
 } settings_t;
 
 extern song_t S;                         /* the working song */

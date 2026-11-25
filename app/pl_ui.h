@@ -73,5 +73,6 @@ int plat_save_user(void);                /* settings and user sounds */
 const char *plat_version(void);
 void plat_set_palette(int idx, int invert);
 void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
+void plat_set_usb_only(int on);          /* 1: speaker and headphones silent while USB audio records */
 
 #endif

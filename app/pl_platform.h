@@ -32,12 +32,13 @@ void plat_diag(int stage);
 
 /* the two-colour palettes (RGB565): ink, paper */
 static const uint16_t PL_PALETTES[6][2] = {
-    {0x3186, 0xB596},                    /* PLAYDATE: the memory LCD's dark grey on silver */
+    /* 1.0.1: hard contrast (black ink, the papers as bright as their tint allows) */
+    {0x0000, 0xEF7D},                    /* PLAYDATE: black on a bright silver */
     {0x0000, 0xFFFF},                    /* PAPER: black on white */
-    {0xE71C, 0x0841},                    /* NIGHT: light on near black */
-    {0x4A00, 0xFDA0},                    /* AMBER */
-    {0x0A87, 0x9FF3},                    /* MINT */
-    {0xFFFF, 0x1A9B},                    /* BLUEPRINT */
+    {0xFFFF, 0x0000},                    /* NIGHT: white on black */
+    {0x0000, 0xFE20},                    /* AMBER: black on bright amber */
+    {0x0000, 0xBFF7},                    /* MINT: black on bright mint */
+    {0xFFFF, 0x0010},                    /* BLUEPRINT: white on deep blue */
 };
 
 #endif

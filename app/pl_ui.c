@@ -204,8 +204,12 @@ static void knob(int k, int d)
         }
         break;
     case PG_SETUP:
-        if (k == 0) { SET.palette = (uint8_t)((SET.palette + (d > 0 ? 1 : 5)) % 6); plat_set_palette(SET.palette, SET.invert); }
-        else if (k == 1) { SET.invert ^= 1u; plat_set_palette(SET.palette, SET.invert); }
+        if (k == 0) {                    /* the 6 palettes, each plain and inverted: 12 looks */
+            int c = (SET.palette * 2 + SET.invert + (d > 0 ? 1 : 11)) % 12;
+            SET.palette = (uint8_t)(c / 2); SET.invert = (uint8_t)(c & 1);
+            plat_set_palette(SET.palette, SET.invert);
+        }
+        else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 1); plat_set_usb_only(SET.usb_only); }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
         else { SET.sync = (uint8_t)pl_clampi(SET.sync + d, 0, 1); eng_set_sync_out(SET.sync == 1); }
         U.full_redraw = 1;
@@ -858,7 +862,10 @@ void ui_leds(void)
     }
     for (i = 0; i < 4; i++)
         pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == snd_cur() ? LED_ON : LED_GLOW;
-    pl_leds[NBTN + BLACK_KEY[BK_MUTE]] = CH[Q.cur].mute ? LED_ON : LED_GLOW;
-    pl_leds[NBTN + BLACK_KEY[BK_CLEAR]] = U.hold_kind == 1 || Q.erasing ? LED_ON : LED_GLOW;
-    pl_leds[NBTN + BLACK_KEY[BK_UNDO]] = LED_GLOW;
+    /* M C U each their own light (the LEDs have one colour): M a soft glow (lit while the track is muted),
+     * C fully lit (blinking while it erases), U breathing */
+    pl_leds[NBTN + BLACK_KEY[BK_MUTE]] = CH[Q.cur].mute ? LED_ON : LED_MID;
+    pl_leds[NBTN + BLACK_KEY[BK_CLEAR]] = (U.hold_kind == 1 || Q.erasing) ? (((now / 4410u) & 1u) ? LED_ON : LED_OFF)
+                                                                          : LED_ON;
+    pl_leds[NBTN + BLACK_KEY[BK_UNDO]] = LED_BREATH;
 }

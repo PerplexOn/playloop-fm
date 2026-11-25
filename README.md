@@ -19,9 +19,9 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 | Weiße Tasten | die 16 Steps: tippen = Note an/aus, halten + KNOB 1–4 = Lautstärke, Länge, Tonhöhe, Chance … bearbeiten |
 | Schwarze Tasten K S H P | Spur wählen und anhören; mit REC live einspielen |
 | Schwarze Tasten 1 2 3 4 | Sound der Spur wählen (bei gehaltenen Steps: nur diesen Steps zuweisen) |
-| M | Mute (M + Spurtaste: diese Spur) |
-| C (halten) | aktuelle Seite löschen (Spur, Pattern, Effekt-Spur …) |
-| U | Undo, halten = Redo |
+| M (leuchtet schwach) | Mute (M + Spurtaste: diese Spur); leuchtet voll, wenn die Spur stumm ist |
+| C (leuchtet voll) | halten: aktuelle Seite löschen (Spur, Pattern, Effekt-Spur …); blinkt beim Löschen |
+| U (atmet) | Undo, halten = Redo |
 | SELECT | Tempo |
 | ALGORITHM | alle Sounds in Richtung ihrer Morph-Ziele überblenden |
 | PRESETS | durch die Sound-Bank blättern (Factory, dann eigene) |
@@ -31,7 +31,7 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 
 **Seiten:** HOME Steps · SCL Tonhöhe · LFO Groove/Swing · ENV Sound (nochmal ENV: würfeln – erst sanft,
 dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (tippen: Spur neu würfeln,
-halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup) · SEQ Patterns (eins halten,
+halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 6 Paletten, je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC) · SEQ Patterns (eins halten,
 anderes antippen = kopieren; nochmal: Song) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
 
 **Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, GATE · FILTER, SWEEP, CRUSH, FUZZ ·
@@ -48,7 +48,8 @@ aktuelle Song im Autosave und wird beim nächsten Einschalten wieder geladen.
 - neuer Stereo-Hall: 4-Linien-FDN mit Diffusion und Low-Cut, dichter und ohne metallisches Flattern
 - Echo als Ping-Pong aus einer Delay-Line, Tape-Effekt mit Hermite-Interpolation (kein Zipper)
 - Stereo-Capture für REP/ROLL/REV, Rauschpegel an die volle Rate angeglichen
-- Ausgabe 24 Bit über I²S, zusätzlich als USB-Audio-Interface (UAC) am Rechner
+- Ausgabe 24 Bit über I²S, zusätzlich als USB-Audio-Interface (UAC) am Rechner; Setup > USB ONLY schaltet
+  Lautsprecher und Kopfhörer stumm, solange der Rechner über USB aufnimmt
 
 ## Browser-Emulator
 

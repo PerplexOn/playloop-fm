@@ -45,6 +45,7 @@ void plat_uboot(void) { printf("[uboot requested]\n"); }
 const char *plat_version(void) { return "PLAYLOOP FM 1.0 (SIM)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
+void plat_set_usb_only(int on) { (void)on; }
 
 static pl_input_t in;
 static uint32_t ms;
