@@ -18,7 +18,7 @@ static const uint8_t PANEL_ENC[NENC] = {0, 1, 6, 2, 3, 4, 5};
  * read as "two failed boots" and every start went straight to UBOOT (bsp/chip/fm1_irq.h, fm1_crash). */
 volatile struct { uint32_t magic, pending, failed; } pl_bootguard __attribute__((section(".noinit")));
 #define bootguard pl_bootguard
-static volatile uint32_t audio_halves, audio_late, audio_max_us;
+static volatile uint32_t audio_halves, audio_late, audio_max_us, audio_last_us;
 static volatile uint8_t in_audio;
 static volatile uint32_t t5_nested_ticks;
 static uint8_t flash_ok;
@@ -85,6 +85,7 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
         audio_halves++;
         us = (fm1_ticks() - t0 - t5_nested_ticks) / FM1_TICKS_PER_US;
         if (us > audio_max_us) audio_max_us = us;
+        audio_last_us = us;
         eng_note_load((float)(int32_t)us / (float)(int32_t)(HALF_FRAMES * 1000000u / 44118u));
         if (fm1_audio_free_half() != half) audio_late++;
     }
@@ -382,6 +383,46 @@ int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
         a += k; p += k; n -= k;
     }
     return 0;
+}
+
+/* a write while the audio runs (the background autosave): one page, right after an audio half, and only when
+ * it fits. A NOR page program takes ~2 ms (Puya tPP), with every interrupt off: the flash cannot serve code
+ * meanwhile. The half just rendered, the write and the next render must fit in two halves (5.8 ms), or the
+ * DMA would play a half twice. rt_us learns what a write takes; a late half after a write makes it more
+ * careful. 1 = not now (try again later), 0 written */
+int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
+{
+    static uint8_t bounce[256] __attribute__((aligned(4)));
+    static uint32_t rt_us = 2600u, late_mark;
+    static uint8_t check;
+    const uint32_t two = 2u * HALF_FRAMES * 1000000u / 44118u, margin = 800u;
+    uint32_t a, h, t0, i, f, took = 0;
+    int rc;
+    if (!flash_ok || s < 0 || s >= 24 || n == 0 || n > 256u || off + n > 4096u || (off & 255u) + n > 256u) return -1;
+    a = sector_off(s) + off;
+    if (!FL_XDATA_OK(a, n)) return -8;
+    if (check) {                             /* the last write: did a half come late after it? */
+        check = 0;
+        if (audio_late != late_mark && rt_us < two) rt_us += 600u;
+    }
+#if FELUCCA_UAC
+    if (uac.feed) return 1;                  /* USB audio streams: its 1 ms packets would miss the write */
+#endif
+    if (rt_us + margin >= two) return 1;
+    for (i = 0; i < n; i++) bounce[i] = ((const uint8_t *)src)[i];
+    h = audio_halves;
+    t0 = fm1_ticks();
+    while (audio_halves == h)                /* wait for the end of a render */
+        if (fm1_ticks() - t0 > 4000u * FM1_TICKS_PER_US) return 1;
+    if (2u * audio_last_us + rt_us + margin > two) return 1;   /* a busy render: later */
+    f = irq_save();
+    fm1__led_lines(0);                       /* (no LED column stays lit meanwhile) */
+    late_mark = audio_late;
+    rc = FL_FAR(fl_prog_ram)(a, bounce, n, &took);
+    irq_restore(f);
+    check = 1;
+    if (took + 400u > rt_us) rt_us = took + 400u;
+    return rc;
 }
 
 /* ------------------------------------------------------------ the update (ota.c hooks, Felucca ota_hw.c) */

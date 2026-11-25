@@ -19,7 +19,9 @@
 #define NSEC 24
 static uint8_t flash[NSEC][4096];
 static int palette, invert;
-static int erases;
+static int erases, rt_writes, play_erases;
+static uint8_t scratch[16384];
+int store_song_encode(uint8_t *buf, int cap);
 
 int plat_flash_read(int s, uint32_t off, void *d, uint32_t n)
 {
@@ -32,6 +34,7 @@ int plat_flash_erase(int s)
     if (s < 0 || s >= NSEC) return -1;
     memset(flash[s], 0xFF, 4096);
     erases++;
+    if (Q.playing) play_erases++;
     return 0;
 }
 int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
@@ -40,6 +43,11 @@ int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
     if (s < 0 || s >= NSEC || off + n > 4096) return -1;
     for (i = 0; i < n; i++) flash[s][off + i] &= ((const uint8_t *)src)[i];   /* NOR: only 1 -> 0 */
     return 0;
+}
+int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
+{
+    rt_writes++;
+    return plat_flash_prog(s, off, src, n);
 }
 void plat_uboot(void) { printf("[uboot requested]\n"); }
 const char *plat_version(void) { return "PLAYLOOP FM 1.1 (SIM)"; }
@@ -205,8 +213,20 @@ int main(int argc, char **argv)
             row[16] = 0;
             printf("slot %d track %d: %s len=%d\n", Q.cur_slot + 1, t, row, S.pat[Q.cur_slot].t[t].len);
         }
-        else if (!strcmp(cmd, "stat")) printf("t=%u playing=%d page=%d slot=%d bpm=%d peak=%.3f erases=%d toast='%s'\n", ms, Q.playing, U.page,
-                                            Q.cur_slot, S.bpm, (double)peak, erases, U.toast_on ? U.toast : "");
+        else if (!strcmp(cmd, "fill")) {         /* a big song: every step of every pattern, a kit of its own each */
+            int nn, t, i, k;
+            for (nn = 0; nn < SLOTS; nn++) {
+                S.kown[nn] = 1;
+                for (t = 0; t < NTRK; t++) {
+                    for (i = 0; i < 16; i++) { step_t *st = &S.pat[nn].t[t].s[i]; st->on = 1; st->vol = (uint8_t)(1 + (i * 7 + nn) % 7); }
+                    if (nn < 4) for (k = 0; k < 4; k++) S.kit[nn][t][k].p[1] += 0.001f * (float)(nn + 1);
+                }
+            }
+            ui_mark_dirty();
+            printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
+        }
+        else if (!strcmp(cmd, "stat")) printf("t=%u playing=%d page=%d slot=%d bpm=%d peak=%.3f erases=%d play_erases=%d rt=%d bg=%d dirty=%d toast='%s'\n", ms, Q.playing, U.page,
+                                            Q.cur_slot, S.bpm, (double)peak, erases, play_erases, rt_writes, U.bg, U.dirty, U.toast_on ? U.toast : "");
         else { fprintf(stderr, "bad line: %s\n", line); return 2; }
     }
     wav_end();

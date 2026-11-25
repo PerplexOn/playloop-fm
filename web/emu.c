@@ -33,7 +33,7 @@ void *memmove(void *d, const void *s, unsigned long n)
 
 static uint8_t flash[NSEC][4096];
 static int flash_dirty;
-static int palette, invert, uboot;
+static int palette, invert, uboot, rt_writes;
 static pl_input_t in;
 static float out_l[4096], out_r[4096];
 static uint8_t rgba[240 * 240 * 4];
@@ -60,6 +60,11 @@ int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
     for (i = 0; i < n; i++) flash[s][off + i] &= ((const uint8_t *)src)[i];
     flash_dirty = 1;
     return 0;
+}
+int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
+{
+    rt_writes++;
+    return plat_flash_prog(s, off, src, n);
 }
 void plat_uboot(void) { uboot = 1; }
 const char *plat_version(void) { return "PLAYLOOP FM 1.1 (BROWSER)"; }

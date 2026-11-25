@@ -48,6 +48,9 @@ typedef struct {
     int uboot_left;
     uint32_t last_edit;                  /* autosave: the song changed at this time */
     int dirty;
+    uint32_t last_input;                 /* any key, button or encoder */
+    int bg;                              /* a background autosave is running (store_bg_step) */
+    uint32_t bg_try_at, prep_at;
     eng_meter_t meter;
     float meter_disp[4];
     char load_txt[24];
@@ -67,6 +70,10 @@ int ui_rec_armed(void);
 /* platform services the UI calls (pl_platform.h implements them per target) */
 void plat_uboot(void);                   /* enter the update mode (never returns on the device) */
 int plat_save_slot(int slot);            /* 0 = autosave, 1..16 library: write the working song; 0 ok */
+int store_bg_start(void);                /* the autosave while playing: 0 started, 1 not now */
+int store_bg_step(void);                 /* one flash page: 1 running, 0 done, <0 failed */
+int store_bg_busy(void);
+int store_prep_step(void);               /* stopped and idle: erase one sector ahead; 1 did */
 int plat_load_slot(int slot);            /* read it back into S; 0 ok */
 int plat_delete_slot(int slot);
 int plat_slot_info(int slot, int *bpm, int *pats);   /* 1 = the slot holds a song */

@@ -2,12 +2,18 @@
  * PlayLoop FM: songs, user sounds and settings in flash.
  * The platform gives PL_NSEC 4 KiB sectors (on the FM-1: felucca-bsp's XDATA areas, a firmware's
  * own data, so Felucca's projects and presets stay untouched). Layout:
- *   0, 1   the index, A/B: which sectors hold which song (17 slots: 0 = the autosave, 1..16 the
- *          library), each with its length and CRC; the copy with the newest sequence number wins
+ *   0, 1   the index: which sectors hold which song (17 slots: 0 = the autosave, 1..16 the
+ *          library), each with its length and CRC. A sector holds 16 index records, 256 bytes each,
+ *          appended one after the other; the record with the newest sequence number in either sector
+ *          wins (1.1 and older wrote one record at the start: read the same way)
  *   2, 3   settings and user sounds, A/B, the same way
  *   4..    the pool: a song takes 1..3 sectors
  * A save writes the song into free sectors (never the ones its old copy holds), then the index into
- * the other copy: a power cut at any point leaves the previous state in charge. */
+ * the next free record: a power cut at any point leaves the previous state in charge.
+ * The background autosave (store_bg_*): while the song plays, an erase would stop the audio (every
+ * interrupt off for 8..20 ms), so the autosave then only programs sectors erased beforehand, one page per
+ * call, with plat_flash_prog_rt (the FM-1 fits each page between two audio halves). store_prep_step erases
+ * those sectors ahead, while everything is stopped and quiet. */
 #include "pl_ui.h"
 #include "pl_port.h"
 
@@ -29,8 +35,16 @@ typedef struct { uint32_t magic, seq, len, crc; } rec_t;
 #define IDX_MAGIC 0x58494C50u            /* "PLIX" */
 #define USR_MAGIC 0x52534C50u            /* "PLSR" */
 
+int plat_flash_prog_rt(int sector, uint32_t off, const void *src, uint32_t n);   /* 0 ok, 1 not now, <0 error */
+
+#define IREC 256u                        /* one index record: rec_t + index_t, in one flash page */
+#define NIREC ((int)(SEC / IREC))
+
 static index_t IDX;
 static int idx_copy = -1;                /* the sector the current index lives in */
+static int idx_next;                     /* the next unused record in it */
+static uint32_t blank;                   /* bit per sector: known to be erased */
+typedef char irec_fits[(sizeof(rec_t) + sizeof(index_t) <= IREC) ? 1 : -1];
 static uint32_t usr_seq;
 static int usr_copy = -1;
 static uint8_t blob[BLOB_MAX] PL_POOL;
@@ -404,7 +418,8 @@ static int write_record(int sector, uint32_t magic, uint32_t seq, const uint8_t 
 {
     rec_t h;
     if (n > SEC - sizeof h) return -1;
-    if (plat_flash_erase(sector)) return -2;
+    if (!((blank >> sector) & 1u) && plat_flash_erase(sector)) return -2;
+    blank &= ~(1u << sector);
     if (n && plat_flash_prog(sector, sizeof h, data, n)) return -3;
     h.magic = magic; h.seq = seq; h.len = n; h.crc = crc32(data, n);
     return plat_flash_prog(sector, 0, &h, sizeof h) ? -4 : 0;   /* the header last: it commits */
@@ -424,28 +439,88 @@ static int read_record(int sector, uint32_t magic, uint32_t *seq, uint8_t *data,
 
 static int newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
 
+static int is_blank(const uint8_t *p, uint32_t n)
+{
+    while (n--) if (*p++ != 0xFFu) return 0;
+    return 1;
+}
+
+static void bg_cancel(void);
+
+/* both index sectors, every record; the newest valid one wins */
 static void index_load(void)
 {
-    index_t a;
-    uint32_t sa = 0, sb = 0, na, nb;
-    int oka, okb;
-    oka = read_record(0, IDX_MAGIC, &sa, (uint8_t *)&a, sizeof a, &na) == 0 && na == sizeof a;
-    okb = read_record(1, IDX_MAGIC, &sb, (uint8_t *)&IDX, sizeof IDX, &nb) == 0 && nb == sizeof IDX;
-    if (oka && (!okb || newer(sa, sb))) { IDX = a; idx_copy = 0; }
-    else if (okb) idx_copy = 1;
-    else { pl_memset(&IDX, 0, sizeof IDX); IDX.magic = IDX_MAGIC; idx_copy = -1; }
+    static uint8_t r[IREC];
+    uint32_t best = 0;
+    int sec, k, found = 0;
+    idx_copy = -1;
+    idx_next = 0;
+    pl_memset(&IDX, 0, sizeof IDX);
+    IDX.magic = IDX_MAGIC;
+    for (sec = 0; sec < 2; sec++) {
+        int last = -1;
+        for (k = 0; k < NIREC; k++) {
+            const rec_t *h = (const rec_t *)(const void *)r;
+            if (plat_flash_read(sec, (uint32_t)k * IREC, r, IREC)) { last = NIREC - 1; break; }
+            if (!is_blank(r, IREC)) last = k;
+            if (h->magic == IDX_MAGIC && h->len == sizeof(index_t) &&
+                crc32(r + sizeof(rec_t), h->len) == h->crc && (!found || newer(h->seq, best))) {
+                pl_memcpy(&IDX, r + sizeof(rec_t), sizeof IDX);
+                best = h->seq;
+                found = 1;
+                idx_copy = sec;
+            }
+        }
+        if (last < 0) blank |= 1u << sec;
+        if (idx_copy == sec) idx_next = last + 1;    /* (a record cut off by a power loss is skipped) */
+    }
+}
+
+/* the place for the next index record: 0 ok; 1 the other sector needs an erase first (and erase = 0 says
+ * not now); <0 error */
+static int index_place(int erase, int *sec, int *slot)
+{
+    if (idx_copy >= 0 && idx_next < NIREC) { *sec = idx_copy; *slot = idx_next; return 0; }
+    *sec = idx_copy == 0 ? 1 : 0;
+    *slot = 0;
+    if ((blank >> *sec) & 1u) return 0;
+    if (!erase) return 1;
+    if (plat_flash_erase(*sec)) return -2;
+    blank |= 1u << *sec;
+    return 0;
+}
+
+static void index_record(uint8_t *r, index_t *nx)
+{
+    rec_t h;
+    nx->magic = IDX_MAGIC;
+    nx->seq = IDX.seq + 1u;
+    nx->crc = 0;
+    pl_memset(r, 0xFF, IREC);
+    pl_memcpy(r + sizeof h, nx, sizeof *nx);
+    h.magic = IDX_MAGIC; h.seq = nx->seq; h.len = sizeof *nx; h.crc = crc32(nx, sizeof *nx);
+    pl_memcpy(r, &h, sizeof h);
+}
+
+static void index_done(const index_t *nx, int sec, int slot)
+{
+    IDX = *nx;
+    idx_copy = sec;
+    idx_next = slot + 1;
 }
 
 static int index_commit(index_t *nx)
 {
-    int to = idx_copy == 0 ? 1 : 0, rc;
-    nx->magic = IDX_MAGIC;
-    nx->seq = IDX.seq + 1u;
-    nx->crc = 0;
-    rc = write_record(to, IDX_MAGIC, nx->seq, (const uint8_t *)nx, sizeof *nx);
+    static uint8_t r[IREC];
+    int sec, slot, rc;
+    bg_cancel();
+    rc = index_place(1, &sec, &slot);
     if (rc) return rc;
-    IDX = *nx;
-    idx_copy = to;
+    index_record(r, nx);
+    blank &= ~(1u << sec);
+    if (plat_flash_prog(sec, (uint32_t)slot * IREC + sizeof(rec_t), r + sizeof(rec_t), sizeof *nx)) return -3;
+    if (plat_flash_prog(sec, (uint32_t)slot * IREC, r, sizeof(rec_t))) return -4;   /* the header last: it commits */
+    index_done(nx, sec, slot);
     return 0;
 }
 
@@ -466,18 +541,43 @@ static int count_pats(void)
     return c;
 }
 
+/* free sectors for a song of need sectors, erased ones first; 0 when there are not enough */
+static int pick_sectors(int need, uint8_t *pick, int erased_only)
+{
+    int got = 0, sec, pass;
+    for (pass = 0; pass < 2 && got < need; pass++) {
+        if (pass && erased_only) break;
+        for (sec = POOL0; sec < PL_NSEC && got < need; sec++) {
+            int b = (int)((blank >> sec) & 1u);
+            if ((pass ? !b : b) && sector_free(&IDX, sec, -1)) pick[got++] = (uint8_t)sec;
+        }
+    }
+    return got == need;
+}
+
+static void slot_fill(slotinfo_t *si, int need, const uint8_t *pick, int len)
+{
+    int k;
+    si->nsec = (uint8_t)need;
+    for (k = 0; k < MAXSEC; k++) si->sec[k] = k < need ? pick[k] : 0;
+    si->len = (uint16_t)len;
+    si->crc = crc32(blob, (uint32_t)len);
+    si->bpm = S.bpm;
+    si->pats = (uint8_t)count_pats();
+}
+
 int plat_save_slot(int slot)
 {
-    index_t nx = IDX;
-    slotinfo_t *si = &nx.slot[slot];
-    int len = store_song_encode(blob, BLOB_MAX), need, got = 0, sec, k;
+    index_t nx;
+    int len, need, k;
     uint8_t pick[MAXSEC];
+    bg_cancel();
+    nx = IDX;
+    len = store_song_encode(blob, BLOB_MAX);
     if (len < 0 || slot < 0 || slot >= NSLOT) return -1;
     need = (len + (int)SEC - 1) / (int)SEC;
     /* free sectors: in no slot, and not the old copy of this one either (it stays until the commit) */
-    for (sec = POOL0; sec < PL_NSEC && got < need; sec++)
-        if (sector_free(&IDX, sec, -1)) pick[got++] = (uint8_t)sec;
-    if (got < need) {                              /* full: the autosave gives its room to a library save */
+    if (!pick_sectors(need, pick, 0)) {            /* full: the autosave gives its room to a library save */
         if (slot != 0 && IDX.slot[0].nsec) {
             index_t drop = IDX;
             drop.slot[0].nsec = 0;
@@ -488,16 +588,111 @@ int plat_save_slot(int slot)
     for (k = 0; k < need; k++) {
         uint32_t n = (uint32_t)(len - k * (int)SEC);
         if (n > SEC) n = SEC;
-        if (plat_flash_erase(pick[k])) return -3;
+        if (!((blank >> pick[k]) & 1u) && plat_flash_erase(pick[k])) return -3;
+        blank &= ~(1u << pick[k]);
         if (plat_flash_prog(pick[k], 0, blob + k * SEC, n)) return -4;
     }
-    si->nsec = (uint8_t)need;
-    for (k = 0; k < MAXSEC; k++) si->sec[k] = k < need ? pick[k] : 0;
-    si->len = (uint16_t)len;
-    si->crc = crc32(blob, (uint32_t)len);
-    si->bpm = S.bpm;
-    si->pats = (uint8_t)count_pats();
+    slot_fill(&nx.slot[slot], need, pick, len);
     return index_commit(&nx);
+}
+
+/* ------------------------------------------------------------ the background autosave */
+
+static struct {
+    int on, result, need, len, isec, islot;
+    uint32_t at;                         /* bytes written: the song, then the index body, then its header */
+    uint8_t pick[MAXSEC];
+    index_t nx;
+    uint8_t rec[IREC];
+} BG;
+
+static void bg_cancel(void)
+{
+    if (!BG.on) return;
+    BG.on = 0;
+    BG.result = -9;                      /* the sectors it touched stay as they are: free, not erased */
+    if (BG.at > (uint32_t)BG.len && BG.isec == idx_copy && idx_next <= BG.islot)
+        idx_next = BG.islot + 1;         /* its index record was begun: the next one goes after it */
+}
+
+/* start an autosave that needs no erase: 0 started, 1 not possible now (no erased room), <0 error */
+int store_bg_start(void)
+{
+    int len, need, sec, slot;
+    if (BG.on) return 0;
+    len = store_song_encode(blob, BLOB_MAX);
+    if (len < 0) return -1;
+    need = (len + (int)SEC - 1) / (int)SEC;
+    if (!pick_sectors(need, BG.pick, 1)) return 1;
+    if (index_place(0, &sec, &slot)) return 1;
+    BG.need = need;
+    BG.len = len;
+    BG.isec = sec;
+    BG.islot = slot;
+    BG.nx = IDX;
+    slot_fill(&BG.nx.slot[0], need, BG.pick, len);
+    index_record(BG.rec, &BG.nx);
+    BG.at = 0;
+    BG.result = 1;
+    BG.on = 1;
+    return 0;
+}
+
+/* one page: 1 still running, 0 done, <0 failed (or cancelled by another save or load) */
+int store_bg_step(void)
+{
+    uint32_t total = (uint32_t)BG.len, body = sizeof(index_t), sec_off, n;
+    int sec, rc;
+    const uint8_t *src;
+    if (!BG.on) return BG.result;
+    if (BG.at < total) {                                   /* the song, sector by sector */
+        sec = BG.pick[BG.at / SEC];
+        sec_off = BG.at % SEC;
+        n = total - BG.at;
+        src = blob + BG.at;
+    } else if (BG.at < total + body) {                     /* the index record's body */
+        sec = BG.isec;
+        sec_off = BG.islot * IREC + sizeof(rec_t) + (BG.at - total);
+        n = total + body - BG.at;
+        src = BG.rec + sizeof(rec_t) + (BG.at - total);
+    } else {                                               /* and its header: the commit */
+        sec = BG.isec;
+        sec_off = BG.islot * IREC;
+        n = sizeof(rec_t);
+        src = BG.rec;
+    }
+    if (n > 256u - (sec_off & 255u)) n = 256u - (sec_off & 255u);   /* one page */
+    if (n > SEC - sec_off) n = SEC - sec_off;
+    blank &= ~(1u << sec);
+    rc = plat_flash_prog_rt(sec, sec_off, src, n);
+    if (rc == 1) return 1;                                 /* not now: the next frame */
+    if (rc) { BG.on = 0; BG.result = -4; return BG.result; }
+    if (BG.at >= total + body) {
+        index_done(&BG.nx, BG.isec, BG.islot);
+        BG.on = 0;
+        BG.result = 0;
+        return 0;
+    }
+    BG.at += n;
+    return 1;
+}
+
+int store_bg_busy(void) { return BG.on; }
+
+/* while stopped and quiet: erase one sector the next background autosave can use; 1 erased one, 0 all set */
+int store_prep_step(void)
+{
+    int sec, other = idx_copy == 0 ? 1 : 0;
+    if (BG.on) return 0;
+    if (idx_copy >= 0 && !((blank >> other) & 1u)) sec = other;   /* the next index sector (the newest is in idx_copy) */
+    else {
+        for (sec = POOL0; sec < PL_NSEC; sec++)
+            if (!((blank >> sec) & 1u) && sector_free(&IDX, sec, -1)) break;
+        if (sec >= PL_NSEC) return 0;
+    }
+    if (plat_flash_erase(sec)) return 0;
+    blank |= 1u << sec;
+    return 1;
 }
 
 static int read_slot(int slot)
@@ -516,7 +711,9 @@ static int read_slot(int slot)
 
 int plat_load_slot(int slot)
 {
-    int rc = read_slot(slot);
+    int rc;
+    bg_cancel();
+    rc = read_slot(slot);
     if (rc) return rc;
     return store_song_decode(blob, IDX.slot[slot].len);
 }
@@ -539,7 +736,9 @@ int plat_slot_info(int slot, int *bpm, int *pats)
 
 int plat_save_user(void)
 {
-    int len = store_user_encode(blob, (int)(SEC - sizeof(rec_t))), to = usr_copy == 2 ? 3 : 2;
+    int len, to = usr_copy == 2 ? 3 : 2;
+    bg_cancel();
+    len = store_user_encode(blob, (int)(SEC - sizeof(rec_t)));
     if (len < 0) return -1;
     if (write_record(to, USR_MAGIC, usr_seq + 1u, blob, (uint32_t)len)) return -2;
     usr_seq++;
@@ -551,8 +750,16 @@ int plat_save_user(void)
 int store_boot(void)
 {
     uint32_t sa = 0, sb = 0, n;
-    int oka, okb;
+    int oka, okb, sec;
     index_load();
+    for (sec = POOL0; sec < PL_NSEC; sec++) {      /* which free sectors are erased already */
+        static uint8_t r[256];
+        uint32_t off;
+        if (!sector_free(&IDX, sec, -1)) continue;
+        for (off = 0; off < SEC; off += sizeof r)
+            if (plat_flash_read(sec, off, r, sizeof r) || !is_blank(r, sizeof r)) break;
+        if (off >= SEC) blank |= 1u << sec;
+    }
     oka = read_record(2, USR_MAGIC, &sa, blob, SEC, &n) == 0;
     okb = read_record(3, USR_MAGIC, &sb, blob + SEC, SEC, &n) == 0;
     if (oka && (!okb || newer(sa, sb))) {

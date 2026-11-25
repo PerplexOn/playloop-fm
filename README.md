@@ -43,8 +43,12 @@ Jedes Pattern hat sein eigenes Kit: Würfelt man ein neues Pattern, bleiben die 
 Pattern übernimmt beim ersten Aufruf das Kit, das gerade spielt. Songs aus Version 1.0 werden beim Laden
 umgestellt (jedes Pattern bekommt eine Kopie des alten Kits).
 
-Gespeichert wird automatisch: 4 Sekunden nach der letzten Änderung (bei gestopptem Transport) landet der
-aktuelle Song im Autosave und wird beim nächsten Einschalten wieder geladen.
+Gespeichert wird automatisch: 4 Sekunden nach der letzten Änderung landet der aktuelle Song im Autosave und
+wird beim nächsten Einschalten wieder geladen. Das gilt auch während der Song läuft: Dann schreibt der FM-1
+in kleinen Stücken zwischen zwei Audio-Blöcken und löscht nichts, der Ton läuft ungestört weiter (ein Song
+braucht dafür bis zu 1 Sekunde). Den Platz dafür bereitet er vor, während alles steht und 4 Sekunden lang
+nichts gedrückt wurde. Ist der vorbereitete Platz verbraucht, speichert er beim nächsten Stopp. Solange ein
+Rechner per USB-Audio aufnimmt, wartet das Speichern ebenfalls auf den Stopp.
 
 ## Neu in 1.1 (aus PlayLoop 1.1 für das Playdate)
 

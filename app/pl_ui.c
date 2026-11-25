@@ -662,6 +662,8 @@ void ui_frame(const pl_input_t *in)
     uint32_t both = (1u << B_OCTDN) | (1u << B_OCTUP);
     int i;
     frame++;
+    if (in->buttons || in->keys) U.last_input = now_ms;
+    for (i = 0; i < NENC; i++) if (in->enc[i]) U.last_input = now_ms;
 
     /* OCT- + OCT+: tap both = help, hold 5 s = update mode */
     if ((in->buttons & both) == both) {
@@ -799,10 +801,24 @@ rest:
     seq_schedule(0);
     undo_tick();
 
-    /* autosave: stopped, and the song has not changed for 4 s */
-    if (U.dirty && !Q.playing && now_ms - U.last_edit > 4000u) {
-        U.dirty = 0;
-        plat_save_slot(0);
+    /* autosave, 4 s after the last change. Stopped: at once. Playing: in the background, one flash page
+     * a frame and no erase (the audio keeps running); it needs sectors erased ahead, which happens while
+     * stopped and idle (store_prep_step). Without them it waits for the stop, as before */
+    if (U.bg) {
+        int r = store_bg_step();
+        if (r <= 0) { U.bg = 0; if (r < 0) U.dirty = 1; }
+    } else if (U.dirty && now_ms - U.last_edit > 4000u) {
+        if (!Q.playing) {
+            U.dirty = 0;
+            plat_save_slot(0);
+        } else if (now_ms - U.bg_try_at >= 1000u) {
+            U.bg_try_at = now_ms;
+            if (store_bg_start() == 0) { U.dirty = 0; U.bg = 1; }
+        }
+    } else if (!U.dirty && !Q.playing && now_ms - U.last_edit > 4000u && now_ms - U.last_input > 4000u &&
+               now_ms - U.prep_at >= 250u) {
+        U.prep_at = now_ms;
+        store_prep_step();
     }
     if (U.toast_on && now_ms - U.toast_at > 1400u) { U.toast_on = 0; U.full_redraw = 1; }
     for (i = 0; i < STEPS; i++) {
