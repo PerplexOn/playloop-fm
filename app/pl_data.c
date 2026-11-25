@@ -106,9 +106,7 @@ static const float L_REP[] = {1, 2, 3, 4, 6, 8};
 static const float L_ROLL[] = {1, 2, 3, 4, 6};
 static const float L_REV[] = {1, 2, 4, 8, 16};
 static const float L_ECHO[] = {1, 2, 3, 4, 6};
-static const float L_GATE[] = {8, 12, 16, 24, 32};
 static const float L_SWEEP[] = {32, 16, 8, 4, 2};
-static const char *const T_GATE[] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const T_SWEEP[] = {"2 bar", "1 bar", "1/2", "1/4", "1/8"};
 const fxdef_t FXDEF[NFX] = {
     /* name     label      kind lo   hi    list    n  txt      unit     bi sg d1  def  engine */
@@ -119,7 +117,7 @@ const fxdef_t FXDEF[NFX] = {
     {"REVERSE", "length", 0, 0, 0, L_REV, 5, 0, "/16", 0, 0, 0, 4, FXE_REV},
     {"TAPE", "brake",     1, 0.1f, 2.0f, 0, 0, 0, "s", 0, 0, 1, 0.6f, FXE_TAPE},
     {"ECHO", "time",      0, 0, 0, L_ECHO, 5, 0, "/16", 0, 0, 0, 3, FXE_ECHO},
-    {"GATE", "rate",      0, 0, 0, L_GATE, 5, T_GATE, "", 0, 0, 0, 16, FXE_GATE},
+    {"SPEW", "feedback",  1, 0, 125, 0, 0, 0, "%", 0, 0, 0, 90, FXE_SPEW},   /* 1.1: replaces GATE */
     {"FILTER", "cutoff",  1, -100, 100, 0, 0, 0, "", 1, 0, 0, -60, 0},
     {"SWEEP", "rate",     0, 0, 0, L_SWEEP, 5, T_SWEEP, "", 0, 0, 0, 8, FXE_SWEEP},
     {"CRUSH", "grit",     1, 0, 100, 0, 0, 0, "%", 0, 0, 0, 18, FXE_CRUSH},

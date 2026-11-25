@@ -84,7 +84,9 @@ static void rname(rbuf_t *r, char *s)
     s[n] = 0;
 }
 
-static int step_pack(const step_t *s, uint8_t *o)   /* 38 bits in 5 bytes */
+static int rat_index(int r) { int k; for (k = 0; k < 5; k++) if (RATCHETS[k] == r) return k; return 0; }
+
+static int step_pack(const step_t *s, uint8_t *o)   /* 38 bits in 5 bytes, 1.1: the ratchet in a 6th */
 {
     uint32_t lo = 0, hi = 0;
     lo |= (uint32_t)(pl_clampi(s->vol, 1, 8) - 1);
@@ -99,9 +101,10 @@ static int step_pack(const step_t *s, uint8_t *o)   /* 38 bits in 5 bytes */
     hi |= (uint32_t)(pl_clampi(s->prob, 10, 100) / 10 - 1) << 3;
     o[0] = (uint8_t)lo; o[1] = (uint8_t)(lo >> 8); o[2] = (uint8_t)(lo >> 16); o[3] = (uint8_t)(lo >> 24);
     o[4] = (uint8_t)(hi | ((lo >> 31) << 7));
-    return 5;
+    o[5] = (uint8_t)rat_index(s->rat);
+    return 6;
 }
-static void step_unpack(const uint8_t *o, step_t *s)
+static void step_unpack(const uint8_t *o, step_t *s, int v2)
 {
     uint32_t lo = o[0] | (uint32_t)o[1] << 8 | (uint32_t)o[2] << 16 | (uint32_t)(o[3] & 0x7F) << 24 | (uint32_t)(o[4] >> 7) << 31;
     uint32_t hi = o[4] & 0x7Fu;
@@ -116,6 +119,7 @@ static void step_unpack(const uint8_t *o, step_t *s)
     s->pan = (int8_t)pl_clampi((int)((lo >> 27) & 15u) - 4, -4, 4);
     cond_set(s, (int)(hi & 7u));
     s->prob = (int8_t)(pl_clampi((int)((hi >> 3) & 15u), 0, 9) * 10 + 10);
+    s->rat = v2 ? RATCHETS[pl_clampi(o[5], 0, 4)] : 1;
 }
 
 static int pattern_used(const pattern_t *p)
@@ -129,61 +133,163 @@ static int pattern_used(const pattern_t *p)
     return 0;
 }
 
+/* 1.1 (PLS2): one kit per pattern. The distinct sounds of the saved kits go into a table once (a factory
+ * sound as its number), each distinct kit once (16 sound numbers and 16 shapes), and every pattern names
+ * its kit. A pattern saved without one takes the kit in use when it comes up. */
+#define MAXSND 255
+static const sound_t *snd_tab[MAXSND];
+static int8_t kit_of[SLOTS];
+
+static int factory_of(const sound_t *v)
+{
+    int n, k;
+    for (n = 0; n < LAB_NF; n++) {
+        if (!pl_streq(LAB_F[n].name, v->name)) continue;
+        for (k = 0; k < ENG_NPARAM; k++) if (LAB_F[n].p[k] != v->p[k]) break;
+        if (k == ENG_NPARAM) return n;
+    }
+    return -1;
+}
+static int same_kit(int a, int b)
+{
+    return !pl_memcmp(S.kit[a], S.kit[b], sizeof S.kit[a]) && !pl_memcmp(S.shape[a], S.shape[b], sizeof S.shape[a]);
+}
+
+static void put_steps_fx(wbuf_t *w, const pattern_t *p)
+{
+    int i, s, k;
+    uint16_t fm = 0;
+    for (i = 0; i < NTRK; i++) {
+        uint16_t m = 0;
+        w8(w, p->t[i].len); w8(w, p->t[i].div);
+        for (s = 0; s < STEPS; s++) if (p->t[i].s[s].on) m |= (uint16_t)(1u << s);
+        w16(w, m);
+        for (s = 0; s < STEPS; s++)
+            if (p->t[i].s[s].on) {
+                uint8_t o[6];
+                step_pack(&p->t[i].s[s], o);
+                for (k = 0; k < 6; k++) w8(w, o[k]);
+            }
+    }
+    for (s = 0; s < STEPS; s++) if (p->fx[s].mask) fm |= (uint16_t)(1u << s);
+    w16(w, fm);
+    for (s = 0; s < STEPS; s++) {
+        if (!p->fx[s].mask) continue;
+        w16(w, p->fx[s].mask);
+        for (k = 0; k < NFX; k++) if ((p->fx[s].mask >> k) & 1u) w8(w, p->fx[s].amt[k]);
+    }
+}
+
 int store_song_encode(uint8_t *buf, int cap)
 {
     wbuf_t w = {buf, 0, cap, 0};
-    int i, s, n, k;
+    int i, s, n, k, nk = 0, ns = 0, kits[SLOTS];
     uint16_t used = 0;
-    w8(&w, 'P'); w8(&w, 'L'); w8(&w, 'S'); w8(&w, '1');
+    w8(&w, 'P'); w8(&w, 'L'); w8(&w, 'S'); w8(&w, '2');
     w8(&w, S.bpm); w8(&w, S.song_on); w8(&w, (int)(S.morph * 255.0f + 0.5f));
     w8(&w, S.mix.vol); w8(&w, S.mix.comp); w8(&w, S.mix.drive); w8(&w, S.mix.verb);
+    w8(&w, S.swing);
     for (n = 0; n < SLOTS; n++) w8(&w, S.song[n]);
+    for (n = 0; n < SLOTS; n++) w8(&w, S.rep[n]);
     for (k = 0; k < NFX; k++) w8(&w, (int)(S.fxamt[k] * 255.0f + 0.5f));
-    for (i = 0; i < NTRK; i++)
-        for (s = 0; s < 4; s++) {
-            const shape_t *sh = &S.shape[i][s];
-            w8(&w, (uint8_t)sh->tune); w8(&w, (uint8_t)sh->dec); w8(&w, (uint8_t)sh->tone); w8(&w, sh->to);
-        }
-    for (i = 0; i < NTRK; i++)
-        for (s = 0; s < 4; s++) {
-            wname(&w, S.kit[i][s].name);
-            for (k = 0; k < ENG_NPARAM; k++) wf(&w, S.kit[i][s].p[k]);
-        }
     for (n = 0; n < SLOTS; n++) if (pattern_used(&S.pat[n])) used |= (uint16_t)(1u << n);
-    w16(&w, used);
+    /* the kits worth keeping: of the patterns in use and the one on screen, each distinct one once */
     for (n = 0; n < SLOTS; n++) {
-        const pattern_t *p = &S.pat[n];
-        uint16_t fm = 0;
-        if (!((used >> n) & 1u)) continue;
-        for (i = 0; i < NTRK; i++) {
-            uint16_t m = 0;
-            w8(&w, p->t[i].len); w8(&w, p->t[i].div);
-            for (s = 0; s < STEPS; s++) if (p->t[i].s[s].on) m |= (uint16_t)(1u << s);
-            w16(&w, m);
-            for (s = 0; s < STEPS; s++)
-                if (p->t[i].s[s].on) {
-                    uint8_t o[5];
-                    step_pack(&p->t[i].s[s], o);
-                    for (k = 0; k < 5; k++) w8(&w, o[k]);
-                }
-        }
-        for (s = 0; s < STEPS; s++) if (p->fx[s].mask) fm |= (uint16_t)(1u << s);
-        w16(&w, fm);
-        for (s = 0; s < STEPS; s++) {
-            if (!p->fx[s].mask) continue;
-            w16(&w, p->fx[s].mask);
-            for (k = 0; k < NFX; k++) if ((p->fx[s].mask >> k) & 1u) w8(&w, p->fx[s].amt[k]);
-        }
+        kit_of[n] = -1;
+        if (!S.kown[n] || !(((used >> n) & 1u) || n == Q.cur_slot)) continue;
+        for (k = 0; k < nk; k++) if (same_kit(kits[k], n)) break;
+        if (k == nk) kits[nk++] = n;
+        kit_of[n] = (int8_t)k;
     }
+    /* their sounds, each distinct one once */
+    for (k = 0; k < nk; k++)
+        for (i = 0; i < NTRK; i++)
+            for (s = 0; s < 4; s++) {
+                const sound_t *v = &S.kit[kits[k]][i][s];
+                int t;
+                for (t = 0; t < ns; t++) if (!pl_memcmp(snd_tab[t], v, sizeof *v)) break;
+                if (t == ns) { if (ns == MAXSND) return -1; snd_tab[ns++] = v; }
+            }
+    w8(&w, ns);
+    for (k = 0; k < ns; k++) {
+        int f = factory_of(snd_tab[k]);
+        if (f >= 0) { w8(&w, 1); w8(&w, f); continue; }
+        w8(&w, 0);
+        wname(&w, snd_tab[k]->name);
+        for (i = 0; i < ENG_NPARAM; i++) wf(&w, snd_tab[k]->p[i]);
+    }
+    w8(&w, nk);
+    for (k = 0; k < nk; k++)
+        for (i = 0; i < NTRK; i++)
+            for (s = 0; s < 4; s++) {
+                const sound_t *v = &S.kit[kits[k]][i][s];
+                const shape_t *sh = &S.shape[kits[k]][i][s];
+                int t;
+                for (t = 0; t < ns; t++) if (!pl_memcmp(snd_tab[t], v, sizeof *v)) break;
+                w8(&w, t);
+                w8(&w, (uint8_t)sh->tune); w8(&w, (uint8_t)sh->dec); w8(&w, (uint8_t)sh->tone); w8(&w, sh->to);
+            }
+    for (n = 0; n < SLOTS; n++) w8(&w, kit_of[n] < 0 ? 255 : kit_of[n]);
+    w16(&w, used);
+    for (n = 0; n < SLOTS; n++) if ((used >> n) & 1u) put_steps_fx(&w, &S.pat[n]);
     return w.bad ? -1 : w.n;
+}
+
+static void read_shape(rbuf_t *r, shape_t *sh)
+{
+    sh->tune = (int8_t)pl_clampi((int8_t)r8(r), -12, 12);
+    sh->dec = (int8_t)pl_clampi((int8_t)r8(r), -8, 8);
+    sh->tone = (int8_t)pl_clampi((int8_t)r8(r), -10, 10);
+    sh->to = (int8_t)(r8(r) & 3);
+}
+static void read_sound(rbuf_t *r, sound_t *v)
+{
+    int k;
+    rname(r, v->name);
+    for (k = 0; k < ENG_NPARAM; k++) v->p[k] = rf(r);
+}
+
+static void get_steps_fx(rbuf_t *r, pattern_t *p, int v2)
+{
+    int i, s, k;
+    uint16_t fm;
+    for (i = 0; i < NTRK; i++) {
+        uint16_t m;
+        p->t[i].len = (uint8_t)pl_clampi(r8(r), 1, STEPS);
+        p->t[i].div = (uint8_t)r8(r);
+        if (p->t[i].div != 1 && p->t[i].div != 2 && p->t[i].div != 4) p->t[i].div = 1;
+        m = (uint16_t)r16(r);
+        for (s = 0; s < STEPS; s++)
+            if ((m >> s) & 1u) {
+                uint8_t o[6] = {0};
+                for (k = 0; k < (v2 ? 6 : 5); k++) o[k] = (uint8_t)r8(r);
+                step_unpack(o, &p->t[i].s[s], v2);
+            }
+    }
+    fm = (uint16_t)r16(r);
+    for (s = 0; s < STEPS; s++) {
+        if (!((fm >> s) & 1u)) continue;
+        p->fx[s].mask = (uint16_t)r16(r);
+        for (k = 0; k < NFX; k++) if ((p->fx[s].mask >> k) & 1u) p->fx[s].amt[k] = (uint8_t)r8(r);
+    }
+}
+
+static sound_t sound_at(const uint8_t *buf, int len, int at)
+{
+    rbuf_t r = {buf, len, at, 0};
+    sound_t v;
+    if (r8(&r) == 1) return lab_factory(r8(&r));
+    read_sound(&r, &v);
+    return v;
 }
 
 int store_song_decode(const uint8_t *buf, int len)
 {
     rbuf_t r = {buf, len, 0, 0};
-    int i, s, n, k;
+    int i, s, n, k, v2, first = -1;
     uint16_t used;
-    if (len < 8 || buf[0] != 'P' || buf[1] != 'L' || buf[2] != 'S' || buf[3] != '1') return -1;
+    if (len < 8 || buf[0] != 'P' || buf[1] != 'L' || buf[2] != 'S' || (buf[3] != '1' && buf[3] != '2')) return -1;
+    v2 = buf[3] == '2';
     r.at = 4;
     song_new();
     S.bpm = (uint8_t)pl_clampi(r8(&r), 40, 240);
@@ -191,46 +297,61 @@ int store_song_decode(const uint8_t *buf, int len)
     S.morph = r8(&r) / 255.0f;
     S.mix.vol = (uint8_t)pl_clampi(r8(&r), 0, 100); S.mix.comp = (uint8_t)pl_clampi(r8(&r), 0, 100);
     S.mix.drive = (uint8_t)pl_clampi(r8(&r), 0, 100); S.mix.verb = (uint8_t)pl_clampi(r8(&r), 0, 100);
+    if (v2) S.swing = (uint8_t)pl_clampi(r8(&r), 50, 75);
     for (n = 0; n < SLOTS; n++) S.song[n] = (uint8_t)pl_clampi(r8(&r), 0, SLOTS);
+    if (v2) for (n = 0; n < SLOTS; n++) S.rep[n] = (uint8_t)pl_clampi(r8(&r), 1, 8);
     for (k = 0; k < NFX; k++) S.fxamt[k] = r8(&r) / 255.0f;
-    for (i = 0; i < NTRK; i++)
-        for (s = 0; s < 4; s++) {
-            shape_t *sh = &S.shape[i][s];
-            sh->tune = (int8_t)pl_clampi((int8_t)r8(&r), -12, 12);
-            sh->dec = (int8_t)pl_clampi((int8_t)r8(&r), -8, 8);
-            sh->tone = (int8_t)pl_clampi((int8_t)r8(&r), -10, 10);
-            sh->to = (int8_t)(r8(&r) & 3);
+    if (!v2) {                                     /* 1.0: one kit for the whole song, every pattern a copy */
+        for (i = 0; i < NTRK; i++)
+            for (s = 0; s < 4; s++) read_shape(&r, &S.shape[0][i][s]);
+        for (i = 0; i < NTRK; i++)
+            for (s = 0; s < 4; s++) read_sound(&r, &S.kit[0][i][s]);
+        for (n = 1; n < SLOTS; n++) {
+            pl_memcpy(S.kit[n], S.kit[0], sizeof S.kit[n]);
+            pl_memcpy(S.shape[n], S.shape[0], sizeof S.shape[n]);
         }
-    for (i = 0; i < NTRK; i++)
-        for (s = 0; s < 4; s++) {
-            rname(&r, S.kit[i][s].name);
-            for (k = 0; k < ENG_NPARAM; k++) S.kit[i][s].p[k] = rf(&r);
+    } else {
+        static uint16_t snd_at[MAXSND];
+        int ns = r8(&r), nk, kits_at;
+        uint8_t ref[SLOTS];
+        for (k = 0; k < ns && !r.bad; k++) {       /* the sound table: where each one starts */
+            snd_at[k] = (uint16_t)r.at;
+            if (r8(&r) == 1) r8(&r);
+            else { int nl = r8(&r); r.at += nl + ENG_NPARAM * 4; }
         }
-    used = (uint16_t)r16(&r);
-    for (n = 0; n < SLOTS && !r.bad; n++) {
-        pattern_t *p = &S.pat[n];
-        uint16_t fm;
-        if (!((used >> n) & 1u)) continue;
-        for (i = 0; i < NTRK; i++) {
-            uint16_t m;
-            p->t[i].len = (uint8_t)pl_clampi(r8(&r), 1, STEPS);
-            p->t[i].div = (uint8_t)r8(&r);
-            if (p->t[i].div != 1 && p->t[i].div != 2 && p->t[i].div != 4) p->t[i].div = 1;
-            m = (uint16_t)r16(&r);
-            for (s = 0; s < STEPS; s++)
-                if ((m >> s) & 1u) {
-                    uint8_t o[5];
-                    for (k = 0; k < 5; k++) o[k] = (uint8_t)r8(&r);
-                    step_unpack(o, &p->t[i].s[s]);
-                }
+        nk = r8(&r);
+        kits_at = r.at;
+        r.at += nk * NTRK * 4 * 5;
+        for (n = 0; n < SLOTS; n++) ref[n] = (uint8_t)r8(&r);
+        if (r.at > len) return -1;
+        for (n = 0; n < SLOTS; n++) {
+            rbuf_t kr = {buf, len, 0, 0};
+            if (ref[n] >= nk) continue;
+            kr.at = kits_at + ref[n] * NTRK * 4 * 5;
+            for (i = 0; i < NTRK * 4; i++) {
+                int t = r8(&kr);
+                S.kit[n][i / 4][i % 4] = t < ns ? sound_at(buf, len, snd_at[t]) : lab_factory(lab_first(i / 4) + i % 4);
+                read_shape(&kr, &S.shape[n][i / 4][i % 4]);
+            }
+            S.kown[n] = 1;
+            if (first < 0) first = n;
         }
-        fm = (uint16_t)r16(&r);
-        for (s = 0; s < STEPS; s++) {
-            if (!((fm >> s) & 1u)) continue;
-            p->fx[s].mask = (uint16_t)r16(&r);
-            for (k = 0; k < NFX; k++) if ((p->fx[s].mask >> k) & 1u) p->fx[s].amt[k] = (uint8_t)r8(&r);
+        for (n = 0; n < SLOTS; n++) {              /* the rest: a copy of the first, taken over later */
+            if (ref[n] < nk) continue;
+            S.kown[n] = 0;
+            if (first >= 0) {
+                pl_memcpy(S.kit[n], S.kit[first], sizeof S.kit[n]);
+                pl_memcpy(S.shape[n], S.shape[first], sizeof S.shape[n]);
+            }
         }
     }
+    used = (uint16_t)r16(&r);
+    for (n = 0; n < SLOTS && !r.bad; n++)
+        if ((used >> n) & 1u) {
+            get_steps_fx(&r, &S.pat[n], v2);
+            if (!v2) S.kown[n] = 1;                /* 1.0: each used pattern keeps a copy of the kit */
+        }
+    if (!v2 || first < 0) S.kown[0] = 1;
     return r.bad ? -1 : 0;
 }
 

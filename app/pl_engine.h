@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PlayLoop FM: the sound engine (port of PlayLoop's tonic C engine).
  * Four drum channels (K S H P), four sounds each, sample-accurate events from the main loop
- * (a lock-free ring), and the master chain: duck, crush, ring, fuzz, filter, echo, gate, reverb,
+ * (a lock-free ring), and the master chain: duck, crush, ring, fuzz, filter, echo, spew, reverb,
  * tape stop / reverse, drive, compressor, soft clip.
  * Threading: eng_render runs in the audio interrupt; everything else is called from the main loop. */
 #ifndef PL_ENGINE_H
@@ -11,16 +11,18 @@
 #define ENG_NCH 4
 #define ENG_NSND 4
 #define ENG_NPARAM 18
+#define ENG_NBANK 16                   /* one kit per pattern */
 
 /* master fx mask bits (as the original engine) */
 enum {
-    FXE_ECHO = 1, FXE_CRUSH = 2, FXE_TAPE = 4, FXE_REV = 8, FXE_GATE = 16, FXE_RING = 64,
+    FXE_ECHO = 1, FXE_CRUSH = 2, FXE_TAPE = 4, FXE_REV = 8, FXE_SPEW = 16, FXE_RING = 64,
     FXE_FUZZ = 128, FXE_SWEEP = 512
 };
 
 typedef struct {
     uint32_t time;              /* engine clock, samples */
     uint8_t ch, snd, mto, kind; /* kind 0 note, 1 duck, 2 sync pulse */
+    uint8_t bank;               /* the pattern whose kit plays it */
     float vol, pitch, decmul, modamt, modrate, pan, xfm, tone, mamt;
 } eng_event_t;
 
@@ -30,8 +32,10 @@ uint32_t eng_now(void);                            /* samples rendered so far */
 
 int eng_push(const eng_event_t *e);                /* 0: the queue was full */
 void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float decmul, float modamt,
-                 float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt);
-void eng_set_patch(int ch, int snd, const float *p18);
+                 float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt, int bank);
+/* where the kits live: sound (bank, ch, snd) is at base + ((bank * 4 + ch) * 4 + snd) * stride, its 18 values
+ * at offset; read when a note fires (NULL: the factory kit) */
+void eng_set_kit_source(const void *base, int stride, int offset);
 void eng_sync_pulse(uint32_t when);
 
 /* master: mask, crank filter -1..1, tempo, per-effect values */
@@ -40,7 +44,7 @@ void eng_set_filter(float f);
 void eng_set_tempo(float bpm);
 void eng_set_capture(int on);
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
-                       int gate_per_bar, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th);
+                       float spew_fb01, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th);
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01);
 void eng_set_master(float gain);                   /* the MASTER pot, 0..1 (applied last) */
 void eng_set_sync_out(int on);                     /* left: sync pulses, right: drums mono */

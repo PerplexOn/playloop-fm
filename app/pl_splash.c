@@ -165,14 +165,14 @@ static void boot_sound(void)
     if (step > 15) step = 15;
     if (step != last_step && step >= 0 && f < T_HIT) {
         if (GROOVE[step]) eng_trigger(3, 0, eng_now(), 0.28f, (float)PENTA[step] - 12.0f, 0.5f, 1, 1, (step % 2) ? 0.3f : -0.3f,
-                                      0, 0, 0, 0);
-        eng_trigger(2, 0, eng_now(), 0.12f, 0, 0.6f, 1, 1, 0, 0, 0, 0, 0);
+                                      0, 0, 0, 0, Q.cur_slot);
+        eng_trigger(2, 0, eng_now(), 0.12f, 0, 0.6f, 1, 1, 0, 0, 0, 0, 0, Q.cur_slot);
         last_step = step;
     }
     if (!hit_done && f >= T_HIT) {
         hit_done = 1;
-        eng_trigger(0, 0, eng_now(), 0.55f, 0, 1.0f, 1, 1, 0, 0, 0, 0, 0);
-        eng_trigger(1, 1, eng_now(), 0.35f, 0, 1.0f, 1, 1, 0, 0, 0, 0, 0);
+        eng_trigger(0, 0, eng_now(), 0.55f, 0, 1.0f, 1, 1, 0, 0, 0, 0, 0, Q.cur_slot);
+        eng_trigger(1, 1, eng_now(), 0.35f, 0, 1.0f, 1, 1, 0, 0, 0, 0, 0, Q.cur_slot);
     }
 }
 

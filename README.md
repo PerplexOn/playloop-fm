@@ -16,10 +16,10 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 
 | Bedienelement | Funktion |
 |---|---|
-| Weiße Tasten | die 16 Steps: tippen = Note an/aus, halten + KNOB 1–4 = Lautstärke, Länge, Tonhöhe, Chance … bearbeiten |
-| Schwarze Tasten K S H P | Spur wählen und anhören; mit REC live einspielen |
+| Weiße Tasten | die 16 Steps: tippen = Note an/aus, halten + KNOB 1–4 = Lautstärke, Ratchet, Chance, Loops … bearbeiten |
+| Schwarze Tasten K S H P | Spur wählen und anhören; mit REC live einspielen (landet auf dem nächsten Step, eine Aufnahme = ein Undo) |
 | Schwarze Tasten 1 2 3 4 | Sound der Spur wählen (bei gehaltenen Steps: nur diesen Steps zuweisen) |
-| M (leuchtet schwach) | Mute (M + Spurtaste: diese Spur); leuchtet voll, wenn die Spur stumm ist |
+| M (leuchtet schwach) | tippen: spielt → stumm → solo → spielt (M + Spurtaste: diese Spur stumm); leuchtet voll bei stumm oder solo |
 | C (leuchtet voll) | halten: aktuelle Seite löschen (Spur, Pattern, Effekt-Spur …); blinkt beim Löschen |
 | U (atmet) | Undo, halten = Redo |
 | SELECT | Tempo |
@@ -29,17 +29,35 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 | PLAY / REC | Start/Stop, Aufnahme |
 | FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite |
 
-**Seiten:** HOME Steps · SCL Tonhöhe · LFO Groove/Swing · ENV Sound (nochmal ENV: würfeln – erst sanft,
+**Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
+Notenlänge, Swing für den ganzen Song; nochmal LFO: Spur mit Länge, Tempo-Teiler, spielt/stumm/solo) · ENV Sound (nochmal ENV: würfeln – erst sanft,
 dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (tippen: Spur neu würfeln,
 halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 6 Paletten, je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC) · SEQ Patterns (eins halten,
-anderes antippen = kopieren; nochmal: Song) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
+anderes antippen = kopieren; nochmal: Song mit Pattern und Wiederholungen pro Position) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
 
-**Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, GATE · FILTER, SWEEP, CRUSH, FUZZ ·
+**Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
 RING, FM, PITCH, MORPH. Die Knöpfe verbiegen dabei die Effekte live; mit REC werden sie in die Effekt-Spur
 aufgenommen.
 
+Jedes Pattern hat sein eigenes Kit: Würfelt man ein neues Pattern, bleiben die anderen, wie sie sind. Ein leeres
+Pattern übernimmt beim ersten Aufruf das Kit, das gerade spielt. Songs aus Version 1.0 werden beim Laden
+umgestellt (jedes Pattern bekommt eine Kopie des alten Kits).
+
 Gespeichert wird automatisch: 4 Sekunden nach der letzten Änderung (bei gestopptem Transport) landet der
 aktuelle Song im Autosave und wird beim nächsten Einschalten wieder geladen.
+
+## Neu in 1.1 (aus PlayLoop 1.1 für das Playdate)
+
+- **Spew** ersetzt Gate: ein kurzes Feedback-Delay im Stil von Dedalus, jeder Schlag würfelt eine neue
+  Schleifenlänge (5–15 ms); der Knopf stellt das Feedback (0–125 %)
+- **Ratchets** pro Step (1, 2, 3, 4 oder 6 Schläge), **Swing** für den ganzen Groove (50–75 %)
+- **Solo**, **Wiederholungen** pro Song-Position (bis 8), **Kit pro Pattern**
+- neuer Zufalls-Stil **Clicks** (Clicks & Cuts), Ratchets in Break, Glitch, IDM, Trap und Clicks; Kick-Ausklang
+  passt in Hip-Hop, Trap und Clicks in die Lücke bis zum nächsten Kick
+- Sicherheitsnetz in der Engine: ungültige Werte (NaN) setzen den Klang in einem Block zurück statt ihn stumm
+  zu lassen
+- Oberfläche überarbeitet: Beschriftungen in normaler Schreibweise, Werte passen in ihre Felder, keine Texte
+  mehr übereinander (z. B. im Morph-Fenster), Tempo-Fenster zeigt den Swing
 
 ## Klang – was gegenüber dem Playdate besser ist
 

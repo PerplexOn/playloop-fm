@@ -43,7 +43,9 @@ typedef struct {
     int8_t dly, pan;                     /* 0..7 (eighths of a step late), -4..4 */
     int8_t met, mph;                     /* plays on loop mph of every met */
     int8_t prob;                         /* 10..100 % */
+    int8_t rat;                          /* ratchet: 1, 2, 3, 4 or 6 hits inside the step (1.1) */
 } step_t;
+extern const int8_t RATCHETS[5];
 
 typedef struct {
     step_t s[STEPS];
@@ -52,7 +54,7 @@ typedef struct {
 
 /* punch-in effects, in the order of the white keys on the FX page */
 enum { FX_REP, FX_ROLL, FX_HALF, FX_SKIP,
-       FX_REV, FX_TAPE, FX_ECHO, FX_GATE,
+       FX_REV, FX_TAPE, FX_ECHO, FX_SPEW,
        FX_FILTER, FX_SWEEP, FX_CRUSH, FX_FUZZ,
        FX_RING, FX_FM, FX_PITCH, FX_MORPH, NFX };
 
@@ -97,10 +99,19 @@ typedef struct {
     uint8_t bpm;
     float fxamt[NFX];                    /* crank positions 0..1 */
     mix_t mix;
-    shape_t shape[NTRK][4];
-    float morph;                         /* 0..1 */
-    sound_t kit[NTRK][4];
+    float morph;                         /* 0..1, song-wide */
+    /* 1.1: every pattern has its own kit; kown[n]: pattern n has one (else it takes the kit in use
+     * the first time it plays or is shown) */
+    shape_t shape[SLOTS][NTRK][4];
+    sound_t kit[SLOTS][NTRK][4];
+    uint8_t kown[SLOTS];
+    uint8_t swing;                       /* 50 straight .. 75: every second 16th comes late */
+    uint8_t rep[SLOTS];                  /* song: how often each position plays, 1..8 */
 } song_t;
+
+/* the kit of the pattern in use */
+#define KIT(ch, snd) (S.kit[Q.cur_slot][(ch)][(snd)])
+#define SHAPE(ch, snd) (S.shape[Q.cur_slot][(ch)][(snd)])
 
 typedef struct {                         /* a channel's runtime */
     uint8_t mute;
@@ -147,6 +158,13 @@ typedef struct {
     int slot_pop;
     int capture;
     int sync_silent;
+    int solo;                            /* the solo track, -1 none (1.1) */
+    int song_left;                       /* bars the song position still plays */
+    int live_skip[NTRK];                 /* live recording put a note on this tick: not twice (-1) */
+    /* the last scheduled ticks, for live recording: when they sound, which pattern, each track's step */
+    uint32_t ring_t[16];
+    int8_t ring_slot[16], ring_pos[16][NTRK];
+    int ring_head;
 } seq_t;
 extern seq_t Q;
 
@@ -159,6 +177,10 @@ void seq_apply_fx(void);                 /* live / recorded fx to the engine, ev
 float seq_step_samples(void);
 void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
 void seq_audition(int ch, int snd);
+int ch_silent(int ch);
+int seq_live_pad(int ch);                /* REC: a pad lands on the nearest step of its track; 1 = placed */                   /* muted, or quiet because another track plays solo */
+void seq_enter_slot(int n, int before);  /* pattern n comes up: a pattern without a kit takes before's */
+uint32_t seq_swing_of(uint32_t tick);    /* how late that tick plays, samples */
 float fx_value(int k);                   /* held: live position, else recorded or live */
 float fx_value_of(int k, float a);
 int fx_list_index(int k, float a);
@@ -174,8 +196,9 @@ void cond_set(step_t *st, int c);
 extern const int8_t COND[7][2];
 
 /* sounds */
-void kit_send(int ch, int snd);
-void kit_send_all(void);
+void kit_send(int ch, int snd);          /* a sound of the pattern in use to the engine */
+void kit_send_slot(int n);               /* pattern n's kit */
+void kit_send_all(void);                 /* every pattern's kit */
 void kit_default(void);
 sound_t lab_factory(int n);
 int lab_first(int fam);                  /* first factory sound of a family 0..3 */
@@ -213,6 +236,7 @@ extern const int NSTYLES;
 const char *style_name(int i);
 void rnd_track(int ch);
 void rnd_kit(int only);                  /* -1 every channel */
+void rnd_new_cuts(void);                 /* a roll of everything: new hard edits shared by all tracks */
 
 /* undo */
 enum { U_NONE, U_TRACK, U_PATTERN, U_SOUND, U_SONG, U_LANE, U_RANDOM };

@@ -13,6 +13,7 @@
 static inline float pl_absf(float x) { return x < 0.0f ? -x : x; }
 static inline float pl_minf(float a, float b) { return a < b ? a : b; }
 static inline float pl_maxf(float a, float b) { return a > b ? a : b; }
+static inline int pl_mini(int a, int b) { return a < b ? a : b; }
 static inline float pl_clampf(float v, float lo, float hi)
 {
     if (!(v >= lo)) v = lo;              /* also catches NaN */

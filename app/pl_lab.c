@@ -11,7 +11,7 @@ static const int8_t SH_LO[4] = {-12, -8, -10, 0}, SH_HI[4] = {12, 8, 10, 3};
 
 void shape_adjust(int ch, int snd, int row, int d)
 {
-    shape_t *k = &S.shape[ch][snd];
+    shape_t *k = &SHAPE(ch, snd);
     int8_t *v = row == 0 ? &k->tune : row == 1 ? &k->dec : row == 2 ? &k->tone : &k->to;
     int before = *v;
     if (row == 3) *v = (int8_t)(((*v + (d > 0 ? 1 : -1)) % 4 + 4) % 4);   /* the own sound: no morph */
@@ -21,10 +21,10 @@ void shape_adjust(int ch, int snd, int row, int d)
 
 void shape_text(int ch, int snd, int row, char *buf, int cap)
 {
-    const shape_t *k = &S.shape[ch][snd];
+    const shape_t *k = &SHAPE(ch, snd);
     if (row == 3) {
         if (k->to == snd) pl_strncpy(buf, "off", (size_t)cap);
-        else pl_strncpy(buf, S.kit[ch][k->to & 3].name, (size_t)cap);
+        else pl_strncpy(buf, KIT(ch, k->to & 3).name, (size_t)cap);
         return;
     }
     if (row == 1) {                                /* decay as a percentage: 1.2 ^ dec */
@@ -58,7 +58,7 @@ static float step_val(const labp_t *sp, float x, int d)
 
 void lab_changed(int ch, int snd)
 {
-    sound_t *v = &S.kit[ch][snd];
+    sound_t *v = &KIT(ch, snd);
     int n = (int)pl_strlen(v->name);
     if (n == 0 || v->name[n - 1] != '*') {
         if (n > NAME_N - 2) n = NAME_N - 2;
@@ -73,7 +73,7 @@ static const float MODE_RA[3][2] = {{0.1f, 24}, {0, 0.4f}, {3000, 0.4f}};   /* r
 
 void lab_set(int ch, int snd, int k, int d)
 {
-    float *p = S.kit[ch][snd].p;
+    float *p = KIT(ch, snd).p;
     const labp_t *row = &LABP[k];
     float before = p[k];
     if (row->list) {
@@ -112,7 +112,7 @@ static void fmt_ms(char *b, int cap, float v)
 
 void lab_text(int ch, int snd, int k, char *buf, int cap)
 {
-    const float *p = S.kit[ch][snd].p;
+    const float *p = KIT(ch, snd).p;
     const labp_t *row = &LABP[k], *sp = spec(row, p);
     float x = p[k];
     if (row->list) { pl_strncpy(buf, row->list[pl_clampi((int)(x + 0.5f), 0, row->nlist - 1)], (size_t)cap); return; }
@@ -138,7 +138,7 @@ void lab_text(int ch, int snd, int k, char *buf, int cap)
 
 float lab_frac(int ch, int snd, int k, int *bipolar)
 {
-    const float *p = S.kit[ch][snd].p;
+    const float *p = KIT(ch, snd).p;
     const labp_t *row = &LABP[k], *sp = spec(row, p);
     float x = p[k];
     *bipolar = 0;
@@ -190,10 +190,10 @@ static int list_find(const char *name)
 
 int lab_browse(int ch, int snd, int dir)
 {
-    int n = list_len(), i = list_find(S.kit[ch][snd].name);
+    int n = list_len(), i = list_find(KIT(ch, snd).name);
     if (i < 0) i = lab_first(ch) - (dir > 0 ? 1 : 0);
     i = ((i + dir) % n + n) % n;
-    S.kit[ch][snd] = list_get(i, 0, 0);
+    KIT(ch, snd) = list_get(i, 0, 0);
     kit_send(ch, snd);
     if (!Q.playing) seq_audition(ch, snd);
     return i;
@@ -201,24 +201,24 @@ int lab_browse(int ch, int snd, int dir)
 
 void lab_browse_name(int ch, int snd, char *buf, int cap)
 {
-    int i = list_find(S.kit[ch][snd].name);
+    int i = list_find(KIT(ch, snd).name);
     char tag[8];
-    if (i < 0) { pl_strncpy(buf, S.kit[ch][snd].name, (size_t)cap); return; }
+    if (i < 0) { pl_strncpy(buf, KIT(ch, snd).name, (size_t)cap); return; }
     list_get(i, tag, sizeof tag);
-    g_fmt(buf, cap, "%s %s", tag, S.kit[ch][snd].name);
+    g_fmt(buf, cap, "%s %s", tag, KIT(ch, snd).name);
 }
 
 void lab_revert(int ch, int snd)
 {
-    int i = list_find(S.kit[ch][snd].name);
-    S.kit[ch][snd] = i >= 0 ? list_get(i, 0, 0) : lab_factory(lab_first(ch) + snd);
+    int i = list_find(KIT(ch, snd).name);
+    KIT(ch, snd) = i >= 0 ? list_get(i, 0, 0) : lab_factory(lab_first(ch) + snd);
     kit_send(ch, snd);
     if (!Q.playing) seq_audition(ch, snd);
 }
 
 int lab_store_user(int ch, int snd, int slot)
 {
-    sound_t *v = &S.kit[ch][snd];
+    sound_t *v = &KIT(ch, snd);
     if (slot < 0) {
         for (slot = 0; slot < NUSER && user_used[slot]; slot++)
             ;
@@ -294,8 +294,8 @@ static void wild(int fam, float *p)                /* every value new, inside wh
 
 void lab_dice(int ch, int snd, int str)            /* 1 nudge, 2 mix of two presets, 3 wild */
 {
-    sound_t *v = &S.kit[ch][snd];
-    shape_t *k = &S.shape[ch][snd];
+    sound_t *v = &KIT(ch, snd);
+    shape_t *k = &SHAPE(ch, snd);
     int r;
     if (str == 2) {
         int ids[24], n = family_list(ch, ids);

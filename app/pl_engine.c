@@ -58,9 +58,17 @@ const float ENG_FACTORY_KIT[ENG_NCH][ENG_NSND][ENG_NPARAM] = {
     },
 };
 
-/* two copies per sound: the main loop writes the one not in use, then flips (no torn reads) */
-static patch_t kit[2][ENG_NCH][ENG_NSND];
-static volatile uint8_t kit_sel[ENG_NCH][ENG_NSND];
+/* one kit per pattern (1.1): every note names its bank, so a pattern change sounds right from its first
+ * hit. The 18 values are read where the app keeps them (eng_set_kit_source: no copy, 17 KB of RAM saved)
+ * and turned into a patch when the note fires. A value is one 32-bit word: an edit cannot tear it. */
+static const uint8_t *kit_src;
+static int kit_stride, kit_off;
+static void make_patch(patch_t *o, int ch, const float *a);
+static void kit_get(patch_t *o, int b, int c, int s)
+{
+    if (!kit_src) { make_patch(o, c, ENG_FACTORY_KIT[c][s]); return; }
+    make_patch(o, c, (const float *)(const void *)(kit_src + (b * ENG_NCH * ENG_NSND + c * ENG_NSND + s) * kit_stride + kit_off));
+}
 
 static float SR = 44100.0f, INV_SR = 1.0f / 44100.0f;
 
@@ -417,7 +425,8 @@ static void voice_render(voice_t *v, float *L, float *R, int n)
 
 static volatile int fx_mask;
 static volatile float fx_filter, fx_tempo = 120.0f, fx_crush = 0.18f, fx_tape_sec = 0.6f, fx_fuzz = 0.5f;
-static volatile int fx_rev_div = 4, fx_echo_div = 3, fx_gate_div = 16, fx_swp_div = 8;
+static volatile int fx_rev_div = 4, fx_echo_div = 3, fx_swp_div = 8;
+static volatile float fx_spew_fb = 0.9f;          /* spew: loop feedback, past 1 it sings by itself */
 static volatile float fx_ring_hz = 220.0f, fx_step = 5512.5f;
 static volatile uint32_t fx_anchor;
 static volatile int cap_on, sync_on;
@@ -432,7 +441,7 @@ static float cr_l, cr_r;
 static int cr_ctr;
 static float filt_sm;
 static float fic1l, fic2l, fic1r, fic2r;
-static float fz_m, rg_m, rg_c = 1.0f, rg_s, gate_g = 1.0f;
+static float fz_m, rg_m, rg_c = 1.0f, rg_s;
 static float master_sm = 1.0f;
 
 static float kl[BLK], kr[BLK], ml[BLK], mr[BLK], tmp[BLK];
@@ -450,6 +459,18 @@ static int16_t ec_buf[ECN] PL_POOL;
 static uint32_t ec_w, ec_quiet = ECN * 2u;
 static float ec_lp;
 #define EC_SCALE 8000.0f
+
+/* ---- spew (1.1, in the spirit of Dedalus): a short feedback delay at half rate, 16 bit, with a dark
+ * band-limited loop and a soft clip inside. Every hit rolls a new loop length, 5 to 15 ms; the knob
+ * pushes the feedback past 100 %, the loop then howls and the clip keeps it bounded. Above ~90 % a slow
+ * wow bends the repeats. Costs nothing while off and quiet. */
+#define SPN 2048                                   /* 93 ms at 22 kHz (4 KB) */
+static int16_t sp_buf[SPN];
+static uint32_t sp_w, sp_quiet = SPN * 2u, sp_rng = 0x9E3779B9u;
+static float sp_lp, sp_hp, sp_acc, sp_pv, sp_ov, sp_send, sp_fb, sp_c = 1.0f, sp_s;
+static float sp_dl = 220.0f, sp_dt = 220.0f;
+static int sp_ph;
+static volatile int sp_hit;
 
 /* ---- capture of the finished mix for tape stop and reverse: stereo, 16 bit */
 #ifndef PL_CAPN
@@ -518,6 +539,32 @@ static inline float allpass(float *buf, int *pos, int len, float x, float g)
 /* compressor */
 static float c_env, c_gain = 1.0f, c_target = 1.0f;
 
+/* the safety net (1.1): should a value ever turn into NaN or infinity (an unstable filter), every state
+ * that feeds back is cleared, so the engine heals within one block instead of staying silent */
+static inline int not_finite(float x)
+{
+    union { float f; uint32_t i; } u;
+    u.f = x;
+    return (u.i & 0x7F800000u) == 0x7F800000u;
+}
+static void panic_reset(void)
+{
+    pl_memset(voices, 0, sizeof voices);
+    pl_memset(tails, 0, sizeof tails);
+    fz_m = rg_m = rg_s = 0.0f; rg_c = 1.0f;
+    pl_memset(ec_buf, 0, sizeof ec_buf); ec_lp = 0.0f;
+    pl_memset(sp_buf, 0, sizeof sp_buf);
+    sp_lp = sp_hp = sp_acc = sp_pv = sp_ov = sp_send = sp_fb = sp_s = 0.0f; sp_c = 1.0f; sp_ph = 0;
+    pl_memset(cap, 0, sizeof cap);
+    tape_lag = tape_el = fx_mix = 0.0f;
+    duck = 1.0f; cr_l = cr_r = 0.0f; filt_sm = 0.0f;
+    fic1l = fic2l = fic1r = fic2r = 0.0f;
+    pl_memset(rv_line, 0, sizeof rv_line); pl_memset(rv_ap1, 0, sizeof rv_ap1); pl_memset(rv_ap2, 0, sizeof rv_ap2);
+    pl_memset(rv_lp, 0, sizeof rv_lp);
+    rv_sm = rv_hp = rv_hpx = rv_acc = rv_l0 = rv_r0 = rv_l1 = rv_r1 = 0.0f;
+    c_env = 0.0f; c_gain = c_target = 1.0f;
+}
+
 /* ------------------------------------------------------------ morph and tone */
 
 static void morph_patch(patch_t *o, const patch_t *a, const patch_t *b, float t)
@@ -557,19 +604,23 @@ static void tone_patch(patch_t *o, float t)        /* bright opens the noise fil
 
 static void fire_event(const eng_event_t *e)
 {
-    const patch_t *p;
+    patch_t p;
     if (e->kind == 1) { duck = 0.2f; return; }
-    if (e->ch >= ENG_NCH || e->snd >= ENG_NSND) return;
-    p = &kit[kit_sel[e->ch][e->snd]][e->ch][e->snd];
+    if (e->ch >= ENG_NCH || e->snd >= ENG_NSND || e->bank >= ENG_NBANK) return;
+    kit_get(&p, e->bank, e->ch, e->snd);
     if ((e->mamt > 0.001f && e->mto != e->snd) || e->tone != 0.0f) {
-        patch_t t = *p;
-        if (e->mamt > 0.001f && e->mto != e->snd && e->mto < ENG_NSND)
-            morph_patch(&t, p, &kit[kit_sel[e->ch][e->mto]][e->ch][e->mto], e->mamt > 1.0f ? 1.0f : e->mamt);
+        patch_t t = p;
+        if (e->mamt > 0.001f && e->mto != e->snd && e->mto < ENG_NSND) {
+            patch_t b;
+            kit_get(&b, e->bank, e->ch, e->mto);
+            morph_patch(&t, &p, &b, e->mamt > 1.0f ? 1.0f : e->mamt);
+        }
         if (e->tone != 0.0f) tone_patch(&t, e->tone);
         voice_trigger(&voices[e->ch], &tails[e->ch], &t, e);
     } else {
-        voice_trigger(&voices[e->ch], &tails[e->ch], p, e);
+        voice_trigger(&voices[e->ch], &tails[e->ch], &p, e);
     }
+    sp_hit = 1;                                    /* spew: the next block rolls a new loop length */
 }
 
 /* ------------------------------------------------------------ the bus */
@@ -776,19 +827,68 @@ static void render_block(float *outl, float *outr, int n)
         if (ec_quiet >= ECN) { pl_memset(ec_buf, 0, sizeof ec_buf); ec_lp = 0.0f; }
     }
 
-    if ((mask & FXE_GATE) || gate_g < 1.0f) {      /* gate: chops the whole mix in time */
-        int on = (mask & FXE_GATE) != 0;
-        float len = step * 16.0f / (float)(fx_gate_div < 1 ? 1 : fx_gate_div);
-        float ph = grid_phase(len), inc = 1.0f / len, g = gate_g, gk = 0.06f * 44100.0f * INV_SR;
-        for (i = 0; i < n; i++) {
-            float tg;
-            ph += inc; if (ph >= 1.0f) ph -= 1.0f;
-            tg = (!on || ph < 0.5f) ? 1.0f : 0.0f;
-            g += (tg - g) * gk;                    /* ~0.4 ms edges: hard, but no clicks */
-            L[i] *= g;
-            R[i] *= g;
+    if ((mask & FXE_SPEW) || sp_quiet < SPN * 2u) {   /* spew: feedback delay, half rate */
+        int on = (mask & FXE_SPEW) != 0, ph = sp_ph, wow;
+        float fset = pl_clampf(fx_spew_fb, 0.0f, 1.25f);
+        float tgs = on ? 0.25f : 0.0f;             /* (two samples of L + R) / 4 */
+        float tgf = on ? fset : (fset < 0.7f ? fset : 0.7f);   /* let go: it dies away */
+        float dl = sp_dl, dt, lp = sp_lp, hp = sp_hp, acc = sp_acc, pv = sp_pv, ov = sp_ov;
+        float sg = sp_send, fb = sp_fb, wc = sp_c, sn = sp_s, pk = 0.0f, r;
+        const float wsw = 0.000228f;               /* wow: a 0.8 Hz pointer at 22 kHz */
+        uint32_t sw_ = sp_w;
+        if (sp_hit) {                              /* a hit: 5..15 ms */
+            sp_hit = 0;
+            sp_rng ^= sp_rng << 13; sp_rng ^= sp_rng >> 17; sp_rng ^= sp_rng << 5;
+            sp_dt = (0.005f + 0.010f * (float)(sp_rng >> 8) * (1.0f / 16777216.0f)) * SR * 0.5f;
         }
-        gate_g = (!on && g > 0.9995f) ? 1.0f : g;
+        dt = sp_dt;
+        wow = fb > 0.9f || tgf > 0.9f;             /* the pointer only turns when it bends */
+        for (i = 0; i < n; i++) {
+            float o;
+            acc += L[i] + R[i];
+            if (++ph >= 2) {
+                float wpos, fr, a, b, dd, x, ax;
+                uint32_t whole;
+                ph = 0;
+                sg += (tgs - sg) * 0.01f;
+                fb += (tgf - fb) * 0.002f;
+                dl += (dt - dl) * 0.05f;           /* glides to a new length in about a millisecond */
+                wpos = dl;
+                if (wow) {
+                    float nc = wc - sn * wsw, wd = fb > 0.9f ? (fb - 0.9f) * 0.03f : 0.0f;   /* up to ~1 % */
+                    sn += wc * wsw; wc = nc;
+                    wpos *= 1.0f + wd * sn;
+                }
+                whole = pl_f2u(wpos);
+                fr = wpos - (float)whole;
+                a = sp_buf[(sw_ - whole) & (SPN - 1u)];
+                b = sp_buf[(sw_ - whole - 1u) & (SPN - 1u)];
+                dd = (a + (b - a) * fr) * (1.0f / 8000.0f);
+                lp += 0.55f * (dd - lp);            /* ~2.8 kHz: the repeats get darker */
+                hp += 0.03f * (lp - hp);           /* ~100 Hz: no kick build-up */
+                x = (lp - hp) * fb + acc * sg;
+                x = x > 1.5f ? 1.5f : (x < -1.5f ? -1.5f : x);
+                x -= x * x * x * (4.0f / 27.0f);   /* soft clip: tops out at 1 */
+                sp_buf[sw_ & (SPN - 1u)] = (int16_t)(x * 8000.0f);
+                sw_++;
+                ax = pl_absf(x);
+                if (ax > pk) pk = ax;
+                acc = 0.0f;
+                pv = ov; ov = dd * 0.8f;
+            }
+            o = pv + (ov - pv) * (float)(ph + 1) * 0.5f;
+            L[i] += o;
+            R[i] += o;
+        }
+        r = 1.5f - 0.5f * (wc * wc + sn * sn);       /* keep the wow pointer on the circle */
+        sp_c = wc * r; sp_s = sn * r;
+        sp_w = sw_; sp_lp = lp; sp_hp = hp; sp_acc = acc; sp_pv = pv; sp_ov = ov;
+        sp_send = sg; sp_fb = fb; sp_ph = ph; sp_dl = dl;
+        if (pk < 0.0002f && !on) sp_quiet += (uint32_t)n; else sp_quiet = 0;
+        if (sp_quiet >= SPN * 2u) {                /* rung out: clear, then sleep */
+            pl_memset(sp_buf, 0, sizeof sp_buf);
+            sp_lp = sp_hp = sp_acc = sp_pv = sp_ov = sp_send = sp_fb = 0.0f;
+        }
     }
 
     if (vamt > 0.0f || rv_sm > 0.0005f) {          /* reverb: FDN at half rate, stereo */
@@ -948,6 +1048,11 @@ static void render_block(float *outl, float *outr, int n)
         c_gain = 1.0f;
     }
 
+    if (not_finite(L[n - 1]) || not_finite(R[n - 1]) || not_finite(c_env)) {   /* see panic_reset */
+        panic_reset();
+        for (i = 0; i < n; i++) L[i] = R[i] = 0.0f;
+    }
+
     {   /* volume, soft clip, MASTER, out */
         float vol = mx_vol, ms = master_sm, mt = mx_master;
         const float mk = 0.002f * 44100.0f * INV_SR;
@@ -1001,11 +1106,9 @@ void eng_render(float *left, float *right, int n)
 
 /* ------------------------------------------------------------ main-loop side */
 
-static void put_patch(int ch, int snd, const float *a)
+static void make_patch(patch_t *o, int ch, const float *a)
 {
     patch_t p;
-    int s;
-    if (ch < 0 || ch >= ENG_NCH || snd < 0 || snd >= ENG_NSND) return;
     p.wave   = (uint8_t)pl_clampf(a[0], 0, 2);
     p.freq   = pl_clampf(a[1], 10.0f, 12000.0f);
     p.oatk   = pl_clampf(a[2], 0.0f, 1.0f);
@@ -1032,33 +1135,31 @@ static void put_patch(int ch, int snd, const float *a)
         int full = (p.mix > 0.3f && p.fmode != 0 && p.nfreq >= 5000.0f) || (p.mix < 0.7f && p.freq >= 3000.0f);
         p.ngain = (ch != 2 && !full && p.fmode != 2) ? 1.41421356f : 1.0f;
     }
-    s = kit_sel[ch][snd] ^ 1;
-    kit[s][ch][snd] = p;
-    PL_BARRIER();
-    kit_sel[ch][snd] = (uint8_t)s;                 /* the next hit uses the new sound */
+    *o = p;
 }
 
-void eng_set_patch(int ch, int snd, const float *p18) { put_patch(ch, snd, p18); }
+void eng_set_kit_source(const void *base, int stride, int offset)
+{
+    kit_stride = stride;
+    kit_off = offset;
+    PL_BARRIER();
+    kit_src = (const uint8_t *)base;
+}
 
 void eng_init(float sample_rate)
 {
-    int c, s;
     SR = sample_rate > 8000.0f ? sample_rate : 44100.0f;
     INV_SR = 1.0f / SR;
-    for (c = 0; c < ENG_NCH; c++)
-        for (s = 0; s < ENG_NSND; s++) {
-            put_patch(c, s, ENG_FACTORY_KIT[c][s]);
-            put_patch(c, s, ENG_FACTORY_KIT[c][s]);
-        }
     rv_set_decay(0.0f);
 }
 
 void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float decmul, float modamt,
-                 float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt)
+                 float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt, int bank)
 {
     eng_event_t e;
     e.time = when;
     e.kind = 0;
+    e.bank = (uint8_t)(bank < 0 || bank >= ENG_NBANK ? 0 : bank);
     e.ch = (uint8_t)ch;
     e.snd = (uint8_t)snd;
     e.vol = vol; e.pitch = pitch; e.decmul = decmul; e.modamt = modamt; e.modrate = modrate;
@@ -1083,10 +1184,10 @@ void eng_set_tempo(float bpm) { fx_tempo = bpm; }
 void eng_set_capture(int on) { cap_on = on != 0; }
 void eng_set_sync_out(int on) { sync_on = on != 0; }
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
-                       int gate_per_bar, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th)
+                       float spew_fb, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th)
 {
     fx_crush = crush01; fx_tape_sec = tape_sec; fx_rev_div = rev_16ths; fx_fuzz = fuzz01;
-    fx_echo_div = echo_16ths; fx_gate_div = gate_per_bar; fx_ring_hz = ring_hz; fx_swp_div = sweep_16ths;
+    fx_echo_div = echo_16ths; fx_spew_fb = spew_fb; fx_ring_hz = ring_hz; fx_swp_div = sweep_16ths;
     fx_anchor = anchor; fx_step = samples_per_16th;
 }
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01)

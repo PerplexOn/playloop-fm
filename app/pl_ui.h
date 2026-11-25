@@ -5,7 +5,7 @@
 #include "pl_app.h"
 
 /* pages, in the order OCT- / OCT+ walk them */
-enum { PG_STEP, PG_PITCH, PG_GROOVE, PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX, PG_MIX, PG_PATTERN, PG_SONG,
+enum { PG_STEP, PG_PITCH, PG_GROOVE, PG_TRACK, PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX, PG_MIX, PG_PATTERN, PG_SONG,
        PG_LIB, PG_SETUP, NPAGES };
 
 /* the black keys, left to right: tracks K S H P, sounds 1..4, MUTE, CLEAR, UNDO */
@@ -52,6 +52,7 @@ typedef struct {
     float meter_disp[4];
     char load_txt[24];
     int full_redraw;
+    int pad_flash[NTRK];                 /* a track pad was hit: its letter flashes */
 } ui_t;
 extern ui_t U;
 

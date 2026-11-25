@@ -16,6 +16,7 @@ uint8_t user_used[NUSER];
 seq_t Q;
 pl_rng_t RNG = {0x2545F491u};
 
+const int8_t RATCHETS[5] = {1, 2, 3, 4, 6};
 const int8_t COND[7][2] = {{1, 0}, {2, 0}, {2, 1}, {4, 0}, {4, 1}, {4, 2}, {4, 3}};
 static const int8_t DEF_VOL[NTRK] = {7, 6, 5, 5};
 static const int8_t KIT_TO[NTRK][4] = {{2, 3, 0, 1}, {1, 0, 3, 2}, {1, 3, 0, 0}, {2, 3, 0, 1}};
@@ -29,7 +30,7 @@ step_t step_default(int ch)
     s.on = 1;
     s.vol = DEF_VOL[ch & 3];
     s.len = 6; s.pit = 0; s.bnd = 4; s.bln = 6; s.snd = 0;
-    s.dly = 0; s.pan = 0; s.met = 1; s.mph = 0; s.prob = 100;
+    s.dly = 0; s.pan = 0; s.met = 1; s.mph = 0; s.prob = 100; s.rat = 1;
     return s;
 }
 
@@ -52,7 +53,7 @@ void step_place(int idx)
     step_t st = CH[Q.cur].last;
     undo_touch(U_TRACK, Q.cur_slot, Q.cur);
     st.on = 1;
-    st.dly = 0; st.met = 1; st.mph = 0; st.prob = 100;
+    st.dly = 0; st.met = 1; st.mph = 0; st.prob = 100; st.rat = 1;
     S.pat[Q.cur_slot].t[Q.cur].s[idx] = st;
     if (!Q.playing) seq_trigger(Q.cur, &st, eng_now(), 1.0f);
 }
@@ -138,7 +139,7 @@ float seq_step_samples(void) { return eng_sr() * 60.0f / (float)S.bpm / 4.0f; }
 void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
 {
     float pit = (float)st->pit, dec = pl_powf(1.3f, (float)(st->len - 6)), amt = (float)st->bnd / 4.0f, xfm = 0.0f;
-    const shape_t *k = &S.shape[i][st->snd & 3];
+    const shape_t *k = &SHAPE(i, st->snd & 3);
     float tune = k->tune, dk = k->dec, tone = k->tone, m = S.morph;
     int to = k->to;
     if (Q.fx_on[FX_HALF]) { pit += fx_value(FX_HALF); dec *= 2.0f; }
@@ -146,7 +147,7 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
     if (Q.fx_on[FX_PITCH]) pit += pl_floorf(fx_value(FX_PITCH) + 0.5f);   /* every voice up or down */
     if (Q.fx_on[FX_MORPH]) m = fx_value(FX_MORPH) / 100.0f;               /* held, not turned */
     if (m > 0.0f && to != st->snd) {
-        const shape_t *b = &S.shape[i][to & 3];
+        const shape_t *b = &SHAPE(i, to & 3);
         tune += (b->tune - tune) * m;
         dk += (b->dec - dk) * m;
         tone += (b->tone - tone) * m;
@@ -157,7 +158,7 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
         float v = (float)st->vol / 8.0f;
         eng_trigger(i, st->snd, when, v * pl_exp2f(0.5f * pl_log2f(v)) * vm /* (vol/8)^1.5 */,
                     pit + tune, dec * pl_powf(1.2f, dk), amt, pl_powf(1.3f, (float)(st->bln - 6)),
-                    (float)st->pan / 4.0f, xfm, tone / 10.0f, to, m);
+                    (float)st->pan / 4.0f, xfm, tone / 10.0f, to, m, Q.cur_slot);
     }
 }
 
@@ -168,12 +169,34 @@ void seq_audition(int ch, int snd)
     seq_trigger(ch, &st, eng_now(), 1.0f);
 }
 
-void kit_send(int ch, int snd) { eng_set_patch(ch, snd, S.kit[ch][snd].p); }
-void kit_send_all(void)
+/* the engine reads the sounds straight from S.kit when a note fires (eng_set_kit_source): an edit is heard
+ * on the next hit. These stay as the places where a sound changes. */
+void kit_send(int ch, int snd) { (void)ch; (void)snd; }
+void kit_send_slot(int n) { (void)n; }
+void kit_send_all(void) { eng_set_kit_source(S.kit, (int)sizeof(sound_t), (int)((const char *)S.kit[0][0][0].p - (const char *)&S.kit[0][0][0])); }
+
+/* pattern n comes up (played, shown or selected): one without a kit of its own takes a copy of the kit
+ * in use, the way PlayLoop 1.1 carries the kit to an empty pattern */
+void seq_enter_slot(int n, int before)
 {
-    int i, s;
-    for (i = 0; i < NTRK; i++)
-        for (s = 0; s < 4; s++) kit_send(i, s);
+    if (n < 0 || n >= SLOTS || S.kown[n]) return;
+    if (before < 0 || before >= SLOTS || before == n) before = 0;
+    pl_memcpy(S.kit[n], S.kit[before], sizeof S.kit[n]);
+    pl_memcpy(S.shape[n], S.shape[before], sizeof S.shape[n]);
+    S.kown[n] = 1;
+    kit_send_slot(n);
+}
+
+int ch_silent(int ch)
+{
+    if (Q.solo >= 0) return Q.solo != ch;
+    return CH[ch].mute;
+}
+
+uint32_t seq_swing_of(uint32_t tick)
+{
+    if (!(tick & 1u) || S.swing <= 50) return 0;
+    return pl_f2u((float)(S.swing - 50) / 50.0f * seq_step_samples());
 }
 
 sound_t lab_factory(int n)
@@ -195,15 +218,21 @@ int lab_first(int fam)
     return 0;
 }
 
-void kit_default(void)
+void kit_default(void)                   /* the factory kit in every pattern; only the first owns it */
 {
-    int i, s;
+    int i, s, n;
     for (i = 0; i < NTRK; i++)
         for (s = 0; s < 4; s++) {
-            S.kit[i][s] = lab_factory(lab_first(i) + s);
-            S.shape[i][s].tune = 0; S.shape[i][s].dec = 0; S.shape[i][s].tone = 0;
-            S.shape[i][s].to = KIT_TO[i][s];
+            S.kit[0][i][s] = lab_factory(lab_first(i) + s);
+            S.shape[0][i][s].tune = 0; S.shape[0][i][s].dec = 0; S.shape[0][i][s].tone = 0;
+            S.shape[0][i][s].to = KIT_TO[i][s];
         }
+    for (n = 1; n < SLOTS; n++) {
+        pl_memcpy(S.kit[n], S.kit[0], sizeof S.kit[0]);
+        pl_memcpy(S.shape[n], S.shape[0], sizeof S.shape[0]);
+    }
+    pl_memset(S.kown, 0, sizeof S.kown);
+    S.kown[0] = 1;
 }
 
 void mix_send(void)
@@ -237,7 +266,14 @@ void pattern_clear(int slot)
     pl_memset(S.pat[slot].fx, 0, sizeof S.pat[slot].fx);
 }
 
-void pattern_copy(int dst, int src) { S.pat[dst] = S.pat[src]; }
+void pattern_copy(int dst, int src)      /* the notes and the kit */
+{
+    S.pat[dst] = S.pat[src];
+    pl_memcpy(S.kit[dst], S.kit[src], sizeof S.kit[dst]);
+    pl_memcpy(S.shape[dst], S.shape[src], sizeof S.shape[dst]);
+    S.kown[dst] = S.kown[src];
+    kit_send_slot(dst);
+}
 
 void track_clear(int slot, int ch)
 {
@@ -248,8 +284,9 @@ void track_clear(int slot, int ch)
 void song_new(void)
 {
     int n, k;
-    for (n = 0; n < SLOTS; n++) { pattern_clear(n); S.song[n] = 0; }
+    for (n = 0; n < SLOTS; n++) { pattern_clear(n); S.song[n] = 0; S.rep[n] = 1; }
     S.song_on = 0;
+    S.swing = 50;
     S.bpm = 120;
     for (k = 0; k < NFX; k++) S.fxamt[k] = fx_default_amt(k);
     S.mix.vol = 80; S.mix.comp = 0; S.mix.drive = 0; S.mix.verb = 0;
@@ -265,6 +302,9 @@ void seq_init(void)
     pl_memset(&Q, 0, sizeof Q);
     Q.queued = -1;
     Q.focus_fx = -1;
+    Q.solo = -1;
+    for (i = 0; i < NTRK; i++) Q.live_skip[i] = -1;
+    for (i = 0; i < 16; i++) { Q.ring_t[i] = 0; Q.ring_slot[i] = -1; }
     Q.look = pl_f2u(eng_sr() * 0.06f);
     for (i = 0; i < NTRK; i++) {
         CH[i].mute = 0;
@@ -281,6 +321,7 @@ void seq_start(void)
     for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; CH[i].shown = -1; }
     Q.tick_count = 0;
     Q.song_pos = Q.run_from;
+    Q.song_left = 0;
     Q.hold_mode = 0;
     Q.next_sample = eng_now() + Q.look;
     Q.frac = 0.0f;
@@ -294,17 +335,21 @@ static void tick(uint32_t t)
 {
     pattern_t *pat;
     int bpos, live, mode, anchor = 0, since, rep_len, ratchet, skip = 0, i, k;
+    uint32_t sw;
     uint16_t bits = 0;
     float dur;
 
     if (Q.tick_count % STEPS == 0) {               /* bar line: change pattern here */
         int before = Q.cur_slot;
-        if (S.song_on) {
+        if (S.song_on && Q.song_left > 1 && Q.song_pos > 0 && S.song[Q.song_pos - 1] > 0) {
+            Q.song_left--;                         /* this position plays again (1.1: repeats) */
+        } else if (S.song_on) {
             for (k = 1; k <= SLOTS; k++) {
                 int j = (Q.song_pos + k - 1) % SLOTS;   /* 0-based position */
                 if (S.song[j] > 0) {
                     Q.song_pos = j + 1;
                     Q.cur_slot = S.song[j] - 1;
+                    Q.song_left = S.rep[j] ? S.rep[j] : 1;
                     break;
                 }
             }
@@ -312,7 +357,7 @@ static void tick(uint32_t t)
             Q.cur_slot = Q.queued;
             Q.queued = -1;
         }
-        if (Q.cur_slot != before) Q.slot_pop = 0;
+        if (Q.cur_slot != before) { Q.slot_pop = 0; seq_enter_slot(Q.cur_slot, before); }
     }
 
     /* punch-in automation: record the held fx, erase, or play the lane back */
@@ -363,6 +408,10 @@ static void tick(uint32_t t)
         skip = SKIPS[pl_rng_range(&RNG, 0, 4)];    /* like a record that jumps */
 
     dur = seq_step_samples();
+    sw = seq_swing_of(Q.tick_count);
+    Q.ring_head = (Q.ring_head + 1) & 15;
+    Q.ring_t[Q.ring_head] = t + sw;
+    Q.ring_slot[Q.ring_head] = (int8_t)Q.cur_slot;
     for (i = 0; i < NTRK; i++) {
         chan_t *ch = &CH[i];
         track_t *tr = &pat->t[i];
@@ -371,6 +420,11 @@ static void tick(uint32_t t)
         if (on_grid) {
             ch->pos++;
             if (ch->pos >= len) { ch->pos = 0; ch->loop++; }
+        }
+        Q.ring_pos[Q.ring_head][i] = (int8_t)(on_grid ? ch->pos : -1);
+        if (Q.live_skip[i] == (int)Q.tick_count) {   /* played live a moment ago: not twice */
+            Q.live_skip[i] = -1;
+            fire = 0;
         }
         if (anchor) ch->apos = ch->pos > 0 ? ch->pos : 0;
         play = ch->pos < 0 ? 0 : ch->pos;
@@ -389,13 +443,14 @@ static void tick(uint32_t t)
         ch->shown = play;
         if (fire && !Q.sync_silent) {
             step_t *st = &tr->s[play];
-            if (st->on && !ch->mute && (st->met <= 1 || ch->loop % st->met == st->mph) &&
+            if (st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
                 (st->prob >= 100 || pl_rng_range(&RNG, 1, 100) <= st->prob)) {
-                uint32_t when = t + pl_f2u((float)st->dly * dur / 8.0f);
-                if (ratchet > 1) {                 /* the knob-set ratchet inside one step */
-                    float span = dur * div / ratchet;
-                    for (k = 0; k < ratchet; k++)
-                        seq_trigger(i, st, when + pl_f2u((float)k * span), 1.0f - (float)k * 0.07f);
+                uint32_t when = t + sw + pl_f2u((float)st->dly * dur / 8.0f);
+                int r = ratchet > 1 ? ratchet : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
+                if (r > 1) {                       /* ratchet: r hits inside one step, fading a little */
+                    float span = dur * div / r, fall = ratchet > 1 ? 0.07f : 0.04f;
+                    for (k = 0; k < r; k++)
+                        seq_trigger(i, st, when + pl_f2u((float)k * span), 1.0f - (float)k * fall);
                 } else {
                     seq_trigger(i, st, when, 1.0f);
                 }
@@ -406,6 +461,41 @@ static void tick(uint32_t t)
     if (Q.tick_count % 4 == 0) Q.beat_at = t;
     if (SET.sync == 1 && Q.tick_count % 2 == 0) eng_sync_pulse(t);
     Q.tick_count++;
+}
+
+/* live recording (1.1, as PlayLoop's d-pad drums): the hit is heard at once and lands on the nearest step
+ * of its track, the one that sounded a moment ago or the next one; an empty step gets the track's last
+ * note, a step already set just plays (the sequencer has it) */
+int seq_live_pad(int ch)
+{
+    uint32_t now = eng_now();
+    int32_t best_d = 0x7FFFFFFF;
+    int best = -1, k, slot, pos, future = 0;
+    track_t *tr = &S.pat[Q.cur_slot].t[ch];
+    int div = tr->div ? tr->div : 1, len = tr->len ? tr->len : STEPS;
+    step_t *st;
+    for (k = 0; k < 16; k++) {
+        int32_t d;
+        if (Q.ring_slot[k] < 0 || Q.ring_pos[k][ch] < 0) continue;
+        d = (int32_t)(Q.ring_t[k] - now);
+        if (d < 0) d = -d;
+        if (d < best_d) { best_d = d; best = k; }
+    }
+    if (Q.tick_count % (uint32_t)div == 0 && !(Q.tick_count % STEPS == 0 && (S.song_on || Q.queued >= 0))) {
+        int32_t d = (int32_t)(Q.next_sample + seq_swing_of(Q.tick_count) - now);
+        if (d < 0) d = -d;
+        if (d < best_d) future = 1;               /* the next step, not scheduled yet */
+    }
+    if (future) { slot = Q.cur_slot; pos = (CH[ch].pos + 1) % len; }
+    else if (best >= 0) { slot = Q.ring_slot[best]; pos = Q.ring_pos[best][ch]; }
+    else { seq_audition(ch, CH[ch].last.snd & 3); return 0; }
+    st = &S.pat[slot].t[ch].s[pos];
+    if (st->on) return 0;                         /* a note is there already: the sequencer plays it */
+    *st = CH[ch].last;
+    st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1;
+    if (future) Q.live_skip[ch] = (int)Q.tick_count;
+    seq_trigger(ch, st, now, 1.0f);
+    return 1;
 }
 
 void seq_schedule(uint32_t extra)
@@ -466,6 +556,6 @@ void seq_apply_fx(void)
     eng_set_filter(((bits >> FX_FILTER) & 1u) ? fx_value(FX_FILTER) / 100.0f : 0.0f);
     eng_set_tempo((float)S.bpm);
     eng_set_fx_values(fx_value(FX_CRUSH) / 100.0f, fx_value(FX_TAPE), (int)fx_value(FX_REV),
-                      fx_value(FX_FUZZ) / 100.0f, (int)fx_value(FX_ECHO), (int)fx_value(FX_GATE),
+                      fx_value(FX_FUZZ) / 100.0f, (int)fx_value(FX_ECHO), fx_value(FX_SPEW) / 100.0f,
                       fx_value(FX_RING), (int)fx_value(FX_SWEEP), Q.next_sample, seq_step_samples());
 }

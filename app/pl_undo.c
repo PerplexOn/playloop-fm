@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PlayLoop FM: undo / redo. As in PlayLoop: only the part that changes is kept (one track, one
- * pattern, one sound, the song, the fx lane, or a roll of the randomizer). The target is copied
+ * pattern, one sound, the song, the fx lane, or a roll of the randomizer). 1.1: a pattern and a roll keep
+ * the pattern's own kit with it; a sound is one of a pattern's kit (a = pattern * 4 + track). The target is copied
  * before an edit; once the edits pause it is kept if it really changed. Quick runs of edits on
  * the same target fold into one step. Four steps back, four forward. */
 #include "pl_app.h"
@@ -15,9 +16,9 @@ typedef union {
     track_t trk;
     pattern_t pat;
     struct { sound_t v; shape_t p; } snd;
-    uint8_t song[SLOTS];
+    struct { uint8_t song[SLOTS], rep[SLOTS]; } song;
     fxstep_t lane[STEPS];
-    struct { pattern_t pat; sound_t kit[NTRK][4]; shape_t shape[NTRK][4]; } rnd;
+    struct { pattern_t pat; sound_t kit[NTRK][4]; shape_t shape[NTRK][4]; uint8_t kown; } rnd;
 } udata_t;
 
 typedef struct {
@@ -34,9 +35,8 @@ static int dsize(int kind)
 {
     switch (kind) {
     case U_TRACK: return (int)sizeof(track_t);
-    case U_PATTERN: return (int)sizeof(pattern_t);
     case U_SOUND: return (int)(sizeof(sound_t) + sizeof(shape_t) + 4);
-    case U_SONG: return SLOTS;
+    case U_SONG: return 2 * SLOTS;
     case U_LANE: return (int)sizeof(fxstep_t) * STEPS;
     default: return (int)sizeof(((udata_t *)0)->rnd);
     }
@@ -47,14 +47,14 @@ static void capture(int kind, int a, int b, udata_t *d)
     pl_memset(d, 0, sizeof *d);
     switch (kind) {
     case U_TRACK: d->trk = S.pat[a].t[b]; break;
-    case U_PATTERN: d->pat = S.pat[a]; break;
-    case U_SOUND: d->snd.v = S.kit[a][b]; d->snd.p = S.shape[a][b]; break;
-    case U_SONG: pl_memcpy(d->song, S.song, SLOTS); break;
+    case U_SOUND: d->snd.v = S.kit[a >> 2][a & 3][b]; d->snd.p = S.shape[a >> 2][a & 3][b]; break;
+    case U_SONG: pl_memcpy(d->song.song, S.song, SLOTS); pl_memcpy(d->song.rep, S.rep, SLOTS); break;
     case U_LANE: pl_memcpy(d->lane, S.pat[a].fx, sizeof d->lane); break;
-    default:
+    default:                                   /* U_PATTERN, U_RANDOM: the pattern and its kit */
         d->rnd.pat = S.pat[a];
-        pl_memcpy(d->rnd.kit, S.kit, sizeof d->rnd.kit);
-        pl_memcpy(d->rnd.shape, S.shape, sizeof d->rnd.shape);
+        pl_memcpy(d->rnd.kit, S.kit[a], sizeof d->rnd.kit);
+        pl_memcpy(d->rnd.shape, S.shape[a], sizeof d->rnd.shape);
+        d->rnd.kown = S.kown[a];
     }
 }
 
@@ -62,15 +62,17 @@ static void restore(int kind, int a, int b, const udata_t *d)
 {
     switch (kind) {
     case U_TRACK: S.pat[a].t[b] = d->trk; break;
-    case U_PATTERN: S.pat[a] = d->pat; break;
-    case U_SOUND: S.kit[a][b] = d->snd.v; S.shape[a][b] = d->snd.p; kit_send(a, b); break;
-    case U_SONG: pl_memcpy(S.song, d->song, SLOTS); break;
+    case U_SOUND:
+        S.kit[a >> 2][a & 3][b] = d->snd.v; S.shape[a >> 2][a & 3][b] = d->snd.p;
+        break;
+    case U_SONG: pl_memcpy(S.song, d->song.song, SLOTS); pl_memcpy(S.rep, d->song.rep, SLOTS); break;
     case U_LANE: pl_memcpy(S.pat[a].fx, d->lane, sizeof d->lane); break;
     default:
         S.pat[a] = d->rnd.pat;
-        pl_memcpy(S.kit, d->rnd.kit, sizeof d->rnd.kit);
-        pl_memcpy(S.shape, d->rnd.shape, sizeof d->rnd.shape);
-        kit_send_all();
+        pl_memcpy(S.kit[a], d->rnd.kit, sizeof d->rnd.kit);
+        pl_memcpy(S.shape[a], d->rnd.shape, sizeof d->rnd.shape);
+        S.kown[a] = d->rnd.kown;
+        kit_send_slot(a);
     }
 }
 
@@ -111,6 +113,7 @@ static void flush(void)                    /* keep the waiting copy if its targe
 
 void undo_touch(int kind, int a, int b)
 {
+    if (kind == U_SOUND) a = Q.cur_slot * 4 + (a & 3);   /* a sound of the pattern in use */
     if (npast) {
         uent_t *top = &past[npast - 1];
         if (top->fresh && top->kind == kind && top->a == a && top->b == b && now_ms - top->t <= RUN_MS) {

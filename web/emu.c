@@ -62,7 +62,7 @@ int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
     return 0;
 }
 void plat_uboot(void) { uboot = 1; }
-const char *plat_version(void) { return "PLAYLOOP FM 1.0 (BROWSER)"; }
+const char *plat_version(void) { return "PLAYLOOP FM 1.1 (BROWSER)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
