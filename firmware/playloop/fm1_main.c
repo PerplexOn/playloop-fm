@@ -476,7 +476,7 @@ static void pl_fm1_main(void)
     uint32_t last_frame = 0;
     {
         uint32_t f = irq_save(), id = FL_FAR(fl_jedec_ram)();
-        flash_ok = id == 0x856014u || id == 0xB36014u;   /* the two 1 MiB parts FM-1s have */
+        flash_ok = id == 0x856014u || id == 0xB36014u;   /* Puya P25Q80 / UC25HQ80 (units since autumn 2026) */
         irq_restore(f);
     }
 #ifdef PL_DIAG
