@@ -408,6 +408,13 @@ static void draw_knob_bar(void)
     const char *hint;
     int i, capw;
     knob_slots(k, cap, sizeof cap, &hint);
+    for (i = 0; i < 4; i++) {                          /* the bars glide to their values (a new page: at once) */
+        float tgt = k[i].bi ? k[i].frac : pl_clampf(k[i].frac, 0, 1);
+        if (U.kb_page != U.page || k[i].empty) { U.kb_x[i] = tgt; U.kb_v[i] = 0.0f; }
+        else ui_spring(&U.kb_x[i], &U.kb_v[i], tgt, 28.0f, U.dt);
+        k[i].frac = U.kb_x[i];
+    }
+    U.kb_page = U.page;
     g_fill(0, KB_Y, GW, 1, C_INK);
     capw = g_text_w(cap);
     if (capw > GW - 6) {                               /* (a long name: cut, never over the hint) */
@@ -745,8 +752,10 @@ static void draw_mix_page(void)
         g_fill(x + 3, y + h - 6, w - 6, 1, C_INK);
         if (fw > 0) g_fill(x + 3, y + h - 8, fw, 4, C_INK);
         {   /* the live meter */
-            int mw = (int)(pl_clampf(U.meter_disp[r], 0, 1) * (w - 6));
-            if (mw > 0) g_fill(x + 3, y + h - 11, mw, 1, C_INK);
+            int mw = (int)(pl_clampf(U.meter_disp[r], 0, 1) * (w - 6) + 0.5f);
+            int pk = (int)(pl_clampf(U.meter_pk[r], 0, 1) * (w - 6) + 0.5f);
+            if (mw > 0) g_fill(x + 3, y + h - 12, mw, 2, C_INK);
+            if (pk > 2) g_fill(x + 3 + pk - 2, y + h - 13, 2, 3, C_INK);
         }
     }
 }
@@ -756,13 +765,14 @@ static void draw_setup_page(void)
     int y = CY0 + 4;
     g_caps("PLAYLOOP FM", 4, y, 3, C_INK);
     y += 20;
-    g_text("PlayLoop by Perplex On", 4, y, C_INK); y += 13;
-    g_text("On the Felucca base (Hugelton)", 4, y, C_INK); y += 13;
-    g_text("Font: Roobert by Panic, CC BY 4.0", 4, y, C_INK); y += 13;
-    g_text("All sounds are synthesized live", 4, y, C_INK); y += 18;
-    g_hazard(4, y, 232, 5); y += 10;
-    g_text("OCT- + OCT+: help", 4, y, C_INK); y += 13;
-    g_text("Hold both 5 s: update mode", 4, y, C_INK);
+    g_text("PlayLoop by Perplex On", 4, y, C_INK); y += 12;
+    g_text("On the Felucca base (Hugelton)", 4, y, C_INK); y += 12;
+    g_text("Font: Roobert by Panic, CC BY 4.0", 4, y, C_INK); y += 12;
+    g_text("All sounds are synthesized live", 4, y, C_INK); y += 15;
+    g_hazard(4, y, 232, 5); y += 9;
+    g_text("OCT- + OCT+: help", 4, y, C_INK); y += 12;
+    g_text("Hold both 5 s: update mode", 4, y, C_INK); y += 12;
+    g_text(SET.screen_safe ? "Screen SAFE. C at power-on: FAST" : "Screen FAST. C at power-on: SAFE", 4, y, C_INK);
 }
 
 /* ------------------------------------------------------------ overlays */
@@ -880,6 +890,50 @@ static void draw_help(void)
     g_hazard(0, 234, GW, 6);
 }
 
+/* ------------------------------------------------------------ the page slide */
+/* The shown frame is kept when the page changes; for 220 ms it moves out to one side while the new page
+ * (drawn live) comes in from the other, eased out (fast start, soft landing). The header stays put. A
+ * thin line marks the seam. 1-bit rows, shifted bit by bit: well under a millisecond a frame. */
+#define SLIDE_MS 220u
+static uint8_t slide_old[GH * GSTRIDE];
+
+void draw_slide_begin(void) { pl_memcpy(slide_old, g_fb, sizeof slide_old); }
+
+static void row_put(uint8_t *dst, int dx, const uint8_t *src, int sx, int n)   /* n pixels, src sx -> dst dx */
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        int s = sx + i, d = dx + i;
+        if (src[s >> 3] & (0x80u >> (s & 7))) dst[d >> 3] |= (uint8_t)(0x80u >> (d & 7));
+        else dst[d >> 3] &= (uint8_t)~(0x80u >> (d & 7));
+    }
+}
+
+static void draw_slide(void)
+{
+    float t = pl_u2f(now_ms - U.slide_t0) / (float)SLIDE_MS, e;
+    int off, y;
+    uint8_t nw[GSTRIDE];
+    if (t >= 1.0f) { U.page_slide = 0; return; }
+    e = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    off = (int)(e * GW + 0.5f);
+    if (off <= 0) off = 1;
+    if (off >= GW) { U.page_slide = 0; return; }
+    for (y = CY0; y < GH; y++) {
+        uint8_t *row = &g_fb[y * GSTRIDE];
+        const uint8_t *old = &slide_old[y * GSTRIDE];
+        pl_memcpy(nw, row, GSTRIDE);
+        if (U.page_slide > 0) {          /* forward: the old page leaves left, the new one comes from the right */
+            row_put(row, 0, old, off, GW - off);
+            row_put(row, GW - off, nw, 0, off);
+        } else {                         /* back: the old page leaves right, the new one comes from the left */
+            row_put(row, off, old, 0, GW - off);
+            row_put(row, 0, nw, GW - off, off);
+        }
+    }
+    g_fill(U.page_slide > 0 ? GW - off : off - 1, CY0, 1, GH - CY0, C_INK);
+}
+
 /* ------------------------------------------------------------ the frame */
 
 void ui_draw(void)
@@ -901,5 +955,6 @@ void ui_draw(void)
     }
     draw_knob_bar();
     draw_keystrip();
+    if (U.page_slide) draw_slide();
     draw_overlay();
 }

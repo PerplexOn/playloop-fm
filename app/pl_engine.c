@@ -1207,13 +1207,18 @@ void eng_note_load(float ld)
     mt_span += 1.0f;
 }
 
+void eng_meter_levels(eng_meter_t *m)
+{
+    m->out = mt_out; m->gr = mt_gr; m->heat = mt_heat; m->verb = mt_verb;
+    mt_out = mt_gr = mt_heat = mt_verb = 0.0f;
+}
+
 void eng_meter(eng_meter_t *m)
 {
     m->out = mt_out; m->gr = mt_gr; m->heat = mt_heat; m->verb = mt_verb;
     m->load_peak = mt_load;
     m->load_avg = mt_span > 0.0f ? mt_busy / mt_span : 0.0f;
     m->over = mt_over;
-    mt_out = mt_gr = mt_heat = mt_verb = 0.0f;
     mt_load = mt_busy = mt_span = 0.0f;
     mt_over = 0;
 }

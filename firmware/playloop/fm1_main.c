@@ -202,13 +202,67 @@ static void lcd_init(void)
 }
 static inline uint16_t swap16(uint16_t c) { return (uint16_t)((c >> 8) | (c << 8)); }
 
-/* send the canvas: the changed byte columns of each band of 8 rows */
-static void lcd_flush(void)
+/* send the canvas, while the next frame is drawn (h1's way): lcd_begin compares the canvas with what the
+ * panel shows (8-row bands, byte columns), copies the changed boxes into fb_shown and queues them;
+ * lcd_pump hands the panel one box whenever it has taken the last, converted from fb_shown (which the
+ * drawing does not touch) into the free strip while the other one goes out. A frame costs the longer
+ * of drawing and sending, not their sum, and the main loop (the sequencer) never waits for the panel. */
+static uint8_t q_c0[GH / BAND], q_c1[GH / BAND], q_band[GH / BAND];
+static uint8_t q_n, q_at, q_ready;           /* boxes queued, the next to send, strip[q_sb] holds it */
+static uint8_t q_sb;
+
+static int lcd_done(void) { return (FM1_LCD_SPI_CON & 0x8000u) != 0u; }
+
+static void q_convert(uint32_t k)            /* box k into the free strip */
 {
-    uint32_t band, sb = 0;
-    uint16_t ink = swap16(pal_ink), paper = swap16(pal_paper);
+    uint16_t ink = swap16(pal_ink), paper = swap16(pal_paper), *px = strip[q_sb];
+    uint32_t y0 = q_band[k] * BAND, y, c, x;
+    for (y = y0; y < y0 + BAND; y++) {
+        const uint8_t *a = &fb_shown[y * GSTRIDE];
+        for (c = q_c0[k]; c <= q_c1[k]; c++) {
+            uint8_t v = a[c];
+            for (x = 0; x < 8u; x++) *px++ = (v & (0x80u >> x)) ? ink : paper;
+        }
+    }
+    q_ready = 1;
+}
+
+static void lcd_pump(void)
+{
+    if (lcd_busy) {
+        if (!lcd_done()) return;
+        lcd_sync();                          /* (returns at once: done) */
+    }
+    if (q_at >= q_n) return;
+    if (!q_ready) q_convert(q_at);
+    {
+        uint32_t k = q_at, w = (q_c1[k] - q_c0[k] + 1u) * 8u, y0 = q_band[k] * BAND;
+        lcd_window(q_c0[k] * 8u, y0, q_c0[k] * 8u + w - 1u, y0 + BAND - 1u);
+        lcd_data(strip[q_sb], w * BAND * 2u);
+        q_sb ^= 1u;
+        q_ready = 0;
+        q_at++;
+        if (q_at < q_n) q_convert(q_at);     /* the next box while this one goes out */
+    }
+}
+
+static int lcd_idle(void) { return q_at >= q_n && !(lcd_busy && !lcd_done()); }
+
+static void lcd_drain(void)                  /* everything queued out (other screens, the update) */
+{
+    while (q_at < q_n || lcd_busy) {
+        lcd_pump();
+        if (q_at >= q_n) lcd_sync();
+    }
+}
+
+static void lcd_begin(void)                  /* the canvas is a finished frame: queue what changed */
+{
+    uint32_t band;
+    lcd_drain();
+    q_n = q_at = q_ready = 0;
     for (band = 0; band < GH / BAND; band++) {
-        uint32_t y0 = band * BAND, y, c0 = GSTRIDE, c1 = 0, c, x, w;
+        uint32_t y0 = band * BAND, y, c0 = GSTRIDE, c1 = 0, c;
         for (y = y0; y < y0 + BAND; y++) {
             const uint8_t *a = &g_fb[y * GSTRIDE], *b = &fb_shown[y * GSTRIDE];
             for (c = 0; c < GSTRIDE; c++)
@@ -218,26 +272,24 @@ static void lcd_flush(void)
                 }
         }
         if (c0 > c1) continue;
-        w = (c1 - c0 + 1u) * 8u;
-        {
-            uint16_t *px = strip[sb];
-            lcd_sync();                      /* (the other buffer may still be going out) */
-            for (y = y0; y < y0 + BAND; y++) {
-                const uint8_t *a = &g_fb[y * GSTRIDE];
-                for (c = c0; c <= c1; c++) {
-                    uint8_t v = a[c];
-                    for (x = 0; x < 8u; x++) *px++ = (v & (0x80u >> x)) ? ink : paper;
-                    fb_shown[y * GSTRIDE + c] = v;
-                }
-            }
-            lcd_window(c0 * 8u, y0, c0 * 8u + w - 1u, y0 + BAND - 1u);
-            lcd_data(strip[sb], w * BAND * 2u);
-            sb ^= 1u;
-        }
-        seq_schedule(0);                     /* a long flush must not starve the sequencer */
+        for (y = y0; y < y0 + BAND; y++)
+            for (c = c0; c <= c1; c++) fb_shown[y * GSTRIDE + c] = g_fb[y * GSTRIDE + c];
+        q_band[q_n] = (uint8_t)band; q_c0[q_n] = (uint8_t)c0; q_c1[q_n] = (uint8_t)c1; q_n++;
     }
-    lcd_sync();
     lcd_full = 0;
+    lcd_pump();
+}
+
+static void lcd_flush(void) { lcd_begin(); lcd_drain(); }   /* (start-up and diagnostic screens) */
+
+/* the panel's clock: 60 MHz (fm1-base, h1; ~44 effective) or, SAFE, Felucca's and M-VAVE's 12 */
+static uint8_t lcd_safe;
+void plat_set_screen_safe(int safe)
+{
+    lcd_drain();
+    lcd_safe = (uint8_t)(safe != 0);
+    fm1_lcd_baud(lcd_safe ? 4u : 0u);
+    lcd_full = 1;
 }
 
 void plat_set_palette(int idx, int invert)
@@ -251,7 +303,7 @@ void plat_set_palette(int idx, int invert)
 static void lcd_solid(uint16_t c)            /* crash and update screens */
 {
     uint32_t i;
-    lcd_sync();
+    lcd_drain();
     for (i = 0; i < GW * BAND; i++) strip[0][i] = swap16(c);
     lcd_window(0, 0, GW - 1u, GH - 1u);
     for (i = 0; i < GH / BAND; i++) lcd_data_wait(strip[0], GW * BAND * 2u);
@@ -599,16 +651,18 @@ static void pl_fm1_main(void)
         ota_service();                           /* the installer's handshake */
         if (usb.ota_req) {                       /* and its update: commits and resets, or comes back */
             usb.ota_req = 0;
+            lcd_drain();
             if (flash_ok) ota_session();
             lcd_full = 1;
         }
         if (usb.uboot_req) plat_uboot();         /* SysEx F0 22 24 35 7D F7 from the host */
-        if (m - last_frame >= 16u) {             /* ~60 frames a second */
+        lcd_pump();
+        if (m - last_frame >= 16u && lcd_idle()) {   /* up to 60 frames a second, as fast as the panel takes them */
             last_frame = m;
             input_read(m);
             pl_app_frame(&inp, m);
             leds_out();
-            lcd_flush();
+            lcd_begin();
         } else {
             seq_schedule(0);
         }

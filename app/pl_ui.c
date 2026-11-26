@@ -35,6 +35,28 @@ static const char *const PAGE_NAMES[NPAGES] = {
     "LIBRARY", "SETUP"};
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 
+/* a critically damped spring (implicit, stable at any frame time): x chases target, v is its speed */
+void ui_spring(float *x, float *v, float target, float omega, float dt)
+{
+    float f = 1.0f + 2.0f * dt * omega, oo = omega * omega, hoo = dt * oo, det = 1.0f / (f + dt * hoo);
+    float nx = (f * *x + dt * *v + dt * hoo * target) * det;
+    *v = (*v + hoo * (target - *x)) * det;
+    *x = nx;
+}
+
+/* a meter: jumps up to a new peak, falls smoothly (about 12 dB a second); a peak tick holds 0.7 s */
+void ui_meter_feed(int r, float level)
+{
+    float *d = &U.meter_disp[r], fall = 1.0f - 3.0f * U.dt;
+    if (fall < 0.0f) fall = 0.0f;
+    *d = level > *d * fall ? level : *d * fall;
+    if (*d >= U.meter_pk[r]) { U.meter_pk[r] = *d; U.meter_pk_t[r] = now_ms; }
+    else if (now_ms - U.meter_pk_t[r] > 700u) {
+        U.meter_pk[r] -= 0.8f * U.dt;
+        if (U.meter_pk[r] < *d) U.meter_pk[r] = *d;
+    }
+}
+
 void toast(const char *msg)
 {
     pl_strncpy(U.toast, msg, sizeof U.toast);
@@ -70,7 +92,11 @@ void ui_init(void)
 static void go_page(int p)
 {
     if (p == U.page) return;
-    U.page_slide = p > U.page ? 1 : -1;
+    if (!U.help) {                                     /* the shown page slides out, the new one in */
+        draw_slide_begin();
+        U.page_slide = p > U.page ? 1 : -1;
+        U.slide_t0 = now_ms;
+    }
     U.page = p;
     U.full_redraw = 1;
     if (p == PG_LIB) {                                 /* the open song, else the first free slot */
@@ -826,7 +852,6 @@ rest:
         if (U.ghost[i] < 99) U.ghost[i]++;
         if (Q.lane_pop[i] < 99) Q.lane_pop[i]++;
     }
-    if (U.page_slide) U.page_slide = 0;
     ui_leds();
     ui_draw();
 }

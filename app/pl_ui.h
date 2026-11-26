@@ -43,7 +43,13 @@ typedef struct {
     uint32_t rolled_at;
     /* animations */
     int pop[STEPS], ghost[STEPS];
-    int page_slide;
+    int page_slide;                      /* -1 / 1: the pages slide (old out, new in), 0: still */
+    uint32_t slide_t0;
+    float dt;                            /* seconds since the last frame (springs) */
+    float kb_x[4], kb_v[4];              /* the knob bars, gliding to their values */
+    int kb_page;
+    float meter_pk[4];                   /* peak hold */
+    uint32_t meter_pk_t[4];
     float bpm_roll;
     int uboot_left;
     uint32_t last_edit;                  /* autosave: the song changed at this time */
@@ -60,7 +66,10 @@ typedef struct {
 extern ui_t U;
 
 void ui_init(void);
-void ui_frame(const pl_input_t *in);     /* input, schedule, animate, draw */
+void ui_frame(const pl_input_t *in);
+void ui_meter_feed(int r, float level);  /* a meter peak this frame: fast up, smooth fall, peak hold */
+void ui_spring(float *x, float *v, float target, float omega, float dt);
+void draw_slide_begin(void);              /* the shown frame becomes the page that slides out */     /* input, schedule, animate, draw */
 void ui_draw(void);
 void ui_leds(void);
 void ui_mark_dirty(void);
@@ -81,6 +90,7 @@ int plat_save_user(void);                /* settings and user sounds */
 const char *plat_version(void);
 void plat_set_palette(int idx, int invert);
 void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
+void plat_set_screen_safe(int safe);    /* 1: the panel at 12 MHz (SAFE), 0: 60 MHz */
 void plat_set_usb_only(int on);          /* 1: speaker and headphones silent while USB audio records */
 
 #endif

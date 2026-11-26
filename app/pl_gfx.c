@@ -5,7 +5,7 @@
 #include "pl_port.h"
 #include "pl_font_roobert.h"
 
-uint8_t g_fb[GH * GSTRIDE] PL_POOL;
+uint8_t g_fb[GH * GSTRIDE] PL_POOL __attribute__((aligned(16)));   /* (16: a host compiler assumes it for big arrays) */
 static int cx0, cy0, cx1 = GW, cy1 = GH;            /* clip: [cx0, cx1) x [cy0, cy1) */
 
 void g_clip(int x, int y, int w, int h)

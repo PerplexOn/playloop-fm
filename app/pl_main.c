@@ -12,6 +12,7 @@ int splash_active(void);
 int splash_update(uint32_t ms, int any_key);
 void splash_overlay(void);
 
+static int first_frame = 1, screen_msg;
 static pl_input_t mask_in;               /* controls held when the splash ended: ignored until let go */
 static int swallow;
 
@@ -35,7 +36,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     eng_init(sample_rate);
     PL_DIAG_MARK(5);
     SET.palette = 0; SET.invert = 0; SET.leds = 1; SET.sync = 0;
-    SET.rnd_style = 0; SET.rnd_density = 4; SET.lib_open = 0; SET.usb_only = 0;
+    SET.rnd_style = 0; SET.rnd_density = 4; SET.lib_open = 0; SET.usb_only = 0; SET.screen_safe = 0;
     song_new();
     PL_DIAG_MARK(6);
     if (!store_boot()) demo_pattern();
@@ -49,6 +50,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     plat_set_palette(SET.palette, SET.invert);
     plat_set_leds_level(SET.leds);
     plat_set_usb_only(SET.usb_only);
+    plat_set_screen_safe(SET.screen_safe);
     ui_init();
     now_ms = ms;
     splash_start(ms);
@@ -64,16 +66,31 @@ static float master_gain(uint16_t pot)   /* the MASTER pot: an audio taper */
 void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
 {
     pl_input_t in = *in_raw;
+    static uint32_t last_ms;
+    U.dt = last_ms ? pl_clampf(pl_u2f(ms - last_ms) / 1000.0f, 0.001f, 0.1f) : 0.016f;
+    last_ms = ms;
     now_ms = ms;
     eng_set_master(master_gain(in.master));
     if (SET.sync == 2) sync_apply();
+    if (first_frame) {                           /* C held at power-on: the screen clock SAFE <-> FAST */
+        first_frame = 0;
+        if (in.keys & (1u << BLACK_KEY[BK_CLEAR])) {
+            SET.screen_safe ^= 1u;
+            plat_set_screen_safe(SET.screen_safe);
+            plat_save_user();
+            screen_msg = 1;
+        }
+    }
     if (splash_active()) {
         int any = in.buttons || in.keys, r, i;
         for (i = 0; i < NENC; i++) any |= in.enc[i] != 0;
         r = splash_update(ms, any);
         if (r == 0) return;
         if (!Q.playing) seq_start();             /* as on the Playdate: the groove starts under the reveal */
-        if (r == 2) { swallow = 1; mask_in = in; }
+        if (r == 2) {
+            swallow = 1; mask_in = in;
+            if (screen_msg) { screen_msg = 0; toast(SET.screen_safe ? "SCREEN SAFE (12 MHz)" : "SCREEN FAST (60 MHz)"); }
+        }
         pl_memset(&in, 0, sizeof in);
         in.master = in_raw->master;
         ui_frame(&in);
@@ -87,16 +104,18 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         in.keys &= ~mask_in.keys;
         if (!mask_in.buttons && !mask_in.keys) swallow = 0;
     }
-    if (U.page == PG_MIX && frame % 8 == 0) {    /* meters only where they are shown */
+    if (U.page == PG_MIX) {                      /* meters only where they are shown: every frame */
         eng_meter_t m;
-        eng_meter(&m);
-        U.meter_disp[0] = m.out * 0.6f;
-        U.meter_disp[1] = m.gr * 1.4f;
-        U.meter_disp[2] = m.heat * 0.7f;
-        U.meter_disp[3] = m.verb * 0.9f;
-        if (frame % 48 == 0)
+        float lv[4];
+        int r;
+        eng_meter_levels(&m);
+        lv[0] = m.out * 0.6f; lv[1] = m.gr * 1.4f; lv[2] = m.heat * 0.7f; lv[3] = m.verb * 0.9f;
+        for (r = 0; r < 4; r++) ui_meter_feed(r, pl_clampf(lv[r], 0.0f, 1.0f));
+        if (frame % 48 == 0) {
+            eng_meter(&m);
             g_fmt(U.load_txt, sizeof U.load_txt, "DSP %d%%  MAX %d%%", (int)(m.load_avg * 100.0f + 0.5f),
                   (int)(m.load_peak * 100.0f + 0.5f));
+        }
     }
     ui_frame(&in);
 }
