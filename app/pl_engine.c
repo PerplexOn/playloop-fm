@@ -430,7 +430,7 @@ static volatile float fx_spew_fb = 0.9f;          /* spew: loop feedback, past 1
 static volatile float fx_ring_hz = 220.0f, fx_step = 5512.5f;
 static volatile uint32_t fx_anchor;
 static volatile int cap_on, sync_on;
-static volatile float sync_level = 0.95f;          /* -0.95: the pulse upside down */
+static volatile float sync_level = -0.95f;         /* the pulse goes down (the Pocket Operators count that edge) */
 static volatile float mx_vol = 1.0f, mx_comp, mx_drive, mx_verb, mx_master = 1.0f;
 
 /* meters */
@@ -1185,7 +1185,6 @@ void eng_set_tempo(float bpm) { fx_tempo = bpm; }
 void eng_set_capture(int on) { cap_on = on != 0; }
 void eng_set_sync_out(int on) { sync_on = on != 0; }
 int eng_sync_out(void) { return sync_on; }
-void eng_set_sync_invert(int inv) { sync_level = inv ? -0.95f : 0.95f; }
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
                        float spew_fb, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th)
 {

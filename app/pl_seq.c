@@ -459,7 +459,7 @@ static void tick(uint32_t t)
         }
     }
     if (Q.tick_count % 4 == 0) Q.beat_at = t;
-    if (SET.sync >= 1 && Q.tick_count % 2 == 0) eng_sync_pulse(t);
+    if (SET.sync != 0 && Q.tick_count % 2 == 0) eng_sync_pulse(t);
     Q.tick_count++;
 }
 

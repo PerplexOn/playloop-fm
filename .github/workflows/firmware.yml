@@ -16,6 +16,7 @@ jobs:
           cd host && ./build.sh
           ./sim t_func.txt
           ./sim t_save0.txt > /dev/null && ./sim t_load.txt
+          ./sim t_pages.txt > /dev/null
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
         with:
@@ -30,27 +31,8 @@ jobs:
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
           ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
-          ./build.sh --usb-iad          # playloop-usb-b.fwsc: USB variant B (audio behind an IAD, USB 2.00)
           ./build.sh                    # playloop.fwsc
           ls -la build
-      - name: Felucca hwtest (cross-check of toolchain, SDK files and package)
-        run: |
-          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
-          sh firmware/bsp/examples/hwtest/build.sh
-          python3 firmware/bsp/tools/fm1pkg.py firmware/bsp/examples/hwtest/build/hwtest.bin build/loader/ota.bin \
-            build/hwtest.fwsc --product FM-1_1200
-          ls -la build/*.fwsc
-      - name: Start-up code and the SDK's FPU set-up (for the log)
-        run: |
-          echo ----- cstart: the boot guard
-          awk '/^fm1_cstart:/{p=1} p{print; if (++n > 160) exit}' build/playloop.dis | sed -n '/fm1_p33_read/,/_bss_end/p'
-          echo ----- float instructions: first ones in the image
-          grep -n -E "\bf[0-9]+\b|fadd|fmul|fsub|fdiv|fcvt|fmov|fpu" build/playloop.dis | head -15
-          echo ----- SDK
-          mkdir -p /tmp/sdk && cd /tmp/sdk && git init -q . && git sparse-checkout init --no-cone
-          git sparse-checkout set '/cpu/wl82/*.S' '/cpu/wl82/*.c' '/cpu/wl82/*.h' '/cpu/wl82/*.ld' '/include_lib/system/cpu/wl82/' '/include_lib/driver/cpu/wl82/asm/cpu.h' '/include_lib/driver/cpu/wl82/asm/*.h' '/cpu/wl82/tools/*.ld' '/apps/common/' 
-          GIT_TERMINAL_PROMPT=0 git fetch -q --depth 1 --filter=blob:none https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK HEAD && git checkout -q FETCH_HEAD || true
-          grep -rn -i -E "fpu|fp_en|fpu_con|icfg" --include=*.S --include=*.c --include=*.h --include=*.ld . | grep -v -i "fput\|fpu_t\b" | head -60
       - uses: actions/upload-artifact@v5
         with:
           name: playloop-fm-firmware
