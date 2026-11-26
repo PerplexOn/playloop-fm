@@ -47,6 +47,7 @@ void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz0
                        float spew_fb01, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th);
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01);
 void eng_set_master(float gain);                   /* the MASTER pot, 0..1 (applied last) */
+int eng_sync_out(void);                            /* 1: the left channel carries sync pulses */
 void eng_set_sync_out(int on);                     /* left: sync pulses, right: drums mono */
 void sync_apply(void);   /* SET.sync + headphones -> the engine's sync output */
 

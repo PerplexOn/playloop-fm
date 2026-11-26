@@ -451,7 +451,7 @@ static float kl[BLK], kr[BLK], ml[BLK], mr[BLK], tmp[BLK];
 static uint32_t ck_time[CKQ];
 static volatile uint32_t ck_write, ck_read;
 static int clk_at = -1, clk_left;
-#define CLKLEN_S 0.005f
+#define CLKLEN_S 0.010f                            /* 10 ms: survives the jack's coupling caps */
 
 /* ---- echo: one mono line, ping-pong taps at d (left) and 2d (right) */
 #define ECN 40000                                  /* 0.9 s at 44.1 kHz, 16 bit (80 KB) */
@@ -1183,6 +1183,7 @@ void eng_set_filter(float f) { fx_filter = f; }
 void eng_set_tempo(float bpm) { fx_tempo = bpm; }
 void eng_set_capture(int on) { cap_on = on != 0; }
 void eng_set_sync_out(int on) { sync_on = on != 0; }
+int eng_sync_out(void) { return sync_on; }
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
                        float spew_fb, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th)
 {

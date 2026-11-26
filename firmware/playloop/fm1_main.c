@@ -71,13 +71,19 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
         uac_render_start();
 #endif
         pl_app_audio(aL, aR, (int)HALF_FRAMES);
-        for (i = 0; i < HALF_FRAMES; i++) {
-            o[2u * i] = (int32_t)(aL[i] * OUT_SCALE);
-            o[2u * i + 1u] = (int32_t)(aR[i] * OUT_SCALE);
+        {   /* sync on: the left channel is only the pulse, sent at full scale (+6 dB over the music) */
+            float sl = eng_sync_out() ? 2.0f * OUT_SCALE : OUT_SCALE;
+            for (i = 0; i < HALF_FRAMES; i++) {
+                o[2u * i] = (int32_t)(aL[i] * sl);
+                o[2u * i + 1u] = (int32_t)(aR[i] * OUT_SCALE);
+            }
         }
 #if FELUCCA_UAC
         if (uac.feed) {                      /* the USB audio input wants full-scale 24 bit */
-            for (i = 0; i < HALF_WORDS; i++) uac_tmp[i] = o[i] * 2;
+            for (i = 0; i < HALF_WORDS; i++) {
+                int32_t v = o[i] * 2;
+                uac_tmp[i] = v > 8388607 ? 8388607 : v < -8388607 ? -8388607 : v;
+            }
             uac_tap(uac_tmp, HALF_FRAMES);
         }
         {
