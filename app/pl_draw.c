@@ -895,7 +895,7 @@ static void draw_help(void)
  * (drawn live) comes in from the other, eased out (fast start, soft landing). The header stays put. A
  * thin line marks the seam. 1-bit rows, shifted bit by bit: well under a millisecond a frame. */
 #define SLIDE_MS 220u
-static uint8_t slide_old[GH * GSTRIDE];
+static uint8_t slide_old[GH * GSTRIDE] PL_POOL;      /* (the pool: RAM is tight) */
 
 void draw_slide_begin(void) { pl_memcpy(slide_old, g_fb, sizeof slide_old); }
 
