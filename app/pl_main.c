@@ -24,10 +24,13 @@ static void demo_pattern(void)
     for (i = 0; i < 4; i++) S.pat[0].t[2].s[H[i]] = step_default(2);
 }
 
-/* Sync: 0 off, 1 always, 2 only while headphones are plugged in (the left jack channel is the click then) */
+/* Sync: 0 off, 1 always, 2 only while headphones are plugged in (the left jack channel is the click then);
+ * 3 and 4 as 1 and 2 with the pulse upside down (for gear that counts falling edges) */
 void sync_apply(void)
 {
-    eng_set_sync_out(SET.sync == 1 || (SET.sync == 2 && plat_headphones()));
+    int s = SET.sync, phones = s == 2 || s == 4;
+    eng_set_sync_invert(s >= 3);
+    eng_set_sync_out(s != 0 && (!phones || plat_headphones()));
 }
 
 void pl_app_init(float sample_rate, uint32_t ms)
@@ -66,7 +69,7 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     pl_input_t in = *in_raw;
     now_ms = ms;
     eng_set_master(master_gain(in.master));
-    if (SET.sync == 2) sync_apply();
+    if (SET.sync == 2 || SET.sync == 4) sync_apply();
     if (splash_active()) {
         int any = in.buttons || in.keys, r, i;
         for (i = 0; i < NENC; i++) any |= in.enc[i] != 0;
