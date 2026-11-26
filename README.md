@@ -32,7 +32,7 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 **Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
 Notenlänge, Swing für den ganzen Song; nochmal LFO: Spur mit Länge, Tempo-Teiler, spielt/stumm/solo) · ENV Sound (nochmal ENV: würfeln – erst sanft,
 dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (tippen: Spur neu würfeln,
-halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 6 Paletten, je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC) · SEQ Patterns (eins halten,
+halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 6 Paletten, je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC OFF/PULSE/PHONES: Click nur mit Kopfhörer) · SEQ Patterns (eins halten,
 anderes antippen = kopieren; nochmal: Song mit Pattern und Wiederholungen pro Position) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
 
 **Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
