@@ -71,6 +71,7 @@ const char *plat_version(void) { return "PLAYLOOP FM 1.1 (BROWSER)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
+int plat_headphones(void) { return 1; }
 
 EXPORT uint8_t *emu_flash(void) { return &flash[0][0]; }
 EXPORT int emu_flash_size(void) { return (int)sizeof flash; }

@@ -30,7 +30,7 @@ static float SX[16], SY[16], SZ[16], RY[16], RX[16], DLY[16];
 static int TX[16], TY[16];
 static float f;                          /* the timeline, 20 ms units */
 static uint32_t t0;
-static int last_step = -1, hit_done, active;
+static int active;
 
 static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 static float ease_out(float t) { float u = 1.0f - t; return 1.0f - u * u * u; }
@@ -55,8 +55,6 @@ void splash_start(uint32_t ms)
     }
     t0 = ms;
     f = 0.0f;
-    last_step = -1;
-    hit_done = 0;
     active = 1;
 }
 
@@ -157,25 +155,6 @@ static void draw_frame(void)
     }
 }
 
-/* the boot run: a blip a step up the minor pentatonic, then kick and clap on the downbeat */
-static void boot_sound(void)
-{
-    static const int8_t PENTA[16] = {0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31, 34, 36};
-    int step = f >= T_GROOVE ? (int)((f - T_GROOVE) / 2.0f) : -1;
-    if (step > 15) step = 15;
-    if (step != last_step && step >= 0 && f < T_HIT) {
-        if (GROOVE[step]) eng_trigger(3, 0, eng_now(), 0.28f, (float)PENTA[step] - 12.0f, 0.5f, 1, 1, (step % 2) ? 0.3f : -0.3f,
-                                      0, 0, 0, 0, Q.cur_slot);
-        eng_trigger(2, 0, eng_now(), 0.12f, 0, 0.6f, 1, 1, 0, 0, 0, 0, 0, Q.cur_slot);
-        last_step = step;
-    }
-    if (!hit_done && f >= T_HIT) {
-        hit_done = 1;
-        eng_trigger(0, 0, eng_now(), 0.55f, 0, 1.0f, 1, 1, 0, 0, 0, 0, 0, Q.cur_slot);
-        eng_trigger(1, 1, eng_now(), 0.35f, 0, 1.0f, 1, 1, 0, 0, 0, 0, 0, Q.cur_slot);
-    }
-}
-
 static void boot_leds(void)
 {
     int i, step = f >= T_GROOVE ? (int)((f - T_GROOVE) / 2.0f) : -1;
@@ -200,7 +179,6 @@ int splash_update(uint32_t ms, int any_key)
     if (any_key && f < T_REVEAL) { t0 = ms - pl_f2u(T_REVEAL * 20.0f); f = T_REVEAL; }
     if (f >= T_END) { active = 0; return 2; }
     if (f >= T_REVEAL) return 1;
-    boot_sound();
     boot_leds();
     draw_frame();
     return 0;

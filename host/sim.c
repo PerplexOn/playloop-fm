@@ -55,6 +55,9 @@ void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
 
+int sim_hp = 0;
+int plat_headphones(void) { return sim_hp; }
+
 static pl_input_t in;
 static uint32_t ms;
 static FILE *wavf;
@@ -198,6 +201,7 @@ int main(int argc, char **argv)
             for (i = 0; i < NENC; i++) if (!strcmp(a, ENC[i])) in.enc[i] = (int16_t)c;
             run_ms(17);
         } else if (!strcmp(cmd, "pot")) in.master = (uint16_t)atoi(a);
+        else if (!strcmp(cmd, "hp")) sim_hp = atoi(a);
         else if (!strcmp(cmd, "shot")) shot(a);
         else if (!strcmp(cmd, "wav")) { if (!strcmp(a, "off")) wav_end(); else wav_begin(a); }
         else if (!strcmp(cmd, "flash") && !strcmp(a, "save")) {

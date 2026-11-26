@@ -394,7 +394,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[1], "USB out"); pl_strncpy(k[1].value, SET.usb_only ? "ONLY" : "BOTH", 20); k[1].frac = SET.usb_only;
         slot_label(&k[2], "LEDs"); pl_strncpy(k[2].value, SET.leds == 0 ? "OFF" : SET.leds == 1 ? "DIM" : "BRIGHT", 20);
         k[2].frac = SET.leds / 2.0f;
-        slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SET.sync ? "PULSE" : "OFF", 20); k[3].frac = SET.sync;
+        slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SET.sync == 2 ? "PHONES" : SET.sync ? "PULSE" : "OFF", 20); k[3].frac = SET.sync / 2.0f;
         pl_strncpy(cap, plat_version(), (size_t)capn);
         break;
     }

@@ -24,6 +24,12 @@ static void demo_pattern(void)
     for (i = 0; i < 4; i++) S.pat[0].t[2].s[H[i]] = step_default(2);
 }
 
+/* Sync: 0 off, 1 always, 2 only while headphones are plugged in (the left jack channel is the click then) */
+void sync_apply(void)
+{
+    eng_set_sync_out(SET.sync == 1 || (SET.sync == 2 && plat_headphones()));
+}
+
 void pl_app_init(float sample_rate, uint32_t ms)
 {
     eng_init(sample_rate);
@@ -38,7 +44,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     seq_init();
     kit_send_all();
     mix_send();
-    eng_set_sync_out(SET.sync == 1);
+    sync_apply();
     PL_DIAG_MARK(8);
     plat_set_palette(SET.palette, SET.invert);
     plat_set_leds_level(SET.leds);
@@ -60,6 +66,7 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     pl_input_t in = *in_raw;
     now_ms = ms;
     eng_set_master(master_gain(in.master));
+    if (SET.sync == 2) sync_apply();
     if (splash_active()) {
         int any = in.buttons || in.keys, r, i;
         for (i = 0; i < NENC; i++) any |= in.enc[i] != 0;

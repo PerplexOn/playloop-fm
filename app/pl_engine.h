@@ -48,6 +48,7 @@ void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz0
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01);
 void eng_set_master(float gain);                   /* the MASTER pot, 0..1 (applied last) */
 void eng_set_sync_out(int on);                     /* left: sync pulses, right: drums mono */
+void sync_apply(void);   /* SET.sync + headphones -> the engine's sync output */
 
 typedef struct { float out, gr, heat, verb, load_peak, load_avg; int over; } eng_meter_t;
 void eng_meter(eng_meter_t *m);                    /* since the last call */

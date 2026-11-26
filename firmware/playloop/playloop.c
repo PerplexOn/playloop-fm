@@ -22,7 +22,7 @@
 #define FELUCCA_UAC_IAD 0            /* 1 (build.py --usb-iad, variant B): the audio function behind an IAD, misc / IAD
                                       * device class, USB 2.00, as Felucca presents itself with its console */
 #endif
-#define FELUCCA_USB_PRODUCT "PlayLoop FM"
+#define FELUCCA_USB_PRODUCT "PLAYLOOP FM"
 #define FM1_CRASH_CTX_N 1u
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #define HALF_FRAMES 128u             /* I2S half buffer: 2.9 ms (usb.c sizes its audio ring by it) */
@@ -33,6 +33,7 @@
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 #include "fm1_input.h"
+#include "fm1_jack.h"
 #include "fm1_timer.h"
 #include "fm1_audio.h"
 #include "fm1_adc.h"

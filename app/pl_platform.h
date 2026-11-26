@@ -21,6 +21,7 @@ void pl_app_audio(float *left, float *right, int n);
 int plat_flash_read(int sector, uint32_t off, void *dst, uint32_t n);
 int plat_flash_erase(int sector);
 int plat_flash_prog(int sector, uint32_t off, const void *src, uint32_t n);
+int plat_headphones(void);               /* 1: headphones plugged in (debounced; the sim and the web emulator: a stub) */
 
 /* diagnostic build only (build.py --diag): the target marks each start-up stage on the screen */
 #ifdef PL_DIAG

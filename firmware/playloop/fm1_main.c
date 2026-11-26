@@ -38,6 +38,17 @@ static volatile uint8_t usb_only;
 static int32_t dac_gain = 128;
 void plat_set_usb_only(int on) { usb_only = (uint8_t)(on != 0); }
 
+/* headphone jack: PB5 bounces ~150 ms per plug; the state counts once it has held for 100 ms */
+int plat_headphones(void)
+{
+    static uint8_t state, cand;
+    static uint32_t since;
+    uint8_t raw = (uint8_t)fm1_hp_in();
+    if (raw != cand) { cand = raw; since = fm1_ms; }
+    else if (cand != state && fm1_ms - since >= 100u) state = cand;
+    return state;
+}
+
 static void audio_silence(void)              /* IRQs off: the DMA would loop stale audio (buzz) */
 {
     uint32_t i;
