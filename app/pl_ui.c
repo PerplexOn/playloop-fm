@@ -96,6 +96,7 @@ static void go_page(int p)
         draw_slide_begin();
         U.page_slide = p > U.page ? 1 : -1;
         U.slide_t0 = now_ms;
+        U.hdr_focus_t = now_ms;                       /* the header shows the new page's name, big */
     }
     U.page = p;
     U.full_redraw = 1;
@@ -806,7 +807,14 @@ void ui_frame(const pl_input_t *in)
         ui_mark_dirty();
     }
     for (i = 0; i < 4; i++)
-        if (in->enc[E_K1 + i]) knob(i, in->enc[E_K1 + i]);
+        if (in->enc[E_K1 + i]) { knob(i, in->enc[E_K1 + i]); U.kb_focus_t = now_ms; }
+    /* focus zones: a held step brings the knob bar up, a held black key or FX the keyboard */
+    if (U.held_steps) U.kb_focus_t = now_ms;
+    {
+        uint32_t bk = 0;
+        for (i = 0; i < NBK; i++) bk |= 1u << BLACK_KEY[i];
+        if ((in->keys & bk) || ((in->buttons >> B_FX) & 1u)) U.ks_focus_t = now_ms;
+    }
 
 rest:
     prev = *in;

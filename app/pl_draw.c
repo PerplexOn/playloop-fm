@@ -58,32 +58,82 @@ static int step_x(int s) { return LANE_X + s * STEP_W + 1; }
 
 /* ------------------------------------------------------------ header */
 
-static void draw_header(void)
+static void draw_header_h(int hh)
 {
     char b[16];
-    int x;
+    int x, ty = (hh - 10) / 2;
     static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_CHN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
                                                      IC_PAT, IC_SNG, IC_LIB, IC_CHN};
-    g_fill(0, 0, GW, HDR_H, C_INK);
-    g_icon(ICONS[U.page], 12, 3, 3, 1, C_PAPER);
+    g_fill(0, 0, GW, hh, C_INK);
+    g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
     else pl_strncpy(b, page_name(U.page), sizeof b);
-    g_caps(b, 19, 4, 2, C_PAPER);
+    g_caps(b, 19, ty, 2, C_PAPER);
     /* right: transport, pattern, tempo */
     x = GW - 4;
-    if (Q.playing) g_tri(x - 8, 4, x - 8, 13, x, 8, C_PAPER);
-    else g_fill(x - 8, 5, 8, 8, C_PAPER);
-    if (ui_rec_armed() && (frame / 12) % 2 == 0) g_disc(x - 15, 8, 3, C_PAPER);
-    else if (ui_rec_armed()) g_circle(x - 15, 8, 3, C_PAPER);
+    if (Q.playing) g_tri(x - 8, ty, x - 8, ty + 9, x, ty + 4, C_PAPER);
+    else g_fill(x - 8, ty + 1, 8, 8, C_PAPER);
+    if (ui_rec_armed() && (frame / 12) % 2 == 0) g_disc(x - 15, ty + 4, 3, C_PAPER);
+    else if (ui_rec_armed()) g_circle(x - 15, ty + 4, 3, C_PAPER);
     x -= 24;
     g_itoa(S.bpm, b);
-    g_caps_r(b, x, 4, 2, C_PAPER);
+    g_caps_r(b, x, ty, 2, C_PAPER);
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
-    g_caps_r(b, x, 4, 2, C_PAPER);
+    g_caps_r(b, x, ty, 2, C_PAPER);
     if (S.morph > 0.0f) {                              /* morph: a hairline along the bottom, as on the Playdate */
         int mw = (int)(S.morph * GW + 0.5f);
-        g_fill(0, HDR_H - 2, mw, 2, C_XOR);
+        g_fill(0, hh - 2, mw, 2, C_XOR);
+    }
+}
+
+static void draw_header(void) { draw_header_h(HDR_H); }
+
+/* the header in focus (36 px, drawn from y0 down): the page that just came in, or what the top encoders
+ * change (tempo, morph, sound), in big letters instead of a card over the steps */
+#define HDR_BIG 36
+static int hdr_kind(void)
+{
+    if (U.overlay == OV_TEMPO) return 1;
+    if (U.overlay == OV_MORPH) return 2;
+    if (U.overlay == OV_PRESET) return 3;
+    return 0;
+}
+
+static void draw_header_big(int y0)
+{
+    static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_CHN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
+                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN};
+    char b[40];
+    int kind = hdr_kind();
+    g_fill(0, y0, GW, HDR_BIG, C_INK);
+    if (kind == 1) {                                   /* tempo: the number big, swing and the beat beside it */
+        uint32_t now = eng_now(), sp = pl_f2u(seq_step_samples() * 4.0f);
+        g_caps("TEMPO", 6, y0 + 5, 2, C_PAPER);
+        if (S.swing <= 50) pl_strncpy(b, "Swing off", sizeof b); else g_fmt(b, sizeof b, "Swing %d%%", S.swing);
+        g_text(b, 6, y0 + 19, C_PAPER);
+        g_disc(118, y0 + 18, Q.playing && now - Q.beat_at < sp / 4u ? 6 : 3, C_PAPER);
+        g_itoa(S.bpm, b);
+        g_caps_r(b, GW - 6, y0 + 6, 5, C_PAPER);
+    } else if (kind == 2) {                            /* morph: the amount big, a bar under it */
+        g_caps("MORPH", 6, y0 + 5, 2, C_PAPER);
+        g_text("blends every sound", 6, y0 + 19, C_PAPER);
+        g_fmt(b, sizeof b, "%d%%", (int)(S.morph * 100.0f + 0.5f));
+        g_caps_r(b, GW - 6, y0 + 4, 4, C_PAPER);
+        g_fill(0, y0 + HDR_BIG - 3, (int)(S.morph * GW + 0.5f), 3, C_PAPER);
+    } else if (kind == 3) {                            /* a sound browsed: its slot, then its name as big as fits */
+        int snd = CH[Q.cur].last.snd & 3, sc;
+        g_fmt(b, sizeof b, "SOUND %c%d", TRK[Q.cur], snd + 1);
+        g_caps(b, 6, y0 + 3, 1, C_PAPER);
+        lab_browse_name(Q.cur, snd, b, sizeof b);
+        upcase(b);
+        sc = g_caps_w(b, 4) <= GW - 12 ? 4 : g_caps_w(b, 3) <= GW - 12 ? 3 : 2;
+        g_caps(b, 6, y0 + 11 + (4 - sc) * 3, sc, C_PAPER);
+    } else {                                           /* a new page: its icon and name, big */
+        g_icon(ICONS[U.page], 12, 6, y0 + 6, 2, C_PAPER);
+        if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
+        else pl_strncpy(b, page_name(U.page), sizeof b);
+        g_caps(b, 38, y0 + 8, g_caps_w(b, 4) <= GW - 44 ? 4 : 3, C_PAPER);
     }
 }
 
@@ -401,7 +451,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
 }
 
 /* the knob bar: a caption row, then one card per knob: label, value, and the value as a bar */
-static void draw_knob_bar(void)
+static void draw_knob_bar_at(int KB_Y0, int rest)
 {
     kslot_t k[4];
     char cap[48];
@@ -415,16 +465,32 @@ static void draw_knob_bar(void)
         k[i].frac = U.kb_x[i];
     }
     U.kb_page = U.page;
-    g_fill(0, KB_Y, GW, 1, C_INK);
+    g_fill(0, KB_Y0, GW, 1, C_INK);
+    if (rest) {                                        /* at rest: the four values as hairline bars, no words */
+        for (i = 0; i < 4; i++) {
+            int x = i * 60 + 4, w = 52, y = KB_Y0 + 3;
+            if (k[i].empty) { int j; for (j = x; j < x + w; j += 4) g_pixel(j, y + 1, C_INK); continue; }
+            g_fill(x, y + 1, w, 1, C_INK);
+            if (k[i].bi) {
+                int mid = x + w / 2, bw = (int)(k[i].frac * (w / 2));
+                g_fill(mid, y - 1, 1, 5, C_INK);
+                if (bw > 0) g_fill(mid, y, bw, 3, C_INK); else if (bw < 0) g_fill(mid + bw, y, -bw, 3, C_INK);
+            } else {
+                int bw = (int)(pl_clampf(k[i].frac, 0, 1) * w + 0.5f);
+                if (bw > 0) g_fill(x, y, bw, 3, C_INK);
+            }
+        }
+        return;
+    }
     capw = g_text_w(cap);
     if (capw > GW - 6) {                               /* (a long name: cut, never over the hint) */
         while (g_text_w(cap) > GW - 6 && pl_strlen(cap) > 1) cap[pl_strlen(cap) - 1] = 0;
         capw = g_text_w(cap);
     }
-    g_text(cap, 3, KB_Y + 1, C_INK);
-    if (hint[0] && capw + g_text_w(hint) + 14 <= GW) g_text_r(hint, GW - 3, KB_Y + 1, C_INK);
+    g_text(cap, 3, KB_Y0 + 1, C_INK);
+    if (hint[0] && capw + g_text_w(hint) + 14 <= GW) g_text_r(hint, GW - 3, KB_Y0 + 1, C_INK);
     for (i = 0; i < 4; i++) {
-        int x = i * 60, y = KB_Y + 17, w = 58;
+        int x = i * 60, y = KB_Y0 + 17, w = 58;
         char lab[16];
         if (k[i].empty) {                              /* nothing on this knob: a quiet slot */
             int j;
@@ -453,11 +519,29 @@ static void draw_knob_bar(void)
 
 /* ------------------------------------------------------------ the keyboard */
 
-static void draw_keystrip(void)
+static void draw_keystrip_at(int y, int rest)
 {
     static const char *const BL[NBK] = {"K", "S", "H", "P", "1", "2", "3", "4", "M", "C", "U"};
-    int w, b, y = KS_Y;
+    int w, b;
     g_fill(0, y - 1, GW, 1, C_INK);
+    if (rest) {                                        /* at rest: the key LEDs as marks, no letters */
+        for (w = 0; w < 16; w++) {
+            int x = LANE_X + w * STEP_W, lv = pl_leds[NBTN + WHITE_KEY[w]];
+            if (lv == LED_ON) g_fill(x + 3, y + 3, STEP_W - 5, 4, C_INK);
+            else if (lv == LED_MID || lv == LED_BREATH) g_dither(x + 3, y + 3, STEP_W - 5, 4);
+            else g_fill(x + 6, y + 5, 2, 2, C_INK);
+        }
+        for (b = 0; b < NBK; b++) {
+            int k = BLACK_KEY[b], wl = 0, x, lv;
+            for (w = 0; w < 16; w++) if (WHITE_KEY[w] < k) wl = w;
+            x = LANE_X + (wl + 1) * STEP_W - 3;
+            lv = pl_leds[NBTN + k];
+            if (lv == LED_ON) g_fill(x, y, 7, 3, C_INK);
+            else if (lv == LED_MID || lv == LED_BREATH) g_dither(x, y, 7, 3);
+            else g_fill(x + 2, y, 3, 1, C_INK);
+        }
+        return;
+    }
     for (w = 0; w < 16; w++) {
         int x = LANE_X + w * STEP_W, lv = pl_leds[NBTN + WHITE_KEY[w]];
         g_rect(x, y + 1, STEP_W + 1, 31, C_INK);
@@ -785,10 +869,14 @@ static void card(int x, int y, int w, int h)
     g_hazard(x, y + h + 3, w, 4);
 }
 
+static int toast_y = CY1, zone_on;      /* (the focus zones move the toast; their header shows tempo & co) */
+
 static void draw_overlay(void)
 {
     char b[40];
-    if (U.overlay == OV_TEMPO) {
+    if (zone_on && hdr_kind()) {
+        /* tempo, morph, sound: in the header */
+    } else if (U.overlay == OV_TEMPO) {
         int x = 30, y = 36;
         card(x, y, 180, 96);
         g_caps("TEMPO", x + 10, y + 8, 2, C_PAPER);
@@ -843,9 +931,9 @@ static void draw_overlay(void)
         first_up(t);
         w = g_text_w(t) + 26;
         if (w > GW) w = GW;
-        g_fill(0, CY1 - 18, w, 18, C_INK);
-        g_caps(">>", 4, CY1 - 12, 1, C_PAPER);
-        g_text(t, 14, CY1 - 16, C_PAPER);
+        g_fill(0, toast_y - 18, w, 18, C_INK);
+        g_caps(">>", 4, toast_y - 12, 1, C_PAPER);
+        g_text(t, 14, toast_y - 16, C_PAPER);
     }
     if (U.uboot_left) {
         g_fill(0, 0, GW, GH, C_INK);
@@ -892,7 +980,7 @@ static void draw_help(void)
 
 /* ------------------------------------------------------------ the page slide */
 /* The shown frame is kept when the page changes; for 220 ms it moves out to one side while the new page
- * (drawn live) comes in from the other, eased out (fast start, soft landing). The header stays put. A
+ * (drawn live) comes in from the other, eased out (fast start, soft landing), header and all. A
  * thin line marks the seam. 1-bit rows, shifted bit by bit: well under a millisecond a frame. */
 #define SLIDE_MS 220u
 static uint8_t slide_old[GH * GSTRIDE] PL_POOL;      /* (the pool: RAM is tight) */
@@ -919,7 +1007,7 @@ static void draw_slide(void)
     off = (int)(e * GW + 0.5f);
     if (off <= 0) off = 1;
     if (off >= GW) { U.page_slide = 0; return; }
-    for (y = CY0; y < GH; y++) {
+    for (y = 0; y < GH; y++) {
         uint8_t *row = &g_fb[y * GSTRIDE];
         const uint8_t *old = &slide_old[y * GSTRIDE];
         pl_memcpy(nw, row, GSTRIDE);
@@ -931,7 +1019,69 @@ static void draw_slide(void)
             row_put(row, 0, nw, GW - off, off);
         }
     }
-    g_fill(U.page_slide > 0 ? GW - off : off - 1, CY0, 1, GH - CY0, C_INK);
+    g_fill(U.page_slide > 0 ? GW - off : off - 1, 0, 1, GH, C_INK);
+}
+
+/* ------------------------------------------------------------ focus zones (the step pages) */
+/* The steps own the screen. Header, knob bar and keyboard sit at a slim rest height with no words; the one
+ * you touch grows on a spring (header: a new page or SELECT / ALGORITHM / PRESETS; knob bar: a knob or a
+ * held step; keyboard: a held black key or FX) and pulls the lanes together, all four always in view.
+ * 1.5 s after the last touch everything settles back. The full bars come up as drawers: their content
+ * is anchored at the far edge and clipped to the zone, so it slides in rather than popping. */
+#define Z_HOLD_MS 1500u
+#define HDR_REST 14
+#define KB_REST 8
+#define KS_REST 10
+#define KS_FULL 33
+
+static void draw_zones(void)
+{
+    static const float REST[3] = {HDR_REST, KB_REST, KS_REST}, FULL[3] = {HDR_BIG, KB_H, KS_FULL};
+    uint32_t at[3];
+    int i, hh, kh, sh, kb_top, ks_top, y0, avail, tall, small, gap = 4;
+    at[0] = U.hdr_focus_t; at[1] = U.kb_focus_t; at[2] = U.ks_focus_t;
+    for (i = 0; i < 3; i++) {
+        int on = (at[i] && now_ms - at[i] < Z_HOLD_MS) || (i == 0 && hdr_kind());
+        float tgt = on ? FULL[i] : REST[i];
+        if (U.zh[i] < REST[i]) { U.zh[i] = REST[i]; U.zv[i] = 0; }
+        ui_spring(&U.zh[i], &U.zv[i], tgt, 26.0f, U.dt);
+        if (U.zh[i] < REST[i]) U.zh[i] = REST[i];
+    }
+    hh = (int)(U.zh[0] + 0.5f); kh = (int)(U.zh[1] + 0.5f); sh = (int)(U.zh[2] + 0.5f);
+    ks_top = GH - sh;
+    kb_top = ks_top - kh;
+    zone_on = 1;
+    toast_y = kb_top - 1;
+
+    /* the lanes in what is left: the current one tall, the others a third of it each */
+    y0 = hh + 2;
+    avail = kb_top - 2 - (y0 + 7);
+    tall = (int)(avail * 0.4f);
+    small = (avail - tall - 3 * gap) / 3;
+    draw_ruler(y0);
+    draw_lanes(y0 + 7, tall, small, gap, 0);
+
+    /* the header */
+    if (hh <= HDR_REST + 1) draw_header_h(HDR_REST);
+    else { g_clip(0, 0, GW, hh); draw_header_big(hh - HDR_BIG); g_noclip(); }
+    /* the knob bar */
+    g_fill(0, kb_top, GW, kh, C_PAPER);
+    if (kh <= KB_REST + 1) draw_knob_bar_at(kb_top, 1);
+    else {
+        g_clip(0, kb_top, GW, kh);
+        draw_knob_bar_at(kb_top + kh - KB_H, 0);
+        g_noclip();
+        g_fill(0, kb_top, GW, 1, C_INK);
+    }
+    /* the keyboard */
+    g_fill(0, ks_top, GW, sh, C_PAPER);
+    if (sh <= KS_REST + 1) draw_keystrip_at(ks_top + 1, 1);
+    else {
+        g_clip(0, ks_top, GW, sh);
+        draw_keystrip_at(GH - KS_FULL + 1, 0);
+        g_noclip();
+        g_fill(0, ks_top, GW, 1, C_INK);
+    }
 }
 
 /* ------------------------------------------------------------ the frame */
@@ -941,6 +1091,17 @@ void ui_draw(void)
     g_noclip();
     if (U.help) { draw_help(); return; }
     g_clear(C_PAPER);
+    zone_on = 0;
+    toast_y = CY1;
+    switch (U.page) {
+    case PG_SOUND: case PG_SYNTH: case PG_FX: case PG_MIX: case PG_SETUP: case PG_PATTERN: case PG_SONG: case PG_LIB:
+        break;
+    default:
+        draw_zones();
+        if (U.page_slide) draw_slide();
+        draw_overlay();
+        return;
+    }
     draw_header();
     switch (U.page) {
     case PG_SOUND: draw_sound_page(); break;
@@ -953,8 +1114,8 @@ void ui_draw(void)
         draw_ruler(CY0 + 1);
         draw_lanes(CY0 + 8, 48, 16, 5, 0);
     }
-    draw_knob_bar();
-    draw_keystrip();
+    draw_knob_bar_at(KB_Y, 0);
+    draw_keystrip_at(KS_Y, 0);
     if (U.page_slide) draw_slide();
     draw_overlay();
 }

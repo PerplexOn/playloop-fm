@@ -48,6 +48,8 @@ typedef struct {
     float dt;                            /* seconds since the last frame (springs) */
     float kb_x[4], kb_v[4];              /* the knob bars, gliding to their values */
     int kb_page;
+    float zh[3], zv[3];                  /* focus zones (header, knob bar, keystrip): heights on springs */
+    uint32_t hdr_focus_t, kb_focus_t, ks_focus_t;   /* when each zone was last asked for */
     float meter_pk[4];                   /* peak hold */
     uint32_t meter_pk_t[4];
     float bpm_roll;
