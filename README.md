@@ -50,6 +50,11 @@ braucht dafür bis zu 1 Sekunde). Den Platz dafür bereitet er vor, während all
 nichts gedrückt wurde. Ist der vorbereitete Platz verbraucht, speichert er beim nächsten Stopp. Solange ein
 Rechner per USB-Audio aufnimmt, wartet das Speichern ebenfalls auf den Stopp.
 
+USB: Der FM-1 meldet sich als USB-Audio- und MIDI-Gerät an, am Mac und an iPhone / iPad (Kamera-Adapter oder
+USB-C). Die Bausteine stehen in der Reihenfolge, die auch Felucca 1.8 und die Originalfirmware nutzen: erst
+Audio, MIDI zuletzt. Erkennt ein Gerät den FM-1 nicht als Audio-Eingang, gibt es im Download eine zweite
+Variante `playloop-usb-b.fwsc`, die sich wie Felucca mit Konsole anmeldet.
+
 ## Neu in 1.1 (aus PlayLoop 1.1 für das Playdate)
 
 - **Spew** ersetzt Gate: ein kurzes Feedback-Delay im Stil von Dedalus, jeder Schlag würfelt eine neue

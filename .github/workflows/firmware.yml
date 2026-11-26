@@ -30,6 +30,7 @@ jobs:
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
           ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
+          ./build.sh --usb-iad          # playloop-usb-b.fwsc: USB variant B (audio behind an IAD, USB 2.00)
           ./build.sh                    # playloop.fwsc
           ls -la build
       - name: Felucca hwtest (cross-check of toolchain, SDK files and package)

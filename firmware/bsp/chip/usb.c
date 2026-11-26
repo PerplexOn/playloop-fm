@@ -53,6 +53,22 @@
 #ifndef FELUCCA_UAC_AS_FIRST
 #define FELUCCA_UAC_AS_FIRST 0
 #endif
+#ifndef FELUCCA_UAC_MIDI_LAST
+#define FELUCCA_UAC_MIDI_LAST 0
+#endif
+#ifndef FELUCCA_UAC_IAD
+#define FELUCCA_UAC_IAD 0
+#endif
+#if !FELUCCA_UAC
+#undef FELUCCA_UAC_MIDI_LAST
+#define FELUCCA_UAC_MIDI_LAST 0
+#undef FELUCCA_UAC_IAD
+#define FELUCCA_UAC_IAD 0
+#endif
+#if FELUCCA_UAC_MIDI_LAST                 /* the collection follows the interfaces: the streams come first anyway */
+#undef FELUCCA_UAC_AS_FIRST
+#define FELUCCA_UAC_AS_FIRST 0
+#endif
 #if !FELUCCA_UAC
 #undef FELUCCA_UAC_48K
 #define FELUCCA_UAC_48K 0
@@ -341,7 +357,14 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
  * next look-up runs past the shortened list, the parser gives up before the audio streaming interface and no
  * audio device appears (MIDI still works). Listed last, MIDI is dropped at the end of the walk. The class spec
  * gives the order no meaning (Linux takes each listed interface on its own). 0 (the default): MIDI first. */
-#if FELUCCA_UAC_AS_FIRST
+/* FELUCCA_UAC_MIDI_LAST (backported from felucca-bsp, Felucca 1.8: fm1-loom#7, Felucca #67): the interfaces in
+ * the order audio control, audio streaming (in, out), MIDI, and the collection likewise. With MIDI streaming as
+ * interface 1, between audio control and audio streaming, Apple's audio driver of macOS 13-15 shows no audio device;
+ * Felucca and the stock firmware, which iOS takes as an audio device, put the streams right after audio control. */
+#if FELUCCA_UAC_MIDI_LAST
+#define AC_COLL2(a) (a) + 1, (a) + 2
+#define AC_COLL3(a) (a) + 1, (a) + 2, (a) + 3
+#elif FELUCCA_UAC_AS_FIRST
 #define AC_COLL2(a) (a) + 2, (a) + 1
 #define AC_COLL3(a) (a) + 2, (a) + 3, (a) + 1
 #else
@@ -395,7 +418,11 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
     5, 0x25, 1, 1, 1,                                                                                \
     9, 5, 0x81, 2, 64, 0, 0, 0, 0,                                                                   \
     5, 0x25, 1, 1, 3,
+#if FELUCCA_UAC_MIDI_LAST
+#define D_AUDIO(a) D_AC(a) D_AS((a) + 1) D_ASO((a) + 2) D_MIDI((a) + 1 + FELUCCA_UAC + FELUCCA_UAC_OUT)
+#else
 #define D_AUDIO(a) D_AC(a) D_MIDI((a) + 1) D_AS((a) + 2) D_ASO((a) + 3)   /* audio + MIDI from interface a */
+#endif
 #define AUD_NIF (2 + FELUCCA_UAC + FELUCCA_UAC_OUT)
 #define AUD_LEN (92 + (63 + FMT_LEN) * FELUCCA_UAC + 74 * FELUCCA_UAC_OUT)
 #define D_CDC(c)                                                                                     \
@@ -411,15 +438,21 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
     7, 5, 0x83, 2, 64, 0, 0,                               /* EP3 IN bulk */
 #define CDC_LEN 66                                         /* with its IAD */
 #define BCD_LO(cdc) (0x10 * (FELUCCA_UAC + FELUCCA_UAC_48K) + 0x40 * FELUCCA_UAC_OUT + 0x08 * FELUCCA_UAC_AS_FIRST + \
-                     ((cdc) ? 0x01 + 2 * FELUCCA_USB_LAYOUT : 0))
+                     0x80 * FELUCCA_UAC_MIDI_LAST + ((cdc) ? 0x01 + 2 * FELUCCA_USB_LAYOUT : 0))
+#define BCD_HI (0x03 + 2 * FELUCCA_UAC_IAD)   /* (+2.00 the IAD without the console, as felucca-bsp) */
 #define D_DEV(bcdusb, cls, sub, proto, cdc)                                                          \
     18, 1, (bcdusb) & 0xFF, (bcdusb) >> 8, (cls), (sub), (proto), 64, 0x09, 0x12, FELUCCA_USB_PID & 0xFF, \
-    FELUCCA_USB_PID >> 8, BCD_LO(cdc), 0x03, 1, 2, 0, 1
+    FELUCCA_USB_PID >> 8, BCD_LO(cdc), BCD_HI, 1, 2, 0, 1
 
 /* without the console (FELUCCA_CDC=0, or usb_cdc_on = 0): class 0, no IAD, as a plain USB-MIDI / audio device */
-#define CFG_LEN_PLAIN (9 + AUD_LEN)
+#define CFG_LEN_PLAIN (9 + 8 * FELUCCA_UAC_IAD + AUD_LEN)
+#if FELUCCA_UAC_IAD   /* an IAD over the audio function: misc / IAD (EF 02 01, USB 2.00), as Felucca with its console */
+static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0200, 0xEF, 0x02, 0x01, 0)};
+static const uint8_t CFG_DESC_PLAIN[] = {D_CFG(CFG_LEN_PLAIN, AUD_NIF), D_IAD(0, AUD_NIF, 1, 1, 0), D_AUDIO(0)};
+#else
 static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0110, 0, 0, 0, 0)};
 static const uint8_t CFG_DESC_PLAIN[] = {D_CFG(CFG_LEN_PLAIN, AUD_NIF), D_AUDIO(0)};
+#endif
 typedef char cfg_plain_len_ok[sizeof CFG_DESC_PLAIN == CFG_LEN_PLAIN ? 1 : -1];
 #if FELUCCA_CDC
 #define CFG_LEN (9 + 8 + AUD_LEN + CDC_LEN)
@@ -459,8 +492,13 @@ static uint8_t usb_cdc_on = FELUCCA_CDC_DEFAULT != 0;      /* the console is pre
 #define USB_CDC_ON 0
 #define AUD_IF 0u
 #endif
+#if FELUCCA_UAC_MIDI_LAST
+#define UAC_AS_IF (AUD_IF + 1u)
+#define UAC_ASO_IF (AUD_IF + 2u)            /* the output stream (FELUCCA_UAC_OUT) */
+#else
 #define UAC_AS_IF (AUD_IF + 2u)
 #define UAC_ASO_IF (AUD_IF + 3u)            /* the output stream (FELUCCA_UAC_OUT) */
+#endif
 static const uint8_t STR0[4] = {4, 3, 0x09, 0x04};
 static const uint8_t STR1[] = {42, 3, 'H', 0, 0xFC, 0, 'g', 0, 'e', 0, 'l', 0, 't', 0, 'o', 0, 'n', 0, ' ', 0, 'I', 0,
                                'n', 0, 's', 0, 't', 0, 'r', 0, 'u', 0, 'm', 0, 'e', 0, 'n', 0, 't', 0, 's', 0};

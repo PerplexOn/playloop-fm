@@ -15,7 +15,13 @@
 #define FELUCCA_UAC 1                /* USB audio in on the computer: record PlayLoop over the cable (44.1 kHz) */
 #endif
 #define FELUCCA_UAC_48K 0            /* (48 kHz needs Felucca's generated FIR: 44.1 only) */
-#define FELUCCA_UAC_AS_FIRST 1       /* the order older macOS needs (Felucca #67) */
+#define FELUCCA_UAC_MIDI_LAST 1      /* audio control, audio streaming, MIDI last: as Felucca 1.8 and the stock
+                                      * firmware (iOS shows no audio device with MIDI as interface 1; macOS 13-15
+                                      * neither, Felucca #67). bcdDevice 3.90: a host learns the new layout afresh */
+#ifndef FELUCCA_UAC_IAD
+#define FELUCCA_UAC_IAD 0            /* 1 (build.py --usb-iad, variant B): the audio function behind an IAD, misc / IAD
+                                      * device class, USB 2.00, as Felucca presents itself with its console */
+#endif
 #define FELUCCA_USB_PRODUCT "PlayLoop FM"
 #define FM1_CRASH_CTX_N 1u
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
