@@ -1092,11 +1092,6 @@ static void fx_anim(int fx, int x, int y, float b, int fg)
 
 static float fx_beats(void) { return pl_u2f(now_ms) * (float)S.bpm / 60000.0f; }
 
-static const char *const FXINFO[16] = {
-    "Loops a slice of the beat", "Ratchets every hit", "Drops an octave, slow tape", "Drops hits by chance",
-    "Plays slices backwards", "Tape stop, braking down", "Echoes the beat back", "A spraying feedback delay",
-    "Low- or high-pass filter", "A filter sweeping", "Bit crush, gritty", "Hard fuzz",
-    "Ring modulation", "Frequency modulation", "Shifts the pitch", "Morphs every sound"};
 
 /* an effect held: the whole screen is its scene, its name, what it does */
 static void draw_fx_layer(void)
@@ -1113,25 +1108,22 @@ static void draw_fx_layer(void)
     for (yy = 0; yy < 24; yy++)
         for (xx = 0; xx < 24; xx++) pix[yy][xx] = (g_fb[yy * GSTRIDE + (xx >> 3)] >> (7 - (xx & 7))) & 1u;
     g_fill(0, 0, GW, GH, C_INK);
-    g_caps(FXNAME[fx], 12, 12, 4, C_PAPER);
-    if (n > 1) { g_fmt(b, sizeof b, "+%d", n - 1); g_caps_r(b, GW - 12, 16, 2, C_PAPER); }
-    for (yy = 0; yy < 24; yy++)
+    g_caps(FXNAME[fx], 8, 8, 4, C_PAPER);
+    if (n > 1) { g_fmt(b, sizeof b, "+%d", n - 1); g_caps_r(b, GW - 8, 12, 2, C_PAPER); }
+    for (yy = 0; yy < 24; yy++)                        /* the scene, 7 times: 6 x 6 dots, as big as it goes */
         for (xx = 0; xx < 24; xx++)
-            if (pix[yy][xx]) g_fill(60 + xx * 5, 44 + yy * 5, 4, 4, C_PAPER);
+            if (pix[yy][xx]) g_fill(36 + xx * 7, 33 + yy * 7, 6, 6, C_PAPER);
     {   /* what KNOB 4 does to it, right now */
         char lab[20], val[24];
         pl_strncpy(lab, FXDEF[fx].label, sizeof lab);
         upcase(lab);
         fx_text(fx, val, sizeof val);
         upcase(val);
-        g_caps("KNOB 4", 12, 170, 1, C_PAPER);
-        g_caps(lab, 12, 180, 2, C_PAPER);
-        g_caps_r(val, GW - 12, 172, 3, C_PAPER);
-        g_rect(12, 196, GW - 24, 8, C_PAPER);
-        g_fill(14, 198, (int)((GW - 28) * pl_clampf(S.fxamt[fx], 0, 1) + 0.5f), 4, C_PAPER);
-        g_text(ui_rec_armed() ? "Recording into the pattern" : FXINFO[fx], 12, 210, C_PAPER);
+        g_caps(lab, 8, 209, 2, C_PAPER);
+        g_caps_r(val, GW - 8, 206, 3, C_PAPER);
+        g_rect(8, 225, GW - 16, 8, C_PAPER);
+        g_fill(10, 227, (int)((GW - 20) * pl_clampf(S.fxamt[fx], 0, 1) + 0.5f), 4, C_PAPER);
     }
-    g_hazard(0, GH - 6, GW, 6);
 }
 
 /* ---- the effects: one cell each, as the white keys read; under the name, its lane of the pattern */
