@@ -595,6 +595,8 @@ static void two_lines(const char *name, int y, int maxsc)   /* a name, as big as
     } else g_caps(name, 12, y, 2, C_PAPER);
 }
 
+static void scene_big(int fx, int y0);
+
 static void draw_layer(int kind)
 {
     static int last;
@@ -617,14 +619,12 @@ static void draw_layer(int kind)
         g_disc(GW - 24, off + 167, on ? 9 : 4, C_PAPER);
         g_text("Turn SELECT", 12, off + 214, C_PAPER);
     } else if (kind == 2) {                            /* morph */
-        g_caps("MORPH", 12, off + 14, 3, C_PAPER);
+        scene_big(15, off + 16);                       /* the morph scene, big; the amount under it, no words */
+        g_fill(0, off, GW, 16, C_INK);
         g_fmt(b, sizeof b, "%d%%", (int)(S.morph * 100.0f + 0.5f));
-        g_caps_c(b, GW / 2, off + 52, g_caps_w(b, 11) <= GW - 24 ? 11 : 9, C_PAPER);
-        g_rect(12, off + 140, GW - 24, 12, C_PAPER);
-        g_fill(14, off + 142, (int)((GW - 28) * S.morph + 0.5f), 8, C_PAPER);
-        g_text("Every sound blends", 12, off + 166, C_PAPER);
-        g_text("towards its target", 12, off + 180, C_PAPER);
-        g_text("Turn ALGORITHM", 12, off + 214, C_PAPER);
+        g_caps_r(b, GW - 8, off + 200, 3, C_PAPER);
+        g_rect(8, off + 222, GW - 16, 10, C_PAPER);
+        g_fill(10, off + 224, (int)((GW - 20) * S.morph + 0.5f), 6, C_PAPER);
     } else {                                           /* a sound browsed */
         int snd = CH[Q.cur].last.snd & 3;
         g_fmt(b, sizeof b, "SOUND %c%d", TRK[Q.cur], snd + 1);
@@ -1093,26 +1093,32 @@ static void fx_anim(int fx, int x, int y, float b, int fg)
 static float fx_beats(void) { return pl_u2f(now_ms) * (float)S.bpm / 60000.0f; }
 
 
-/* an effect held: the whole screen is its scene, its name, what it does */
-static void draw_fx_layer(void)
+/* a scene blown up 7 times (6 x 6 dots) onto an ink screen: drawn 1:1 in the top corner, read back */
+static void scene_big(int fx, int y0)
 {
     static uint8_t pix[24][24];
-    int fx = Q.focus_fx, i, n = 0, xx, yy;
-    char b[8];
-    for (i = 0; i < NFX; i++) n += Q.fx_live[i] != 0;
-    if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) for (fx = 0; fx < NFX && !Q.fx_live[fx]; fx++) {}
-    if (fx >= NFX) return;
-    /* the scene at 1:1 in a corner that is about to be painted over, read back, then blown up */
+    int xx, yy;
     g_fill(0, 0, 24, 24, C_PAPER);
     fx_anim(fx, 0, 0, fx_beats(), C_INK);
     for (yy = 0; yy < 24; yy++)
         for (xx = 0; xx < 24; xx++) pix[yy][xx] = (g_fb[yy * GSTRIDE + (xx >> 3)] >> (7 - (xx & 7))) & 1u;
     g_fill(0, 0, GW, GH, C_INK);
+    for (yy = 0; yy < 24; yy++)
+        for (xx = 0; xx < 24; xx++)
+            if (pix[yy][xx]) g_fill(36 + xx * 7, y0 + yy * 7, 6, 6, C_PAPER);
+}
+
+/* an effect held: the whole screen is its scene, its name, what it does */
+static void draw_fx_layer(void)
+{
+    int fx = Q.focus_fx, i, n = 0;
+    char b[8];
+    for (i = 0; i < NFX; i++) n += Q.fx_live[i] != 0;
+    if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) for (fx = 0; fx < NFX && !Q.fx_live[fx]; fx++) {}
+    if (fx >= NFX) return;
+    scene_big(fx, 33);
     g_caps(FXNAME[fx], 8, 8, 4, C_PAPER);
     if (n > 1) { g_fmt(b, sizeof b, "+%d", n - 1); g_caps_r(b, GW - 8, 12, 2, C_PAPER); }
-    for (yy = 0; yy < 24; yy++)                        /* the scene, 7 times: 6 x 6 dots, as big as it goes */
-        for (xx = 0; xx < 24; xx++)
-            if (pix[yy][xx]) g_fill(36 + xx * 7, 33 + yy * 7, 6, 6, C_PAPER);
     {   /* what KNOB 4 does to it, right now */
         char lab[20], val[24];
         pl_strncpy(lab, FXDEF[fx].label, sizeof lab);
