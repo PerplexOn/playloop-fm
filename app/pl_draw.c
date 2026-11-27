@@ -792,6 +792,42 @@ static void page_title(char *b, int n)
     else pl_strncpy(b, page_name(U.page), (size_t)n);
 }
 
+/* ---- motion: the steps move with the music. A step that plays punches out into its gaps for a moment
+ * (harder the louder it is), its value square dips and springs back, the playhead's frame closes in.
+ * The playhead on an empty step is a band of stripes running. Each track's tab in the rail pulses on
+ * its own hits. All of it is an instant attack and a short decay: it follows the drums, it never
+ * lingers. */
+static uint32_t hit_t[STEPS], trk_hit[NTRK];
+static float hit_lv[STEPS], trk_lv[NTRK];
+
+static void watch_hits(void)
+{
+    static int last[NTRK] = {-1, -1, -1, -1};
+    int t;
+    for (t = 0; t < NTRK; t++) {
+        int h = Q.playing ? CH[t].shown : -1;
+        if (h != last[t] && h >= 0 && h < STEPS) {
+            const step_t *st = &S.pat[Q.cur_slot].t[t].s[h];
+            if (st->on && !CH[t].mute && !ch_silent(t)) {
+                float lv = 0.45f + 0.55f * (float)(st->vol - 1) / 7.0f;
+                trk_hit[t] = now_ms; trk_lv[t] = lv;
+                if (t == Q.cur) { hit_t[h] = now_ms; hit_lv[h] = lv; }
+            }
+        }
+        last[t] = h;
+    }
+}
+
+static float decay(uint32_t at, float ms) { uint32_t d = now_ms - at; return d > (uint32_t)(ms * 5.0f) ? 0.0f : pl_expf(-(float)d / ms); }
+
+static void stripes_running(int x, int y, int w, int h)   /* the hazard band, moving left, one step a frame */
+{
+    int r, c, ph = (int)(now_ms / 40u);
+    for (r = 0; r < h; r++)
+        for (c = 0; c < w; c++)
+            if (((c + r + ph) / 3) % 2 == 0) g_pixel(x + c, y + r, C_INK);
+}
+
 /* ---- the step pages: one cell per step of the current track */
 static void draw_cell(int s, const track_t *tr, int head, int silent)
 {
@@ -806,16 +842,23 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
     if (st->on && U.pop[s] >= 0) {
         int bi, ins = U.pop[s] < 4 ? (3 - U.pop[s]) * 3 : 0;
         float f = lane_frac(st, &bi);
+        float e = decay(hit_t[s], 70.0f) * hit_lv[s];
+        int pu = (int)(2.0f * e + 0.5f);               /* the punch: into the gaps, 2 px at most */
+        uint32_t dt = now_ms - hit_t[s];
         if (ins) { g_fill(x + ins, y + ins, CW - 2 * ins, CHT - 2 * ins, C_INK); return; }   /* the pop */
         if (silent) { g_rect(x, y, CW, CHT, C_INK); g_dither(x + 1, y + 1, CW - 2, CHT - 2); }
-        else g_fill(x, y, CW, CHT, C_INK);
-        g_notch(x, y, CW, 8, -1);
+        else g_fill(x - pu, y - pu, CW + 2 * pu, CHT + 2 * pu, C_INK);
+        g_notch(x - pu, y - pu, CW + 2 * pu, 8 + pu, -1);
         if (U.page == PG_SOUND) {                      /* the sound slot, as a digit */
             char d[2] = {(char)('1' + (st->snd & 3)), 0};
             g_caps_c(d, x + CW / 2, y + CHT / 2 - 7, 3, C_PAPER);
         } else {   /* the page's value: a paper square that travels up (pitch: from the middle up or down) */
             int my = bi ? y + CHT / 2 - 4 - (int)(f * (CHT / 2 - 10))
                         : y + CHT - 13 - (int)(f * (CHT - 21) + 0.5f);
+            if (dt < 500u) {                           /* the square dips on the hit and springs back */
+                float k = (float)dt / 1000.0f;
+                my += (int)(4.0f * hit_lv[s] * pl_expf(-k / 0.09f) * pl_cosf(k * 6.2832f * 7.0f) + 0.5f);
+            }
             int mx = x + CW / 2 - 4 + (U.page == PG_GROOVE ? st->pan * 3 : 0);
             g_fill(mx, my, 8, 8, C_PAPER);
         }
@@ -826,11 +869,14 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
         }
         if (st->rat > 1) { int k; for (k = 0; k < st->rat; k++) g_fill(x + 4 + k * 4, y + 3, 2, 4, C_PAPER); }
         if (st->met > 1) g_tri(x, y + CHT - 9, x, y + CHT - 1, x + 8, y + CHT - 1, C_PAPER);
-        if (head) g_frame(x + 4, y + 4, CW - 8, CHT - 8, 2, C_PAPER);   /* the playhead: a paper frame inside */
+        if (head) {                                    /* the playhead: a paper frame, closing in after the hit */
+            int in = 5 - (int)(3.0f * decay(hit_t[s], 90.0f) + 0.5f);
+            g_frame(x + in, y + in, CW - 2 * in, CHT - 2 * in, 2, C_PAPER);
+        }
     } else {
         g_rect(x, y, CW, CHT, C_INK);
         g_notch(x, y, CW, 8, C_INK);
-        if (head) g_hazard(x + 3, y + 11, CW - 6, CHT - 14);
+        if (head) stripes_running(x + 3, y + 11, CW - 6, CHT - 14);
         else if (U.ghost[s] < 5) { int g = U.ghost[s] * 4; g_dither(x + 2 + g, y + 2 + g, CW - 4 - 2 * g, CHT - 4 - 2 * g); }
     }
 }
@@ -839,6 +885,7 @@ static void cursor_brackets(int s, int t) { int x, y; cell_xy(s, &x, &y); g_brac
 
 static void draw_steps(void)
 {
+    watch_hits();
     const track_t *tr = &S.pat[Q.cur_slot].t[Q.cur];
     int s, head = Q.playing ? CH[Q.cur].shown : -1, silent = ch_silent(Q.cur);
     for (s = 0; s < STEPS; s++) draw_cell(s, tr, s == head, silent);
@@ -1275,6 +1322,11 @@ static void draw_rail(void)
                                g_line(RAIL_X + 5, y + CHT - 5, RAIL_X + RAIL_W - 4, y + 4, fg); }
         else if (ch_silent(i)) g_line(RAIL_X + 4, y + CHT - 5, RAIL_X + RAIL_W - 5, y + 4, fg);
         if (U.pad_flash[i] > 0) g_fill(RAIL_X + 2, y + 2, RAIL_W - 4, CHT - 4, C_XOR);
+        {   /* the track's hits: a bar along the bottom of its tab, as long as the hit is loud, fading */
+            float e = decay(trk_hit[i], 110.0f) * trk_lv[i];
+            int bw = (int)((RAIL_W - 10) * e + 0.5f);
+            if (bw > 1) g_fill(RAIL_X + RAIL_W / 2 - bw / 2, y + CHT - 7, bw, 3, fg);
+        }
     }
 }
 
