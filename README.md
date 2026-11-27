@@ -26,7 +26,7 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 | ALGORITHM | alle Sounds in Richtung ihrer Morph-Ziele überblenden |
 | PRESETS | durch die Sound-Bank blättern (Factory, dann eigene) |
 | OCT− / OCT+ | Seite zurück / vor; beide zusammen: Hilfe (4 Seiten) |
-| HOME halten | Seitenübersicht (4×4): KNOB 1 wählt, HOME loslassen springt hin (oder eine weiße Taste) |
+| HOME halten | Seitenübersicht (4×4): SELECT wählt, HOME loslassen springt hin (oder eine weiße Taste) |
 | PLAY / REC | Start/Stop, Aufnahme |
 | FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite |
 

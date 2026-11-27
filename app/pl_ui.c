@@ -175,10 +175,14 @@ void ui_init(void)
 static void go_page(int p)
 {
     if (p == U.page) return;
-    if (!U.help) {                                     /* the shown page slides out, the new one in */
-        draw_slide_begin();
-        U.page_slide = p > U.page ? 1 : -1;
-        U.slide_t0 = now_ms;
+    {   /* the two pages of one button (LFO, GLO, SEQ) slide; every other change is a cut */
+        int ta, tb;
+        const char *ba = page_button(U.page, &ta), *bb = page_button(p, &tb);
+        if (!U.help && !U.nav && ta == 2 && tb == 2 && ba == bb) {
+            draw_slide_begin();
+            U.page_slide = p > U.page ? 1 : -1;
+            U.slide_t0 = now_ms;
+        } else U.page_slide = 0;
         U.hdr_focus_t = now_ms;                       /* the header shows the new page's name, big */
     }
     U.page = p;
@@ -762,8 +766,8 @@ static void button_up(int b, uint32_t held)
 
 static void help_input(uint32_t bp, uint32_t kp)
 {
-    if (bp & (1u << B_OCTUP)) U.help = U.help % 4 + 1;
-    else if (bp & (1u << B_OCTDN)) U.help = (U.help + 2) % 4 + 1;
+    if (bp & (1u << B_OCTUP)) U.help = U.help % 5 + 1;
+    else if (bp & (1u << B_OCTDN)) U.help = (U.help + 3) % 5 + 1;
     else if (bp || kp) U.help = 0;
     U.full_redraw = 1;
 }
@@ -812,9 +816,9 @@ void ui_frame(const pl_input_t *in)
         kp = 0;
     }
 
-    if (U.nav) {                                      /* the page map, as on the Playdate: HOME held, KNOB 1 picks,
+    if (U.nav) {                                      /* the page map, as on the Playdate: HOME held, SELECT picks,
                                                        * letting go of HOME goes there (a white key: at once) */
-        int d = in->enc[E_K1];
+        int d = in->enc[E_SELECT];
         while (d > 0) { do U.nav_sel = (U.nav_sel + 1) & 15; while (NAV_SLOT[U.nav_sel] == NAV_EMPTY); d--; }
         while (d < 0) { do U.nav_sel = (U.nav_sel + 15) & 15; while (NAV_SLOT[U.nav_sel] == NAV_EMPTY); d++; }
         if ((br & (1u << B_HOME)) || !((in->buttons >> B_HOME) & 1u)) nav_go(U.nav_sel);
@@ -923,7 +927,7 @@ void ui_frame(const pl_input_t *in)
     {
         uint32_t bk = 0;
         for (i = 0; i < NBK; i++) bk |= 1u << BLACK_KEY[i];
-        if ((in->keys & bk) || ((in->buttons >> B_FX) & 1u)) U.ks_focus_t = now_ms;
+        if (in->keys & bk) U.ks_focus_t = now_ms;
     }
 
 rest:
