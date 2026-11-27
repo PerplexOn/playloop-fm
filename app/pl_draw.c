@@ -70,7 +70,6 @@ static void draw_header_h(int hh)
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
     else pl_strncpy(b, page_name(U.page), sizeof b);
-    pips(19 + g_caps_w(b, 2) + 5, ty + 3, C_PAPER);
     g_caps(b, 19, ty, 2, C_PAPER);
     /* right: transport, pattern, tempo */
     x = GW - 4;
@@ -588,9 +587,7 @@ static void draw_layer(int kind)
     static uint32_t t0;
     char b[40];
     int off = 0;
-    if (kind != last) { if (!last) t0 = now_ms; last = kind; }
-    {   float t = pl_u2f(now_ms - t0) / 180.0f;
-        if (t < 1.0f) { float e = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t); off = (int)((1.0f - e) * GH + 0.5f); } }
+    (void)last; (void)t0;                              /* (it just appears) */
     g_clip(0, off, GW, GH - off);
     g_fill(0, off, GW, GH, C_INK);
     if (kind == 1) {                                   /* tempo */
@@ -719,7 +716,7 @@ static void draw_help(void)
 #define HH 16
 #define GX 3
 #define GY 19
-#define CW 44
+#define CW g_cw                              /* 44 beside the track rail, 55 without it */
 #define CHT 42
 #define GP 4
 #define ROW_W (4 * CW + 3 * GP)
@@ -728,7 +725,7 @@ static void draw_help(void)
 #define BAND_X 3
 #define BAND_Y 203
 #define BAND_H 34
-#define BAND_W ROW_W
+#define BAND_W 188
 #define BAND_MS 160u
 
 static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
@@ -736,19 +733,37 @@ static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERS
 static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_CHN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
                                                  IC_PAT, IC_SNG, IC_LIB, IC_CHN};
 
+static int g_cw = 44;
+
+/* the track rail only where you program the sequencer; elsewhere the grid takes the whole width */
+static int rail_page(void)
+{
+    switch (U.page) {
+    case PG_STEP: case PG_PITCH: case PG_GROOVE: case PG_TRACK: case PG_SOUND: case PG_RANDOM: return !U.nav;
+    default: return 0;
+    }
+}
+
 static void cell_xy(int s, int *x, int *y) { *x = GX + (s % 4) * (CW + GP); *y = GY + (s / 4) * (CHT + GP); }
 static int row_y(int r) { return GY + r * (CHT + GP); }
 
-/* a button with two jobs: two pips. A pair of pages: the one you are on is filled. A second press that
- * does something here: the first filled, the second open. */
+/* pages that share a button: one pip each, centred in the header, the one you are on filled (LFO, GLO, SEQ:
+ * two; EDIT: the five synth rows). They stay put whatever the page is called. */
 static void pips(int x, int y, int fg)
 {
-    int twice, i;
-    page_button(U.page, &twice);
-    if (!twice) return;
-    i = twice == 2 && (U.page == PG_TRACK || U.page == PG_SETUP || U.page == PG_SONG);
-    if (i) { g_rect(x, y, 4, 4, fg); g_fill(x + 6, y, 4, 4, fg); }
-    else { g_fill(x, y, 4, 4, fg); g_rect(x + 6, y, 4, 4, fg); }
+    int n = 0, at = 0, i;
+    (void)x;
+    switch (U.page) {
+    case PG_GROOVE: case PG_MIX: case PG_PATTERN: n = 2; at = 0; break;
+    case PG_TRACK: case PG_SETUP: case PG_SONG: n = 2; at = 1; break;
+    case PG_SYNTH: n = 5; at = U.sub; break;
+    default: return;
+    }
+    x = GW / 2 - (n * 7 - 3) / 2;
+    for (i = 0; i < n; i++) {
+        if (i == at) g_fill(x + i * 7, y, 4, 4, fg);
+        else g_rect(x + i * 7, y, 4, 4, fg);
+    }
 }
 
 static void draw_top(const char *title, int with_pips)
@@ -757,7 +772,7 @@ static void draw_top(const char *title, int with_pips)
     int x = GW - 4;
     g_fill(0, 0, GW, HH, C_INK);
     g_caps(title, 4, 3, 2, C_PAPER);
-    if (with_pips) pips(4 + g_caps_w(title, 2) + 5, 6, C_PAPER);
+    if (with_pips) pips(0, 6, C_PAPER);
     if (Q.playing) g_tri(x - 8, 3, x - 8, 12, x, 7, C_PAPER);
     else g_fill(x - 8, 4, 8, 8, C_PAPER);
     if (ui_rec_armed() && (frame / 12) % 2 == 0) g_disc(x - 15, 7, 3, C_PAPER);
@@ -852,10 +867,8 @@ static void draw_fx_grid(void)
         if (live || shown) g_fill(x, y, CW, CHT, C_XOR);
         if (U.page == PG_FX && i == Q.focus_fx) cursor_brackets(i, 2);
     }
-    if (U.page == PG_FX) {                             /* the row the knobs bend: a pointer at its end */
-        int y = row_y(U.fx_row) + CHT / 2;
-        g_tri(RAIL_X - 1, y - 4, RAIL_X - 1, y + 4, RAIL_X - 4, y, C_INK);
-    }
+    if (U.page == PG_FX)                               /* the row the knobs bend: a heavier frame */
+        for (i = U.fx_row * 4; i < U.fx_row * 4 + 4; i++) { int x, y; cell_xy(i, &x, &y); g_frame(x, y, CW, CHT, 2, C_INK); }
     if (ui_rec_armed() && (frame / 15) % 3 != 0) g_frame(GX - 2, GY - 2, ROW_W + 4, 4 * CHT + 3 * GP + 4, 1, C_INK);
 }
 
@@ -1054,18 +1067,11 @@ static void draw_rail(void)
     }
 }
 
-/* ---- the corner: where you are, the page's icon (and its pips); it beats while playing */
+/* ---- the corner: where you are, the page's icon */
 static void draw_corner(void)
 {
-    int x = RAIL_X, y = BAND_Y, twice, fg;
-    uint32_t now = eng_now(), sp = pl_f2u(seq_step_samples());
-    int beat = Q.playing && (int32_t)(now - Q.beat_at) >= 0 && now - Q.beat_at < sp;
-    fg = beat ? C_INK : C_PAPER;
-    g_fill(x, y, RAIL_W, BAND_H, beat ? C_PAPER : C_INK);
-    if (beat) g_rect(x, y, RAIL_W, BAND_H, C_INK);
-    page_button(U.page, &twice);
-    g_icon(ICONS[U.page], 12, x + (RAIL_W - 24) / 2, y + (twice ? 2 : (BAND_H - 24) / 2), 2, fg);
-    pips(x + RAIL_W / 2 - 5, y + BAND_H - 6, fg);
+    g_fill(RAIL_X, BAND_Y, RAIL_W, BAND_H, C_INK);
+    g_icon(ICONS[U.page], 12, RAIL_X + (RAIL_W - 24) / 2, BAND_Y + (BAND_H - 24) / 2, 2, C_PAPER);
 }
 
 /* ---- the band: one thing at a time */
@@ -1300,9 +1306,9 @@ void ui_draw(void)
     g_clear(C_PAPER);
     zone_on = 1;
     if (U.nav) {
+        g_cw = 55;
         draw_top("ALL PAGES", 0);
         draw_nav();
-        draw_rail();
         draw_band(100 + U.nav_sel);
         g_fill(RAIL_X, BAND_Y, RAIL_W, BAND_H, C_INK);      /* the corner: the way out */
         g_caps_c("LET", RAIL_X + RAIL_W / 2, BAND_Y + 5, 1, C_PAPER);
@@ -1310,6 +1316,7 @@ void ui_draw(void)
         draw_overlay();
         return;
     }
+    g_cw = rail_page() ? 44 : 55;
     page_title(t, sizeof t);
     draw_top(t, 1);
     switch (U.page) {
@@ -1320,7 +1327,7 @@ void ui_draw(void)
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
     default: if (ui_fx_held()) draw_fx_grid(); else draw_steps();
     }
-    draw_rail();
+    if (rail_page()) draw_rail();
     draw_band(band_kind());
     draw_corner();
     if (U.page_slide) draw_slide();
