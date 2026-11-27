@@ -230,6 +230,21 @@ int main(int argc, char **argv)
             ui_mark_dirty();
             printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
         }
+        else if (!strcmp(cmd, "pat")) {           /* the notes of patterns 1 and 2 (K S H P), and what plays */
+            int sl, t, st;
+            printf("t=%u slot=%d song_pos=%d |", ms, Q.cur_slot, Q.song_pos);
+            for (sl = 0; sl < 2; sl++) {
+                printf(" P%d:", sl + 1);
+                for (t = 0; t < 4; t++) {
+                    unsigned m = 0;
+                    for (st = 0; st < 16; st++) if (S.pat[sl].t[t].s[st].on) m |= 1u << st;
+                    printf(" %04x/%d", m, S.pat[sl].t[t].len);
+                }
+            }
+            printf(" | pos:");
+            for (t = 0; t < 4; t++) printf(" %d", CH[t].pos);
+            printf(" tick%%16=%u\n", Q.tick_count % 16u);
+        }
         else if (!strcmp(cmd, "stat")) printf("t=%u playing=%d page=%d slot=%d bpm=%d peak=%.3f erases=%d play_erases=%d rt=%d bg=%d dirty=%d toast='%s'\n", ms, Q.playing, U.page,
                                             Q.cur_slot, S.bpm, (double)peak, erases, play_erases, rt_writes, U.bg, U.dirty, U.toast_on ? U.toast : "");
         else { fprintf(stderr, "bad line: %s\n", line); return 2; }

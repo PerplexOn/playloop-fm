@@ -357,7 +357,13 @@ static void tick(uint32_t t)
             Q.cur_slot = Q.queued;
             Q.queued = -1;
         }
-        if (Q.cur_slot != before) { Q.slot_pop = 0; seq_enter_slot(Q.cur_slot, before); }
+        if (Q.cur_slot != before) {
+            /* a new pattern starts every track on its step 1: tracks shorter than 16 (polymeter) run on
+             * within a pattern, but must not carry their offset into the next one */
+            for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; }
+            Q.slot_pop = 0;
+            seq_enter_slot(Q.cur_slot, before);
+        }
     }
 
     /* punch-in automation: record the held fx, erase, or play the lane back */
