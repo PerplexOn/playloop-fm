@@ -19,6 +19,8 @@
                                       * firmware (iOS shows no audio device with MIDI as interface 1; macOS 13-15
                                       * neither, Felucca #67). bcdDevice 3.90: a host learns the new layout afresh */
 #define FELUCCA_USB_PRODUCT "PLAYLOOP FM"
+#define FELUCCA_MIRROR 1             /* the screen on another device: rows as SysEx, behind the music (fm1_mirror.h) */
+#define MRQ 2048u                    /* its ring, bytes (a power of two; two whole rows at worst) */
 #define FM1_CRASH_CTX_N 1u
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #define HALF_FRAMES 128u             /* I2S half buffer: 2.9 ms (usb.c sizes its audio ring by it) */
@@ -43,6 +45,7 @@
 #include "pl_ui.h"
 #include "pl_gfx.h"
 #include "pl_port.h"
+#include "fm1_mirror.h"
 
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];

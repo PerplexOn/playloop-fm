@@ -6,3 +6,4 @@ host/cmp/*.o
 host/cmp/one
 host/cmp/bench
 __pycache__/
+host/mirror_test

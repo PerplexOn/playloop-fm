@@ -209,6 +209,7 @@ static inline uint16_t swap16(uint16_t c) { return (uint16_t)((c >> 8) | (c << 8
  * of drawing and sending, not their sum, and the main loop (the sequencer) never waits for the panel. */
 static uint8_t q_c0[GH / BAND], q_c1[GH / BAND], q_band[GH / BAND];
 static uint8_t q_n, q_at, q_ready;           /* boxes queued, the next to send, strip[q_sb] holds it */
+static uint8_t mir_dirty[GH / BAND];         /* the mirror: one bit per row still to send (BAND 8: a byte a band) */
 static uint8_t q_sb;
 
 static int lcd_done(void) { return (FM1_LCD_SPI_CON & 0x8000u) != 0u; }
@@ -272,6 +273,7 @@ static void lcd_begin(void)                  /* the canvas is a finished frame: 
                 }
         }
         if (c0 > c1) continue;
+        mir_dirty[band] = 0xFFu;             /* the mirror sends these rows again */
         for (y = y0; y < y0 + BAND; y++)
             for (c = c0; c <= c1; c++) fb_shown[y * GSTRIDE + c] = g_fb[y * GSTRIDE + c];
         q_band[q_n] = (uint8_t)band; q_c0[q_n] = (uint8_t)c0; q_c1[q_n] = (uint8_t)c1; q_n++;
@@ -308,6 +310,62 @@ static void lcd_solid(uint16_t c)            /* crash and update screens */
     lcd_window(0, 0, GW - 1u, GH - 1u);
     for (i = 0; i < GH / BAND; i++) lcd_data_wait(strip[0], GW * BAND * 2u);
     lcd_full = 1;
+}
+
+/* ------------------------------------------------------------ the mirror: the screen on another device */
+/* fm1_mirror.h has the format. While a viewer says hello (within MIR_HOLD_MS), the rows lcd_begin marked go out
+ * from fb_shown (the finished frame; only lcd_begin changes it) into felucca-bsp's mirror ring, which the USB poll
+ * sends after the notes and the installer's SysEx. A full ring: the row waits, nothing is lost. */
+static uint8_t mir_on;
+static uint32_t mir_seen, mir_next;
+static uint8_t mir_msg[MIR_ROW_MAX];
+
+static int mir_put(const uint8_t *b, uint32_t n)   /* a whole frame into the ring, or 0: no room */
+{
+    uint32_t w = mr_w, i;
+    if (!usb.config || MRQ - (w - mr_r) < n) return 0;
+    for (i = 0; i < n; i++) mr_q[(w + i) % MRQ] = b[i];
+    RING_PUBLISH();                          /* the bytes before the index: the poll sends whole frames */
+    mr_w = w + n;
+    return 1;
+}
+
+static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
+{
+    const uint8_t *p;
+    uint32_t n, i;
+    int r;
+    if (!ota_frame_get(&p, &n)) return;
+    r = mir_parse(p, n);
+    if (r == MIR_NONE) return;
+    ota_frame_done();
+    if (r == MIR_HELLO || r == MIR_HELLO_ALL) {
+        if (!mir_on || r == MIR_HELLO_ALL)
+            for (i = 0; i < sizeof mir_dirty; i++) mir_dirty[i] = 0xFFu;
+        mir_on = 1;
+        mir_seen = m;
+    } else if (r == MIR_INFO) {
+        (void)mir_put(mir_msg, mir_encode_info(mir_msg, plat_version(), sizeof mir_msg));
+    }
+}
+
+static void mir_pump(uint32_t m)             /* a few changed rows per pass */
+{
+    uint32_t k;
+    if (!mir_on) return;
+    if (!usb.config || m - mir_seen > MIR_HOLD_MS) { mir_on = 0; return; }
+    for (k = 0; k < 4u; k++) {
+        uint32_t i, y = 0;
+        for (i = 0; i < GH; i++) {
+            y = (mir_next + i) % GH;
+            if (!mir_dirty[y / BAND]) { i += BAND - 1u - y % BAND; continue; }   /* (a clean band at once) */
+            if (mir_dirty[y / BAND] & (1u << (y % BAND))) break;
+        }
+        if (i >= GH) return;
+        if (!mir_put(mir_msg, mir_encode_row(mir_msg, &fb_shown[y * GSTRIDE], y, pal_ink, pal_paper))) return;
+        mir_dirty[y / BAND] &= (uint8_t)~(1u << (y % BAND));
+        mir_next = (y + 1u) % GH;
+    }
 }
 
 #ifdef PL_DIAG
@@ -648,6 +706,7 @@ static void pl_fm1_main(void)
             bootguard.pending = 0;
             bootguard.failed = 0;
         }
+        mir_rx(m);                               /* a mirror viewer's hello (before the installer looks) */
         ota_service();                           /* the installer's handshake */
         if (usb.ota_req) {                       /* and its update: commits and resets, or comes back */
             usb.ota_req = 0;
@@ -665,6 +724,7 @@ static void pl_fm1_main(void)
             lcd_begin();
         } else {
             seq_schedule(0);
+            mir_pump(m);
         }
     }
 }

@@ -17,6 +17,7 @@ jobs:
           ./sim t_func.txt
           ./sim t_save0.txt > /dev/null && ./sim t_load.txt
           ./sim t_pages.txt > /dev/null
+          cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -o mirror_test mirror_test.c && ./mirror_test
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
         with:
