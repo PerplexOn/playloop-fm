@@ -103,7 +103,7 @@ static void reg_mark(int x, int y, int r)
 
 static void draw_frame(void)
 {
-    static const char *WORD = "PLAYLOOP", *TAG = "DRUM MACHINE FOR FM-1";
+    static const char *WORD = "PLAYLOOP", *TAG = "DRUM MACHINE\nFOR THE FM-1";   /* two lines: inside the wordmark's width */
     int i, step = f >= T_GROOVE ? (int)((f - T_GROOVE) / 2.0f) : -1;
     float m;
     if (step > 15) step = 15;
@@ -148,7 +148,10 @@ static void draw_frame(void)
             int n = (int)((f - (T_HIT + 20)) / 0.6f), len = (int)pl_strlen(TAG);
             if (n > 0) {
                 char t[32];
+                char *nl;
                 pl_strncpy(t, TAG, (size_t)(n < len ? n + 1 : len + 1));
+                for (nl = t; *nl && *nl != '\n'; nl++) {}
+                if (*nl) { *nl = 0; g_caps(nl + 1, wx, wy + 5 * ws + 28, 2, C_PAPER); }
                 g_caps(t, wx, wy + 5 * ws + 14, 2, C_PAPER);
             }
         }

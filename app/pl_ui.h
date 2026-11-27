@@ -50,6 +50,9 @@ typedef struct {
     int kb_page;
     float zh[3], zv[3];                  /* focus zones (header, knob bar, keystrip): heights on springs */
     uint32_t hdr_focus_t, kb_focus_t, ks_focus_t;   /* when each zone was last asked for */
+    int kb_last, bk_last;                /* the knob turned last, the black key pressed last */
+    int nav, nav_sel;                    /* the page map (HOME held): open, the slot picked */
+    uint32_t ov_t0;                      /* when the current full-screen layer came up */
     float meter_pk[4];                   /* peak hold */
     uint32_t meter_pk_t[4];
     float bpm_roll;
@@ -69,6 +72,12 @@ extern ui_t U;
 
 void ui_init(void);
 void ui_frame(const pl_input_t *in);
+enum { NAV_EMPTY = -1, NAV_TEMPO = -2, NAV_HELP = -3 };
+extern const int8_t NAV_SLOT[16];         /* the page map: a page, the tempo, the help, or nothing */
+const char *nav_info(int slot);           /* one line: what you do there */
+const char *page_button(int p, int *twice); /* the button that goes to p; *twice: 1 its second press, 2 a pair */
+const char *page_again(int p);            /* what pressing that button again does here, or "" */
+int ui_fx_held(void);                    /* the FX button is down */
 void ui_meter_feed(int r, float level);  /* a meter peak this frame: fast up, smooth fall, peak hold */
 void ui_spring(float *x, float *v, float target, float omega, float dt);
 void draw_slide_begin(void);              /* the shown frame becomes the page that slides out */     /* input, schedule, animate, draw */

@@ -27,6 +27,7 @@ static uint32_t both_at;                         /* OCT- and OCT+ both down sinc
 static int rec;                                  /* REC armed */
 static uint32_t undo_at;
 
+#define NAV_HOLD_MS 400u
 #define HOLD_MS 600u
 #define TAP_MS 450u
 
@@ -34,6 +35,88 @@ static const char *const PAGE_NAMES[NPAGES] = {
     "STEP", "PITCH", "GROOVE", "TRACK", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
     "LIBRARY", "SETUP"};
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
+
+/* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
+const int8_t NAV_SLOT[16] = {
+    PG_STEP, PG_PITCH, PG_GROOVE, PG_TRACK,
+    PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX,
+    PG_MIX, NAV_TEMPO, PG_SETUP, NAV_HELP,
+    PG_PATTERN, PG_SONG, PG_LIB, NAV_EMPTY,
+};
+
+const char *nav_info(int slot)
+{
+    switch (NAV_SLOT[slot & 15]) {
+    case PG_STEP: return "Level, ratchet, chance";
+    case PG_PITCH: return "The note of each step";
+    case PG_GROOVE: return "Swing delay and pan";
+    case PG_TRACK: return "Length, speed, solo";
+    case PG_SOUND: return "Pick and roll sounds";
+    case PG_SYNTH: return "Shape the sounds";
+    case PG_RANDOM: return "Roll grooves and kits";
+    case PG_FX: return "Hold effects, record";
+    case PG_MIX: return "Level, comp, drive, verb";
+    case NAV_TEMPO: return "Tempo and swing";
+    case PG_SETUP: return "Colours, USB, LEDs, sync";
+    case NAV_HELP: return "How it all works";
+    case PG_PATTERN: return "16 patterns, copy";
+    case PG_SONG: return "Chain patterns";
+    case PG_LIB: return "Save and load songs";
+    default: return "";
+    }
+}
+
+/* the buttons with two jobs: a pair of pages, or a second press that does something on its page */
+const char *page_button(int p, int *twice)
+{
+    *twice = 0;
+    switch (p) {
+    case PG_STEP: return "HOME";
+    case PG_PITCH: return "SCL";
+    case PG_GROOVE: *twice = 2; return "LFO";
+    case PG_TRACK: *twice = 2; return "LFO";
+    case PG_SOUND: *twice = 1; return "ENV";
+    case PG_SYNTH: *twice = 1; return "EDIT";
+    case PG_RANDOM: *twice = 1; return "ARP";
+    case PG_FX: return "FX";
+    case PG_MIX: *twice = 2; return "GLO";
+    case PG_SETUP: *twice = 2; return "GLO";
+    case PG_PATTERN: *twice = 2; return "SEQ";
+    case PG_SONG: *twice = 2; return "SEQ";
+    case PG_LIB: *twice = 1; return "SAVE";
+    default: return "";
+    }
+}
+
+const char *page_again(int p)
+{
+    switch (p) {
+    case PG_GROOVE: return "LFO again: Track";
+    case PG_TRACK: return "LFO again: Groove";
+    case PG_SOUND: return "ENV again: roll dice";
+    case PG_SYNTH: return "EDIT again: next row";
+    case PG_RANDOM: return "ARP again: roll";
+    case PG_MIX: return "GLO again: Setup";
+    case PG_SETUP: return "GLO again: Mix";
+    case PG_PATTERN: return "SEQ again: Song";
+    case PG_SONG: return "SEQ again: Patterns";
+    case PG_LIB: return "SAVE again: save";
+    case PG_STEP: return "Hold HOME: all pages";
+    default: return "";
+    }
+}
+
+static void go_page(int p);
+
+static void nav_go(int slot)
+{
+    int t = NAV_SLOT[slot & 15];
+    U.nav = 0;
+    U.full_redraw = 1;
+    if (t == NAV_TEMPO) { U.overlay = OV_TEMPO; U.overlay_until = now_ms + 2500u; }
+    else if (t == NAV_HELP) U.help = 1;
+    else if (t >= 0) go_page(t);
+}
 
 /* a critically damped spring (implicit, stable at any frame time): x chases target, v is its speed */
 void ui_spring(float *x, float *v, float target, float omega, float dt)
@@ -459,6 +542,7 @@ static void sound_pad(int n)
 /* ------------------------------------------------------------ keys */
 
 static int fx_mode(void) { return U.page == PG_FX || ((prev.buttons >> B_FX) & 1u); }
+int ui_fx_held(void) { return (prev.buttons >> B_FX) & 1u; }
 
 static void white_down(int w, int key)
 {
@@ -570,6 +654,7 @@ static void white_up(int w, int key, uint32_t held)
 static void black_down(int b, int key)
 {
     (void)key;
+    U.bk_last = b;
     if (b <= BK_P) track_pad(b);
     else if (b <= BK_S4) sound_pad(b - BK_S1);
     else if (b == BK_CLEAR) {
@@ -615,7 +700,7 @@ static void button_down(int b)
         rec = !rec;
         toast(rec ? (U.page == PG_FX ? "rec: hold fx" : "rec: play the pads") : "rec off");
         break;
-    case B_HOME: go_page(PG_STEP); break;
+    case B_HOME: break;                               /* on release: STEP; held: the page map */
     case B_SCL: go_page(PG_PITCH); break;
     case B_LFO: go_page(U.page == PG_GROOVE ? PG_TRACK : PG_GROOVE); break;
     case B_ENV:
@@ -664,6 +749,7 @@ static void button_down(int b)
 
 static void button_up(int b, uint32_t held)
 {
+    if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(PG_STEP);
     if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
     if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
@@ -726,12 +812,35 @@ void ui_frame(const pl_input_t *in)
         kp = 0;
     }
 
+    if (U.nav) {                                      /* the page map: KNOB 1 picks, HOME or a white key goes */
+        int d = in->enc[E_K1];
+        while (d > 0) { do U.nav_sel = (U.nav_sel + 1) & 15; while (NAV_SLOT[U.nav_sel] == NAV_EMPTY); d--; }
+        while (d < 0) { do U.nav_sel = (U.nav_sel + 15) & 15; while (NAV_SLOT[U.nav_sel] == NAV_EMPTY); d++; }
+        if (bp & (1u << B_HOME)) nav_go(U.nav_sel);
+        else if (bp) { U.nav = 0; U.full_redraw = 1; }
+        else if (kp)
+            for (i = 0; i < 16; i++)
+                if (((kp >> WHITE_KEY[i]) & 1u) && NAV_SLOT[i] != NAV_EMPTY) { nav_go(i); break; }
+        prev = *in;
+        for (i = 0; i < NBTN; i++) btn_used[i] = 1;
+        for (i = 0; i < NKEYS; i++) key_used[i] = 1;
+        goto rest;
+    }
+
     /* buttons */
     for (i = 0; i < NBTN; i++) {
         if ((bp >> i) & 1u) { btn_at[i] = now_ms; btn_used[i] = 0; button_down(i); }
     }
     for (i = 0; i < NBTN; i++)
         if ((br >> i) & 1u) button_up(i, now_ms - btn_at[i]);
+    /* HOME held: the page map, on the page you are on */
+    if (((in->buttons >> B_HOME) & 1u) && !btn_used[B_HOME] && now_ms - btn_at[B_HOME] >= NAV_HOLD_MS) {
+        btn_used[B_HOME] = 1;
+        U.nav = 1;
+        U.nav_sel = 0;
+        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == U.page) U.nav_sel = i;
+        U.full_redraw = 1;
+    }
     /* ARP held on RANDOM: everything + kit */
     if (((in->buttons >> B_ARP) & 1u) && U.page == PG_RANDOM && !btn_used[B_ARP] && now_ms - btn_at[B_ARP] >= HOLD_MS) {
         btn_used[B_ARP] = 1;
@@ -807,7 +916,7 @@ void ui_frame(const pl_input_t *in)
         ui_mark_dirty();
     }
     for (i = 0; i < 4; i++)
-        if (in->enc[E_K1 + i]) { knob(i, in->enc[E_K1 + i]); U.kb_focus_t = now_ms; }
+        if (in->enc[E_K1 + i]) { knob(i, in->enc[E_K1 + i]); U.kb_focus_t = now_ms; U.kb_last = i; }
     /* focus zones: a held step brings the knob bar up, a held black key or FX the keyboard */
     if (U.held_steps) U.kb_focus_t = now_ms;
     {
