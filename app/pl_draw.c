@@ -1306,7 +1306,7 @@ static void draw_band(void)
 }
 
 /* the page map (HOME held): every page in the grid's cells, the one you are on inverted, KNOB 1 picks,
- * HOME or a white key goes. The band names the pick, what it is for and the button that gets there. */
+ * letting go of HOME goes there (a white key: at once). The band names the pick, what it is for and the button that gets there. */
 static void draw_nav_view(void)
 {
     static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_CHN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
@@ -1353,8 +1353,8 @@ static void draw_nav_view(void)
     {   /* the corner: the way out */
         int x = RAIL_X, y = BAND_Y;
         g_fill(x, y, RAIL_W, BAND_H, C_INK);
-        g_caps_c("GO", x + RAIL_W / 2, y + 4, 2, C_PAPER);
-        g_caps_c("HOME", x + RAIL_W / 2, y + 20, 1, C_PAPER);
+        g_caps_c("LET", x + RAIL_W / 2, y + 5, 1, C_PAPER);
+        g_caps_c("GO", x + RAIL_W / 2, y + 13, 2, C_PAPER);
     }
 }
 

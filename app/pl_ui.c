@@ -812,11 +812,12 @@ void ui_frame(const pl_input_t *in)
         kp = 0;
     }
 
-    if (U.nav) {                                      /* the page map: KNOB 1 picks, HOME or a white key goes */
+    if (U.nav) {                                      /* the page map, as on the Playdate: HOME held, KNOB 1 picks,
+                                                       * letting go of HOME goes there (a white key: at once) */
         int d = in->enc[E_K1];
         while (d > 0) { do U.nav_sel = (U.nav_sel + 1) & 15; while (NAV_SLOT[U.nav_sel] == NAV_EMPTY); d--; }
         while (d < 0) { do U.nav_sel = (U.nav_sel + 15) & 15; while (NAV_SLOT[U.nav_sel] == NAV_EMPTY); d++; }
-        if (bp & (1u << B_HOME)) nav_go(U.nav_sel);
+        if ((br & (1u << B_HOME)) || !((in->buttons >> B_HOME) & 1u)) nav_go(U.nav_sel);
         else if (bp) { U.nav = 0; U.full_redraw = 1; }
         else if (kp)
             for (i = 0; i < 16; i++)
