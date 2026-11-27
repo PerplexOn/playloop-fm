@@ -28,7 +28,7 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 | OCT− / OCT+ | Seite zurück / vor; beide zusammen: Hilfe (4 Seiten) |
 | HOME halten | Seitenübersicht (4×4): SELECT wählt, HOME loslassen springt hin (oder eine weiße Taste) |
 | PLAY / REC | Start/Stop, Aufnahme |
-| FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite |
+| FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite; KNOB 4 regelt die Stärke des gehaltenen Effekts |
 
 **Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
 Notenlänge, Swing für den ganzen Song; nochmal LFO: Spur mit Länge, Tempo-Teiler, spielt/stumm/solo) · ENV Sound (nochmal ENV: würfeln – erst sanft,

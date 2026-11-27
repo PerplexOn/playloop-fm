@@ -348,18 +348,21 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         g_fmt(cap, capn, "ARP: roll %c", TRK[Q.cur]);
         *hint = "hold: all + kit";
         break;
-    case PG_FX:
-        for (i = 0; i < 4; i++) {
-            int fx = U.fx_row * 4 + i;
-            slot_label(&k[i], FXDEF[fx].name);
-            fx_text(fx, k[i].value, 20);
-            upcase(k[i].value);
-            k[i].frac = Q.fx_live[fx] ? S.fxamt[fx] : Q.fx_use[fx];
-        }
+    case PG_FX: {
+        int fx = Q.focus_fx < 0 ? 0 : Q.focus_fx;
+        slot_label(&k[0], "Effect");
+        pl_strncpy(k[0].value, FXDEF[fx].name, 20);
+        k[0].frac = fx / 15.0f;
+        k[1].empty = k[2].empty = 1;
+        slot_label(&k[3], FXDEF[fx].label);
+        fx_text(fx, k[3].value, 20);
+        upcase(k[3].value);
+        k[3].frac = S.fxamt[fx];
         pl_strncpy(cap, ui_rec_armed() ? (Q.erasing ? "Erasing the lane" : "REC: hold effects") : "Hold keys for effects",
                    (size_t)capn);
         *hint = "C: clear lane";
         break;
+    }
     case PG_MIX: {
         static const char *const L[4] = {"Level", "Comp", "Drive", "Reverb"};
         const uint8_t v[4] = {S.mix.vol, S.mix.comp, S.mix.drive, S.mix.verb};
@@ -411,6 +414,17 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SET.sync == 2 ? "PHONES" : SET.sync ? "PULSE" : "OFF", 20); k[3].frac = SET.sync / 2.0f;
         pl_strncpy(cap, plat_version(), (size_t)capn);
         break;
+    }
+    {   /* an effect held: KNOB 4 is its amount, on every page */
+        int fx = Q.focus_fx, any = 0;
+        for (i = 0; i < NFX; i++) any |= Q.fx_live[i];
+        if (any && fx >= 0) {
+            k[3].empty = 0; k[3].bi = 0;
+            slot_label(&k[3], FXDEF[fx].label);
+            fx_text(fx, k[3].value, 20);
+            upcase(k[3].value);
+            k[3].frac = S.fxamt[fx];
+        }
     }
 }
 
@@ -674,7 +688,7 @@ static void draw_help(void)
          "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
         {"HOME step, held: all pages", "LFO groove, again: track", "ENV sound, again: dice", "EDIT synth   ARP random",
          "FX punch-in   GLO mix, setup", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
-        {"FX held + white keys: effects", "REC + FX: record the fx lane", "REC + C held: erase the lane",
+        {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC + C held: erase the lane",
          "REC + K S H P: drum it in", "Patterns: hold one, tap another", "Song: KNOB 2 sets the repeats",
          "Library: hold a key to load", "SAVE twice: save the song"},
         {"PlayLoop by Perplex On", "On the Felucca base (Hugelton)", "Font: Roobert by Panic, CC BY 4.0",
@@ -760,9 +774,15 @@ static void pips(int x, int y, int fg)
     default: return;
     }
     x = GW / 2 - (n * 7 - 3) / 2;
-    for (i = 0; i < n; i++) {
-        if (i == at) g_fill(x + i * 7, y, 4, 4, fg);
-        else g_rect(x + i * 7, y, 4, 4, fg);
+    {   /* the filled pip glides to its place on a spring; a new set of pips: it is there at once */
+        static const char *last_btn;
+        static float pos, vel;
+        int tw;
+        const char *btn = page_button(U.page, &tw);
+        if (btn != last_btn) { last_btn = btn; pos = (float)at; vel = 0.0f; }
+        ui_spring(&pos, &vel, (float)at, 30.0f, U.dt);
+        for (i = 0; i < n; i++) g_rect(x + i * 7, y, 4, 4, fg);
+        g_fill(x + (int)(pos * 7.0f + 0.5f), y, 4, 4, fg);
     }
 }
 
@@ -1098,9 +1118,20 @@ static void draw_fx_layer(void)
     for (yy = 0; yy < 24; yy++)
         for (xx = 0; xx < 24; xx++)
             if (pix[yy][xx]) g_fill(60 + xx * 5, 44 + yy * 5, 4, 4, C_PAPER);
-    g_text(FXINFO[fx], 12, 178, C_PAPER);
-    g_text(ui_rec_armed() ? "Recording into the pattern" : "Let go to stop", 12, 194, C_PAPER);
-    g_hazard(0, GH - 8, GW, 8);
+    {   /* what KNOB 4 does to it, right now */
+        char lab[20], val[24];
+        pl_strncpy(lab, FXDEF[fx].label, sizeof lab);
+        upcase(lab);
+        fx_text(fx, val, sizeof val);
+        upcase(val);
+        g_caps("KNOB 4", 12, 170, 1, C_PAPER);
+        g_caps(lab, 12, 180, 2, C_PAPER);
+        g_caps_r(val, GW - 12, 172, 3, C_PAPER);
+        g_rect(12, 196, GW - 24, 8, C_PAPER);
+        g_fill(14, 198, (int)((GW - 28) * pl_clampf(S.fxamt[fx], 0, 1) + 0.5f), 4, C_PAPER);
+        g_text(ui_rec_armed() ? "Recording into the pattern" : FXINFO[fx], 12, 210, C_PAPER);
+    }
+    g_hazard(0, GH - 6, GW, 6);
 }
 
 /* ---- the effects: one cell each, as the white keys read; under the name, its lane of the pattern */
@@ -1123,10 +1154,9 @@ static void draw_fx_grid(void)
         }
         if (Q.playing) g_fill(x + CW / 2 - 16 + Q.bar_shown * 2, y + 33, 2, 6, C_XOR);
         if (live || shown) g_fill(x, y, CW, CHT, C_XOR);
-        if (U.page == PG_FX && i == Q.focus_fx) cursor_brackets(i, 2);
+        if (U.page == PG_FX && i == (Q.focus_fx < 0 ? 0 : Q.focus_fx)) cursor_brackets(i, 3);
     }
-    if (U.page == PG_FX)                               /* the row the knobs bend: a heavier frame */
-        for (i = U.fx_row * 4; i < U.fx_row * 4 + 4; i++) { int x, y; cell_xy(i, &x, &y); g_frame(x, y, CW, CHT, 2, C_INK); }
+
     if (ui_rec_armed() && (frame / 15) % 3 != 0) g_frame(GX - 2, GY - 2, ROW_W + 4, 4 * CHT + 3 * GP + 4, 1, C_INK);
 }
 

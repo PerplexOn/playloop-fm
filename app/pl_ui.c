@@ -178,11 +178,8 @@ static void go_page(int p)
     {   /* the two pages of one button (LFO, GLO, SEQ) slide; every other change is a cut */
         int ta, tb;
         const char *ba = page_button(U.page, &ta), *bb = page_button(p, &tb);
-        if (!U.help && !U.nav && ta == 2 && tb == 2 && ba == bb) {
-            draw_slide_begin();
-            U.page_slide = p > U.page ? 1 : -1;
-            U.slide_t0 = now_ms;
-        } else U.page_slide = 0;
+        (void)ba; (void)bb; (void)ta; (void)tb;      /* no slides: the page cuts, the pager pip glides */
+        U.page_slide = 0;
         U.hdr_focus_t = now_ms;                       /* the header shows the new page's name, big */
     }
     U.page = p;
@@ -285,8 +282,15 @@ static void edit_steps(int knob, int d)
 
 static int snd_cur(void) { return CH[Q.cur].last.snd & 3; }
 
+static int fx_any_live(void) { int i; for (i = 0; i < NFX; i++) if (Q.fx_live[i]) return 1; return 0; }
+
 static void knob(int k, int d)
 {
+    if (k == 3 && fx_any_live() && Q.focus_fx >= 0) {   /* an effect held: KNOB 4 is its amount, on every page */
+        fx_bend(Q.focus_fx, (float)d / 24.0f);
+        ui_mark_dirty();
+        return;
+    }
     switch (U.page) {
     case PG_STEP: case PG_PITCH: case PG_GROOVE: case PG_TRACK:
         edit_steps(k, d);
@@ -308,13 +312,11 @@ static void knob(int k, int d)
         if (k == 0) SET.rnd_style = (uint8_t)pl_clampi(SET.rnd_style + d, 0, NSTYLES - 1);
         else if (k == 1) SET.rnd_density = (uint8_t)pl_clampi(SET.rnd_density + d, 1, 8);
         break;
-    case PG_FX: {
-        int fx = U.fx_row * 4 + k;
-        if (fx_bend(fx, (float)d / 24.0f)) Q.lane_pop[0] = Q.lane_pop[0];
-        Q.focus_fx = fx;
-        ui_mark_dirty();
+    case PG_FX:                                       /* KNOB 1 picks an effect, KNOB 4 sets its amount */
+        if (Q.focus_fx < 0) Q.focus_fx = 0;
+        if (k == 0) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
+        else if (k == 3) { fx_bend(Q.focus_fx, (float)d / 24.0f); ui_mark_dirty(); }
         break;
-    }
     case PG_MIX: {
         uint8_t *v = k == 0 ? &S.mix.vol : k == 1 ? &S.mix.comp : k == 2 ? &S.mix.drive : &S.mix.verb;
         int step = (d > 1 || d < -1) ? d * 4 : d * 2;
