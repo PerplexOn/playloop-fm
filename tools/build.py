@@ -49,7 +49,6 @@ SDK_SHA256 = {
 PRODUCT = "FM-1_970"                # package identity, MODEL_NUMBER as the updaters parse it (== playloop.c FELUCCA_ID)
 VERSION = None
 DIAG = False                         # --diag: start-up stages drawn on the screen
-FAST = False                         # --fast: the mirror's fast format too (fm1_mirror.h)
 # the app's units: the sound engine at -O2 (the audio interrupt), everything else -Os
 APP_UNITS = ["pl_engine.c", "pl_gfx.c", "pl_data.c", "pl_rand.c", "pl_seq.c", "pl_lab.c", "pl_undo.c",
              "pl_store.c", "pl_ui.c", "pl_draw.c", "pl_splash.c", "pl_main.c"]
@@ -188,8 +187,6 @@ def build_app():
         flags.append(f'-DPL_VERSION="{VERSION}"')
     if DIAG:
         flags.append("-DPL_DIAG=1")
-    if FAST:
-        flags.append("-DPL_MIRROR_FAST=1")
     units = [("cc", "-c", hal_file("crt0.S"), "-o", OUT / "crt0.o"),
              ("cc", "-c", hal_file("fm1_vec.S"), "-o", OUT / "fm1_vec.o"),
              ("cc", "-c", hal_file("fm1_isr.S"), "-o", OUT / "fm1_isr.o"),
@@ -297,16 +294,14 @@ def mmio_check():
 
 
 def main():
-    global PRODUCT, VERSION, DIAG, FAST
+    global PRODUCT, VERSION, DIAG
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: version string vX.Y in the package name")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--diag", action="store_true", help="diagnostic build: each start-up stage drawn on the screen")
-    ap.add_argument("--fast", action="store_true", help="test build: the mirror's fast format too (playloop-fast.fwsc)")
     a = ap.parse_args()
     DIAG = a.diag
-    FAST = a.fast
-    name = "playloop-diag.fwsc" if a.diag else "playloop-fast.fwsc" if a.fast else "playloop.fwsc"
+    name = "playloop-diag.fwsc" if a.diag else "playloop.fwsc"
     if a.release:
         if not re.fullmatch(r"\d+\.\d+(\.\d+)?(-[A-Za-z0-9]+)?", a.release):
             raise SystemExit(f"--release {a.release}: use X.Y or X.Y.Z")

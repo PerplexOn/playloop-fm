@@ -23,7 +23,7 @@
 
 enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FAST_ALL };
 
-/* The fast format (PlayLoop's own; the viewer page fast.html, the firmware built with --fast): the 1-bit canvas
+/* The fast format (PlayLoop's own, the viewer page's default): the 1-bit canvas
  * as it is, 7 bytes in 8, a few rows to a message, and a mark after the last row of a picture, so the viewer
  * shows whole pictures only.
  *   viewer -> FM-1   F0 7D 'F' 'S' 10 F7      hello, fast (11: the whole screen again)

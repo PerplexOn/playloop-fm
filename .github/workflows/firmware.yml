@@ -33,7 +33,6 @@ jobs:
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
           ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
           ./build.sh                    # playloop.fwsc
-          ./build.sh --fast             # playloop-fast.fwsc: the mirror's fast format too (test)
           ls -la build
       - uses: actions/upload-artifact@v5
         with:
