@@ -326,6 +326,8 @@ static uint8_t mir_on;
 static uint8_t mir_fast;                     /* the viewer asked for the fast format */
 static uint8_t mir_open;                     /* fast: rows sent since the last mark */
 static uint16_t mir_ink = 1u, mir_paper = 1u;   /* fast: the colours the viewer has (1, 1: none yet) */
+static uint8_t mir_s0[GH], mir_s1[GH];       /* fast: the picture on its way, per row the bytes c0..c1 (c0 255: none) */
+static uint8_t mir_sending;                  /* fast: rows of it are left to send */
 #endif
 static uint32_t mir_seen, mir_next;
 static uint8_t mir_msg[MIR_ROW_MAX];
@@ -352,7 +354,11 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
 #ifdef PL_MIRROR_FAST
     if (r == MIR_FAST || r == MIR_FAST_ALL) {
         if (!mir_on || !mir_fast) r = MIR_FAST_ALL;
-        if (r == MIR_FAST_ALL) mir_ink = mir_paper = 1u;   /* (a new viewer: the colours too) */
+        if (r == MIR_FAST_ALL) {                 /* (a new viewer: the colours too, and a picture from scratch) */
+            mir_ink = mir_paper = 1u;
+            mir_sending = 0;
+            for (i = 0; i < GH; i++) { mir_s0[i] = 0xFFu; mir_s1[i] = 0u; }
+        }
         mir_fast = 1;
         r = r == MIR_FAST_ALL ? MIR_HELLO_ALL : MIR_HELLO;
     } else if (r == MIR_HELLO || r == MIR_HELLO_ALL) {
@@ -372,31 +378,43 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
 
 #ifdef PL_MIRROR_FAST
 /* the fast format: every changed row from the top, a few to a message, as many as the ring takes; when none is
- * left, the mark that the picture is whole. Called right after lcd_begin, so a picture goes out as it was drawn
- * (what does not fit in the ring follows from fb_shown, perhaps a frame newer; the mark only after it) */
+ * left, the mark that the picture is whole. A picture is the rows changed when the last one was whole: what changes
+ * while it goes waits for the next, so a screen that never rests still gets its marks. Called right after
+ * lcd_begin, so a picture goes out as it was drawn (what does not fit in the ring follows from fb_shown, perhaps a
+ * frame newer) */
 typedef char mir_fast_fits[MIR_FAST_MAX <= MIR_ROW_MAX ? 1 : -1];   /* (its messages use mir_msg) */
 
 static void mir_fast_pump(void)
 {
-    uint32_t y = 0;
+    uint32_t y;
+    if (!mir_sending && !mir_open) {         /* the last picture is whole: the changes since then make the next */
+        for (y = 0; y < GH; y++) {
+            mir_s0[y] = mir_c0[y]; mir_s1[y] = mir_c1[y];
+            if (mir_c0[y] != 0xFFu) mir_sending = 1;
+            mir_c0[y] = 0xFFu; mir_c1[y] = 0u;   /* (what changes while it goes is the next picture's) */
+        }
+        if (mir_ink != pal_ink || mir_paper != pal_paper) mir_sending = 1;
+        if (!mir_sending) return;
+    }
     if (mir_ink != pal_ink || mir_paper != pal_paper) {
         if (!mir_put(mir_msg, mir_fast_colours(mir_msg, pal_ink, pal_paper))) return;
         mir_ink = pal_ink;
         mir_paper = pal_paper;
         mir_open = 1;
     }
-    while (y < GH) {
+    for (y = 0; mir_sending && y < GH;) {
         uint32_t k, c0, c1;
-        if (mir_c0[y] == 0xFFu) { y++; continue; }
-        c0 = mir_c0[y]; c1 = mir_c1[y];
-        for (k = 1; k < MIR_FAST_ROWS && y + k < GH && mir_c0[y + k] != 0xFFu; k++) {
-            if (mir_c0[y + k] < c0) c0 = mir_c0[y + k];
-            if (mir_c1[y + k] > c1) c1 = mir_c1[y + k];
+        if (mir_s0[y] == 0xFFu) { y++; continue; }
+        c0 = mir_s0[y]; c1 = mir_s1[y];
+        for (k = 1; k < MIR_FAST_ROWS && y + k < GH && mir_s0[y + k] != 0xFFu; k++) {
+            if (mir_s0[y + k] < c0) c0 = mir_s0[y + k];
+            if (mir_s1[y + k] > c1) c1 = mir_s1[y + k];
         }
         if (!mir_put(mir_msg, mir_fast_rows(mir_msg, fb_shown, y, k, c0, c1))) return;
-        for (; k > 0; k--, y++) { mir_c0[y] = 0xFFu; mir_c1[y] = 0u; }
+        for (; k > 0; k--, y++) { mir_s0[y] = 0xFFu; mir_s1[y] = 0u; }
         mir_open = 1;
     }
+    mir_sending = 0;
     if (mir_open && mir_put(mir_msg, mir_fast_end(mir_msg))) mir_open = 0;
 }
 #endif
