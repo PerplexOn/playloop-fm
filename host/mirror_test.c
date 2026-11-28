@@ -70,6 +70,45 @@ int main(int argc, char **argv)
         CHECK(mir_parse(up, 4) == MIR_NONE);
         CHECK(mir_parse(l5, 5) == MIR_NONE);
     }
+    {   /* the fast format: rows back as they were, the marks */
+        static uint8_t canvas[MIR_W * MIR_W / 8], got[MIR_W * MIR_W / 8], fm[MIR_FAST_MAX];
+        static const uint8_t f0[] = {0x7D, 'F', 'S', 0x10}, f1[] = {0x7D, 'F', 'S', 0x11};
+        uint32_t yy, rows, c0, c1, j, k, b = 0;
+        FILE *fo = argc > 2 ? fopen(argv[2], "wb") : NULL;
+        CHECK(mir_parse(f0, 4) == MIR_FAST);
+        CHECK(mir_parse(f1, 4) == MIR_FAST_ALL);
+        for (i = 0; i < sizeof canvas; i++) canvas[i] = (uint8_t)rand();
+        for (t = 0; t < 3000u; t++) {
+            yy = (uint32_t)rand() % MIR_W;
+            rows = 1u + (uint32_t)rand() % MIR_FAST_ROWS;
+            if (yy + rows > MIR_W) rows = MIR_W - yy;
+            c0 = (uint32_t)rand() % 30u; c1 = c0 + (uint32_t)rand() % (30u - c0);
+            if (t % 7u == 0) { c0 = 0; c1 = 29; rows = MIR_FAST_ROWS; yy = (t / 7u * 8u) % MIR_W; }
+            n = mir_fast_rows(fm, canvas, yy, rows, c0, c1);
+            CHECK(n <= MIR_FAST_MAX);
+            for (i = 1; i + 1u < n; i++) CHECK(fm[i] < 0x80u);
+            CHECK(fm[4] == 0x12u && (uint32_t)(fm[5] | fm[6] << 7) == yy && fm[7] == rows && fm[8] == c0 && fm[9] == c1 && fm[n - 1u] == 0xF7u);
+            for (j = 0, k = 10; j < rows * (c1 - c0 + 1u); j++) {   /* unpack */
+                uint32_t g = j % 7u;
+                if (g == 0) b = k++;
+                got[(yy + j / (c1 - c0 + 1u)) * 30u + c0 + j % (c1 - c0 + 1u)] = (uint8_t)(fm[k++] | ((fm[b] >> g) & 1u) << 7);
+            }
+            CHECK(k == n - 1u);
+            for (j = 0; j < rows; j++) CHECK(!memcmp(&got[(yy + j) * 30u + c0], &canvas[(yy + j) * 30u + c0], c1 - c0 + 1u));
+        }
+        n = mir_fast_colours(fm, 0xF81F, 0x07E0);
+        CHECK(n == 12u && (fm[5] | fm[6] << 7 | fm[7] << 14) == 0xF81Fu + 0 * n && (fm[8] | fm[9] << 7 | fm[10] << 14) == 0x07E0);
+        CHECK(mir_fast_end(fm) == 6u && fm[4] == 0x13u && fm[5] == 0xF7u);
+        if (fo) {   /* a whole picture for the viewer's test: colours, rows, mark */
+            for (i = 0; i < sizeof canvas; i++) canvas[i] = (uint8_t)(i / 30u == 80u ? 0x55 : rand());
+            fwrite(fm, 1, mir_fast_colours(fm, 0xF81F, 0x07E0), fo);
+            for (yy = 0; yy < MIR_W; yy += MIR_FAST_ROWS) fwrite(fm, 1, mir_fast_rows(fm, canvas, yy, MIR_FAST_ROWS, 0, 29), fo);
+            fwrite(fm, 1, mir_fast_end(fm), fo);
+            fclose(fo);
+            fo = fopen("fast-canvas.bin", "wb");
+            if (fo) { fwrite(canvas, 1, sizeof canvas, fo); fclose(fo); }
+        }
+    }
     n = mir_encode_info(msg, "PLAYLOOP FM 1.1", sizeof msg);
     CHECK(n == 5u + 15u + 2u && msg[n - 2u] == 0 && msg[n - 1u] == 0xF7u && !memcmp(msg + 5, "PLAYLOOP FM 1.1", 15));
     if (out) fclose(out);

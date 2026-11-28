@@ -322,6 +322,11 @@ static void lcd_solid(uint16_t c)            /* crash and update screens */
  * from fb_shown (the finished frame; only lcd_begin changes it) into felucca-bsp's mirror ring, which the USB poll
  * sends after the notes and the installer's SysEx. A full ring: the row waits, nothing is lost. */
 static uint8_t mir_on;
+#ifdef PL_MIRROR_FAST
+static uint8_t mir_fast;                     /* the viewer asked for the fast format */
+static uint8_t mir_open;                     /* fast: rows sent since the last mark */
+static uint16_t mir_ink = 1u, mir_paper = 1u;   /* fast: the colours the viewer has (1, 1: none yet) */
+#endif
 static uint32_t mir_seen, mir_next;
 static uint8_t mir_msg[MIR_ROW_MAX];
 
@@ -344,6 +349,17 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     r = mir_parse(p, n);
     if (r == MIR_NONE) return;
     ota_frame_done();
+#ifdef PL_MIRROR_FAST
+    if (r == MIR_FAST || r == MIR_FAST_ALL) {
+        if (!mir_on || !mir_fast) r = MIR_FAST_ALL;
+        if (r == MIR_FAST_ALL) mir_ink = mir_paper = 1u;   /* (a new viewer: the colours too) */
+        mir_fast = 1;
+        r = r == MIR_FAST_ALL ? MIR_HELLO_ALL : MIR_HELLO;
+    } else if (r == MIR_HELLO || r == MIR_HELLO_ALL) {
+        if (mir_fast) r = MIR_HELLO_ALL;
+        mir_fast = 0;
+    }
+#endif
     if (r == MIR_HELLO || r == MIR_HELLO_ALL) {
         if (!mir_on || r == MIR_HELLO_ALL)
             for (i = 0; i < GH; i++) { mir_c0[i] = 0u; mir_c1[i] = GSTRIDE - 1u; }
@@ -354,11 +370,51 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     }
 }
 
+#ifdef PL_MIRROR_FAST
+/* the fast format: every changed row from the top, a few to a message, as many as the ring takes; when none is
+ * left, the mark that the picture is whole. Called right after lcd_begin, so a picture goes out as it was drawn
+ * (what does not fit follows from fb_shown, perhaps a frame newer) */
+static uint8_t mir_fmsg[MIR_FAST_MAX];
+
+static void mir_fast_pump(void)
+{
+    uint32_t y = 0;
+    if (mir_ink != pal_ink || mir_paper != pal_paper) {
+        if (!mir_put(mir_fmsg, mir_fast_colours(mir_fmsg, pal_ink, pal_paper))) return;
+        mir_ink = pal_ink;
+        mir_paper = pal_paper;
+        mir_open = 1;
+    }
+    while (y < GH) {
+        uint32_t k, c0, c1;
+        if (mir_c0[y] == 0xFFu) { y++; continue; }
+        c0 = mir_c0[y]; c1 = mir_c1[y];
+        for (k = 1; k < MIR_FAST_ROWS && y + k < GH && mir_c0[y + k] != 0xFFu; k++) {
+            if (mir_c0[y + k] < c0) c0 = mir_c0[y + k];
+            if (mir_c1[y + k] > c1) c1 = mir_c1[y + k];
+        }
+        if (!mir_put(mir_fmsg, mir_fast_rows(mir_fmsg, fb_shown, y, k, c0, c1))) return;
+        for (; k > 0; k--, y++) { mir_c0[y] = 0xFFu; mir_c1[y] = 0u; }
+        mir_open = 1;
+    }
+    if (mir_open && mir_put(mir_fmsg, mir_fast_end(mir_fmsg))) mir_open = 0;
+}
+#endif
+
 static void mir_pump(uint32_t m)             /* a few changed rows per pass */
 {
     uint32_t k;
     if (!mir_on) return;
-    if (!usb.config || m - mir_seen > MIR_HOLD_MS) { mir_on = 0; return; }
+    if (!usb.config || m - mir_seen > MIR_HOLD_MS) {
+        mir_on = 0;
+#ifdef PL_MIRROR_FAST
+        mir_ink = mir_paper = 1u;            /* the next viewer is sent the colours */
+#endif
+        return;
+    }
+#ifdef PL_MIRROR_FAST
+    if (mir_fast) { mir_fast_pump(); return; }
+#endif
     for (k = 0; k < 4u; k++) {
         uint32_t i, y = 0;
         for (i = 0; i < GH; i++) {
@@ -606,7 +662,11 @@ static void ota_commit(const uint8_t *parm)
 }
 
 /* ------------------------------------------------------------ platform services */
+#ifdef PL_MIRROR_FAST
+const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION " FAST"; }
+#else
 const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
+#endif
 
 void plat_uboot(void)
 {
@@ -728,6 +788,9 @@ static void pl_fm1_main(void)
             pl_app_frame(&inp, m);
             leds_out();
             lcd_begin();
+#ifdef PL_MIRROR_FAST
+            if (mir_fast) mir_pump(m);           /* the picture as it was drawn */
+#endif
         } else {
             seq_schedule(0);
             mir_pump(m);
