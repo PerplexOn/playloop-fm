@@ -899,6 +899,10 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
             g_frame(x + in, y + in, CW - 2 * in, CHT - 2 * in, 2, C_PAPER);
         }
     } else {
+        /* the count of four: an empty 1, 5, 9, 13 carries a faint dot screen (1 px in 16), as a drum
+         * machine marks its beats; a step set there covers it */
+        static const uint8_t BEAT[8] = {0x88, 0, 0, 0, 0x22, 0, 0, 0};
+        if (s % 4 == 0 && !head && U.ghost[s] >= 5) g_pattern(x + 2, y + 2, CW - 4, CHT - 4, BEAT);
         g_rect(x, y, CW, CHT, C_INK);
         g_notch(x, y, CW, 8, C_INK);
         if (head) stripes_running(x + 3, y + 11, CW - 6, CHT - 14);
