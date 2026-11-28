@@ -450,7 +450,8 @@ static float kl[BLK], kr[BLK], ml[BLK], mr[BLK], tmp[BLK];
 /* the stems (USB STEMS): each track's voices on their own, mono, before the bus (duck, effects, master), for one
  * eng_render call of up to STEM_N frames. Only while asked for: the voices then go through a scratch pair first. */
 #define STEM_N 128  /* one FM-1 half; the host sim renders in pieces of 128 too */
-static float stem_m[ENG_NCH][STEM_N] PL_POOL, st_l[BLK] PL_POOL, st_r[BLK] PL_POOL;
+static float stem_m[ENG_NCH][STEM_N] PL_POOL;
+static float st_l[BLK], st_r[BLK];                     /* (RAM: the pool is full) */
 static volatile int stems_on;
 static int stem_off;
 void eng_set_stems(int on) { stems_on = on != 0; }
