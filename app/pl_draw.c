@@ -1013,14 +1013,18 @@ static void fx_anim(int fx, int x, int y, float b, int fg)
             if (s < 0.75f || ((int)(b * 16.0f) & 1)) g_rect(x + 12 - h, y + 12 - h, 2 * h, 2 * h, fg);
         }
         break;
-    case 7:                                            /* SPEW: a little mouth spitting a fountain */
-        g_tri(x + 1, y + 9, x + 1, y + 17, x + 6, y + 13, fg);
-        for (i = 0; i < 12; i++) {
-            float l = pl_wrap01(b * 1.5f + i / 12.0f), vy = (float)((int)(hash2((uint32_t)i, 7u) % 9u) - 6);
-            int px = x + 6 + (int)(l * 17.0f), py = y + 13 + (int)(vy * l * 2.0f + 14.0f * l * l);
-            g_fill(px, py, 2, 2, fg);
+    case 7: {                                          /* SPEW: a spiral winding out and back in, turning */
+        float sc = 0.6f + 0.4f * (0.5f + 0.5f * SN(b * 0.5f)), rot = b * 0.25f;
+        int lx = 0, ly = 0, k;
+        for (k = 0; k <= 72; k++) {                    /* three turns, the radius growing with the angle */
+            float t = (float)k / 24.0f, r = t / 3.0f * 11.0f * sc;
+            int px = x + 12 + (int)(SN(t + rot + 0.25f) * r + 0.5f), py = y + 12 + (int)(SN(t + rot) * r + 0.5f);
+            if (k) g_line(lx, ly, px, py, fg);
+            lx = px; ly = py;
         }
+        g_fill(x + 11, y + 11, 2, 2, fg);
         break;
+    }
     case 8: {                                          /* FILTER: a wave, its peaks shaved by a moving lid */
         int lid = 5 + (int)((0.5f + 0.5f * SN(b * 0.25f)) * 7.0f), ly = 0;
         for (i = 0; i < 24; i++) {
