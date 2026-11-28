@@ -1019,7 +1019,7 @@ void ui_leds(void)
             int head = playhead_step(Q.cur) == w;
             if (w >= tr->len) *l = LED_OFF;
             else if (st->on) *l = head ? LED_OFF : (st->prob < 100 || st->met > 1) ? LED_MID : LED_ON;
-            else *l = head ? LED_ON : LED_OFF;
+            else *l = head ? LED_ON : (w % 4 == 0) ? LED_GLOW : LED_OFF;   /* an empty 1, 5, 9, 13: a faint glow, the count of four */
             if ((U.held_steps >> w) & 1u) *l = LED_ON;
         }
     }
