@@ -209,7 +209,7 @@ static inline uint16_t swap16(uint16_t c) { return (uint16_t)((c >> 8) | (c << 8
  * of drawing and sending, not their sum, and the main loop (the sequencer) never waits for the panel. */
 static uint8_t q_c0[GH / BAND], q_c1[GH / BAND], q_band[GH / BAND];
 static uint8_t q_n, q_at, q_ready;           /* boxes queued, the next to send, strip[q_sb] holds it */
-static uint8_t mir_dirty[GH / BAND];         /* the mirror: one bit per row still to send (BAND 8: a byte a band) */
+static uint8_t mir_c0[GH], mir_c1[GH];       /* the mirror: per row the bytes still to send, c0..c1 (c0 255: clean) */
 static uint8_t q_sb;
 
 static int lcd_done(void) { return (FM1_LCD_SPI_CON & 0x8000u) != 0u; }
@@ -266,14 +266,19 @@ static void lcd_begin(void)                  /* the canvas is a finished frame: 
         uint32_t y0 = band * BAND, y, c0 = GSTRIDE, c1 = 0, c;
         for (y = y0; y < y0 + BAND; y++) {
             const uint8_t *a = &g_fb[y * GSTRIDE], *b = &fb_shown[y * GSTRIDE];
+            uint32_t r0 = GSTRIDE, r1 = 0;
             for (c = 0; c < GSTRIDE; c++)
                 if (lcd_full || a[c] != b[c]) {
-                    if (c < c0) c0 = c;
-                    if (c > c1) c1 = c;
+                    if (c < r0) r0 = c;
+                    if (c > r1) r1 = c;
                 }
+            if (r0 > r1) continue;
+            if (r0 < c0) c0 = r0;
+            if (r1 > c1) c1 = r1;
+            if (r0 < mir_c0[y]) mir_c0[y] = (uint8_t)r0;     /* the mirror sends just these bytes of the row (again) */
+            if (r1 > mir_c1[y]) mir_c1[y] = (uint8_t)r1;
         }
         if (c0 > c1) continue;
-        mir_dirty[band] = 0xFFu;             /* the mirror sends these rows again */
         for (y = y0; y < y0 + BAND; y++)
             for (c = c0; c <= c1; c++) fb_shown[y * GSTRIDE + c] = g_fb[y * GSTRIDE + c];
         q_band[q_n] = (uint8_t)band; q_c0[q_n] = (uint8_t)c0; q_c1[q_n] = (uint8_t)c1; q_n++;
@@ -341,7 +346,7 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     ota_frame_done();
     if (r == MIR_HELLO || r == MIR_HELLO_ALL) {
         if (!mir_on || r == MIR_HELLO_ALL)
-            for (i = 0; i < sizeof mir_dirty; i++) mir_dirty[i] = 0xFFu;
+            for (i = 0; i < GH; i++) { mir_c0[i] = 0u; mir_c1[i] = GSTRIDE - 1u; }
         mir_on = 1;
         mir_seen = m;
     } else if (r == MIR_INFO) {
@@ -358,12 +363,13 @@ static void mir_pump(uint32_t m)             /* a few changed rows per pass */
         uint32_t i, y = 0;
         for (i = 0; i < GH; i++) {
             y = (mir_next + i) % GH;
-            if (!mir_dirty[y / BAND]) { i += BAND - 1u - y % BAND; continue; }   /* (a clean band at once) */
-            if (mir_dirty[y / BAND] & (1u << (y % BAND))) break;
+            if (mir_c0[y] != 0xFFu) break;
         }
         if (i >= GH) return;
-        if (!mir_put(mir_msg, mir_encode_row(mir_msg, &fb_shown[y * GSTRIDE], y, pal_ink, pal_paper))) return;
-        mir_dirty[y / BAND] &= (uint8_t)~(1u << (y % BAND));
+        if (!mir_put(mir_msg, mir_encode_row(mir_msg, &fb_shown[y * GSTRIDE], y, mir_c0[y], mir_c1[y], pal_ink, pal_paper)))
+            return;
+        mir_c0[y] = 0xFFu;
+        mir_c1[y] = 0u;
         mir_next = (y + 1u) % GH;
     }
 }

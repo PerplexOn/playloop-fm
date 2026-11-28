@@ -10,8 +10,9 @@
  *                        one row: runs of a count (1..127) and an RGB565 colour as 7 + 7 + 2 bits
  *                    F0 7D 'F' 'L' 01 "PLAYLOOP FM 1.1" 00 F7
  *
- * The rows go out for 3 s after each hello, and only rows that changed. Pure functions here (the host test
- * builds them); the FM-1 glue is in fm1_main.c. */
+ * The rows go out for 3 s after each hello, and only the bytes of a row that changed (x says where the run starts:
+ * every viewer of the format places a row's runs from x). Pure functions here (the host test builds them); the
+ * FM-1 glue is in fm1_main.c. */
 #ifndef FM1_MIRROR_H
 #define FM1_MIRROR_H
 #include <stdint.h>
@@ -31,17 +32,20 @@ static int mir_parse(const uint8_t *p, uint32_t n)
     return MIR_NONE;
 }
 
-/* one row of a 1-bit canvas (MSB first, set = ink) as a row message; returns its length */
-static uint32_t mir_encode_row(uint8_t *m, const uint8_t *row, uint32_t y, uint16_t ink, uint16_t paper)
+/* the bytes c0..c1 (8 pixels each) of one row of a 1-bit canvas (MSB first, set = ink) as a row message from
+ * x = 8 * c0; returns its length */
+static uint32_t mir_encode_row(uint8_t *m, const uint8_t *row, uint32_t y, uint32_t c0, uint32_t c1,
+                               uint16_t ink, uint16_t paper)
 {
-    uint32_t n = 0, x = 0;
+    uint32_t n = 0, x = c0 * 8u, end = (c1 + 1u) * 8u;
     m[n++] = 0xF0u; m[n++] = 0x7Du; m[n++] = 'F'; m[n++] = 'S'; m[n++] = 1u;
     m[n++] = (uint8_t)(y & 127u); m[n++] = (uint8_t)(y >> 7);
-    m[n++] = 0u; m[n++] = 0u;
-    while (x < MIR_W) {
+    m[n++] = (uint8_t)(x & 127u); m[n++] = (uint8_t)(x >> 7);
+    if (end > MIR_W) end = MIR_W;
+    while (x < end) {
         uint32_t on = (row[x >> 3] >> (7u - (x & 7u))) & 1u, run = 1;
         uint16_t c;
-        while (x + run < MIR_W && run < 127u && ((row[(x + run) >> 3] >> (7u - ((x + run) & 7u))) & 1u) == on) run++;
+        while (x + run < end && run < 127u && ((row[(x + run) >> 3] >> (7u - ((x + run) & 7u))) & 1u) == on) run++;
         c = on ? ink : paper;
         m[n++] = (uint8_t)run;
         m[n++] = (uint8_t)(c & 127u);

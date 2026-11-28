@@ -12,6 +12,7 @@ static int fails;
 
 static uint16_t screen[MIR_W * MIR_W];
 
+static uint32_t last_x0, last_x1;
 static int apply(const uint8_t *m, uint32_t n)   /* screen.rs Screen::apply */
 {
     uint32_t y, x, i, k;
@@ -19,13 +20,15 @@ static int apply(const uint8_t *m, uint32_t n)   /* screen.rs Screen::apply */
         return 0;
     y = m[5] | (uint32_t)m[6] << 7;
     x = m[7] | (uint32_t)m[8] << 7;
+    last_x0 = x;
     if (y >= MIR_W || (n - 10u) % 4u) return 0;
     for (i = 9; i + 4u <= n - 1u; i += 4u) {
         uint16_t c = (uint16_t)(m[i + 1] | m[i + 2] << 7 | m[i + 3] << 14);
         for (k = 0; k < m[i]; k++, x++)
             if (x < MIR_W) screen[y * MIR_W + x] = c;
     }
-    return x == MIR_W;                       /* the row is whole */
+    last_x1 = x;
+    return 1;
 }
 
 int main(int argc, char **argv)
@@ -39,16 +42,24 @@ int main(int argc, char **argv)
         y = t % MIR_W;
         for (i = 0; i < sizeof row; i++)
             row[i] = t % 5u == 0 ? 0x55 : t % 5u == 1 ? 0 : t % 5u == 2 ? 0xFF : (uint8_t)rand();
-        n = mir_encode_row(msg, row, y, ink, paper);
-        CHECK(n <= MIR_ROW_MAX);
-        for (i = 1; i + 1u < n; i++) CHECK(msg[i] < 0x80u);   /* SysEx data: 7-bit */
-        CHECK(apply(msg, n));
-        for (x = 0; x < MIR_W; x++)
-            CHECK(screen[y * MIR_W + x] == (((row[x >> 3] >> (7u - (x & 7u))) & 1u) ? ink : paper));
-        if (out && t >= 2000u - MIR_W) fwrite(msg, 1, n, out);
+        {   /* the whole row, or only some bytes of it: those are drawn and the rest stays as it was */
+            uint32_t c0 = t % 3u ? 0u : (uint32_t)rand() % 30u, c1 = t % 3u ? 29u : c0 + (uint32_t)rand() % (30u - c0);
+            static uint16_t before[MIR_W];
+            memcpy(before, &screen[y * MIR_W], sizeof before);
+            n = mir_encode_row(msg, row, y, c0, c1, ink, paper);
+            CHECK(n <= MIR_ROW_MAX);
+            for (i = 1; i + 1u < n; i++) CHECK(msg[i] < 0x80u);   /* SysEx data: 7-bit */
+            CHECK(apply(msg, n));
+            CHECK(last_x0 == c0 * 8u && last_x1 == (c1 + 1u) * 8u);
+            for (x = 0; x < MIR_W; x++)
+                CHECK(screen[y * MIR_W + x] == (x >> 3 >= c0 && x >> 3 <= c1
+                          ? (((row[x >> 3] >> (7u - (x & 7u))) & 1u) ? ink : paper) : before[x]));
+            if (t % 3u) CHECK(c0 == 0u && c1 == 29u);
+            if (out && t >= 2000u - MIR_W) { n = mir_encode_row(msg, row, y, 0, 29, ink, paper); fwrite(msg, 1, n, out); }
+        }
     }
     for (i = 0; i < sizeof row; i++) row[i] = 0x55;
-    CHECK(mir_encode_row(msg, row, 0, ink, paper) == MIR_ROW_MAX);
+    CHECK(mir_encode_row(msg, row, 0, 0, 29, ink, paper) == MIR_ROW_MAX);
     {
         static const uint8_t h0[] = {0x7D, 'F', 'S', 0}, h1[] = {0x7D, 'F', 'S', 1}, s2[] = {0x7D, 'F', 'S', 2},
                              in[] = {0x7D, 'F', 'L', 1}, up[] = {0x22, 0x24, 0x35, 0x7F}, l5[] = {0x7D, 'F', 'S', 0, 0};
