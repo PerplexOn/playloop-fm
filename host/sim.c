@@ -55,6 +55,7 @@ void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
 void plat_set_screen_safe(int safe) { (void)safe; }
+void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after_flash = 0; }
 
 int sim_hp = 0;
 int plat_headphones(void) { return sim_hp; }

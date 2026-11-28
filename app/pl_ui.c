@@ -958,7 +958,8 @@ rest:
         int r = store_bg_step();
         if (r <= 0) { U.bg = 0; if (r < 0) U.dirty = 1; }
     } else if (U.dirty && now_ms - U.last_edit > 4000u) {
-        if (!Q.playing) {
+        if (!Q.playing) {                         /* an erase silences ~20 ms: only once nothing was played for 2 s */
+            if (now_ms - U.last_input < 2000u) goto saved;
             U.dirty = 0;
             plat_save_slot(0);
         } else if (now_ms - U.bg_try_at >= 1000u) {
@@ -970,6 +971,7 @@ rest:
         U.prep_at = now_ms;
         store_prep_step();
     }
+saved:
     if (U.toast_on && now_ms - U.toast_at > 1400u) { U.toast_on = 0; U.full_redraw = 1; }
     for (i = 0; i < STEPS; i++) {
         if (U.pop[i] < 99) U.pop[i]++;

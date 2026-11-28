@@ -1527,7 +1527,13 @@ static void draw_band_content(int kind, int y)
         draw_knob_legend(y);
         break;
     default:
-        if (U.page == PG_SETUP) {                      /* SETUP at rest: who made it */
+        if (U.page == PG_MIX) {                        /* MIX at rest: how hard the audio works, any dropouts */
+            uint32_t late, fl;
+            plat_audio_stats(&late, &fl);
+            g_text(U.load_txt[0] ? U.load_txt : "DSP", BAND_X, y + 2, C_INK);
+            g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
+            g_text(b, BAND_X, y + 18, C_INK);
+        } else if (U.page == PG_SETUP) {               /* SETUP at rest: who made it */
             g_text("PlayLoop by Perplex On", BAND_X, y + 2, C_INK);
             g_text("OCT- + OCT+: help, about", BAND_X, y + 18, C_INK);
         } else draw_keymap(y);                         /* at rest: the keyboard and what its keys do */

@@ -645,7 +645,7 @@ int store_bg_start(void)
     return 0;
 }
 
-/* one page: 1 still running, 0 done, <0 failed (or cancelled by another save or load) */
+/* 32 bytes: 1 still running, 0 done, <0 failed (or cancelled by another save or load) */
 int store_bg_step(void)
 {
     uint32_t total = (uint32_t)BG.len, body = sizeof(index_t), sec_off, n;
@@ -668,7 +668,7 @@ int store_bg_step(void)
         n = sizeof(rec_t);
         src = BG.rec;
     }
-    if (n > 256u - (sec_off & 255u)) n = 256u - (sec_off & 255u);   /* one page */
+    if (n > 32u - (sec_off & 31u)) n = 32u - (sec_off & 31u);   /* 32 bytes: one short write between two renders */
     if (n > SEC - sec_off) n = SEC - sec_off;
     blank &= ~(1u << sec);
     rc = plat_flash_prog_rt(sec, sec_off, src, n);

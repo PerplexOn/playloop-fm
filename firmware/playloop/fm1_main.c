@@ -18,7 +18,7 @@ static const uint8_t PANEL_ENC[NENC] = {0, 1, 6, 2, 3, 4, 5};
  * read as "two failed boots" and every start went straight to UBOOT (bsp/chip/fm1_irq.h, fm1_crash). */
 volatile struct { uint32_t magic, pending, failed; } pl_bootguard __attribute__((section(".noinit")));
 #define bootguard pl_bootguard
-static volatile uint32_t audio_halves, audio_late, audio_max_us, audio_last_us;
+static volatile uint32_t audio_halves, audio_late, audio_max_us, audio_last_us, audio_t0, late_flash;
 static volatile uint8_t in_audio;
 static volatile uint32_t t5_nested_ticks;
 static uint8_t flash_ok;
@@ -62,6 +62,7 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
     in_audio = 1;                            /* TIMER5 nests from here on */
     p = fm1_audio_pending();
     t0 = fm1_ticks();
+    audio_t0 = t0;                           /* (a flash write waits for a render to end and must be done before the next) */
     t5_nested_ticks = 0;
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
@@ -563,6 +564,15 @@ int plat_flash_erase(int s)
     return rc;
 }
 
+/* what a 32-byte program takes on this chip, everything off included (0: not measured yet). Learned from
+ * every write: a slower one raises it at once, faster ones lower it slowly. */
+static uint32_t chunk_us;
+static void chunk_learn(uint32_t took)
+{
+    if (took + 100u > chunk_us) chunk_us = took + 100u;
+    else chunk_us -= (chunk_us - took - 100u) / 16u;
+}
+
 int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
 {
     static uint8_t bounce[256] __attribute__((aligned(4)));   /* the source must be in RAM */
@@ -571,56 +581,68 @@ int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
     if (!flash_ok || s < 0 || s >= 24 || off + n > 4096u) return -1;
     a = sector_off(s) + off;
     if (!FL_XDATA_OK(a, n)) return -8;
-    while (n) {
-        uint32_t k = n > 256u ? 256u : n, i;
+    while (n) {                              /* 32 bytes at a time: short IRQ-off windows, and each one timed */
+        uint32_t k = 32u - (a & 31u), i, f, t0, took;
         int rc;
+        if (k > n) k = n;
         for (i = 0; i < k; i++) bounce[i] = p[i];
-        rc = fl_write(a, bounce, k);
+        f = irq_save();
+        t0 = fm1_ticks();
+        rc = FL_FAR(fl_prog_ram)(a, bounce, k, &took);
+        took = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
+        irq_restore(f);
         if (rc) return rc;
+        chunk_learn(took);
         a += k; p += k; n -= k;
     }
     return 0;
 }
 
-/* a write while the audio runs (the background autosave): one page, right after an audio half, and only when
- * it fits. A NOR page program takes ~2 ms (Puya tPP), with every interrupt off: the flash cannot serve code
- * meanwhile. The half just rendered, the write and the next render must fit in two halves (5.8 ms), or the
- * DMA would play a half twice. rt_us learns what a write takes; a late half after a write makes it more
- * careful. 1 = not now (try again later), 0 written */
+/* a write while the audio runs (the background autosave): at most 32 bytes, only in the gap between the end
+ * of a render and the next audio interrupt, and only if it is sure to be done before that interrupt. A NOR
+ * program stops every interrupt (the flash cannot serve code meanwhile), so a write that spilled over the
+ * next half would delay its render and the DMA would play a half twice: a click. Here no interrupt ever
+ * waits for the flash. If the chip is too slow for the gap, nothing is written while playing and the
+ * autosave waits for the stop. 1 = not now (try again later), 0 written */
 int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
 {
-    static uint8_t bounce[256] __attribute__((aligned(4)));
-    static uint32_t rt_us = 2600u, late_mark;
+    static uint8_t bounce[32] __attribute__((aligned(4)));
+    static uint32_t late_mark;
     static uint8_t check;
-    const uint32_t two = 2u * HALF_FRAMES * 1000000u / 44118u, margin = 800u;
-    uint32_t a, h, t0, i, f, took = 0;
+    const uint32_t half_us = HALF_FRAMES * 1000000u / 44118u, margin = 300u;
+    uint32_t a, h, t0, i, f, took = 0, el;
     int rc;
-    if (!flash_ok || s < 0 || s >= 24 || n == 0 || n > 256u || off + n > 4096u || (off & 255u) + n > 256u) return -1;
+    if (!flash_ok || s < 0 || s >= 24 || n == 0 || n > 32u || off + n > 4096u || (off & 255u) + n > 256u) return -1;
     a = sector_off(s) + off;
     if (!FL_XDATA_OK(a, n)) return -8;
-    if (check) {                             /* the last write: did a half come late after it? */
+    if (check) {                             /* the last write: did a half come late after all? be slower */
         check = 0;
-        if (audio_late != late_mark && rt_us < two) rt_us += 600u;
+        if (audio_late != late_mark) { late_flash++; chunk_us += 200u; }
     }
 #if FELUCCA_UAC
     if (uac.feed) return 1;                  /* USB audio streams: its 1 ms packets would miss the write */
 #endif
-    if (rt_us + margin >= two) return 1;
+    if (!chunk_us || chunk_us + margin >= half_us) return 1;   /* not measured yet (a stopped save does) / too slow */
     for (i = 0; i < n; i++) bounce[i] = ((const uint8_t *)src)[i];
     h = audio_halves;
     t0 = fm1_ticks();
     while (audio_halves == h)                /* wait for the end of a render */
         if (fm1_ticks() - t0 > 4000u * FM1_TICKS_PER_US) return 1;
-    if (2u * audio_last_us + rt_us + margin > two) return 1;   /* a busy render: later */
     f = irq_save();
+    el = (fm1_ticks() - audio_t0) / FM1_TICKS_PER_US;   /* since this half's interrupt */
+    if (el + chunk_us + margin > half_us) { irq_restore(f); return 1; }   /* a long render: no room */
     fm1__led_lines(0);                       /* (no LED column stays lit meanwhile) */
     late_mark = audio_late;
+    t0 = fm1_ticks();
     rc = FL_FAR(fl_prog_ram)(a, bounce, n, &took);
+    took = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
     irq_restore(f);
     check = 1;
-    if (took + 400u > rt_us) rt_us = took + 400u;
+    chunk_learn(took);
     return rc;
 }
+
+void plat_audio_stats(uint32_t *late, uint32_t *flash) { *late = audio_late; *flash = late_flash; }
 
 /* ------------------------------------------------------------ the update (ota.c hooks, Felucca ota_hw.c) */
 static uint32_t ota_now_ms(void) { return fm1_ms; }
