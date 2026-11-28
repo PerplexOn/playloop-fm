@@ -43,8 +43,6 @@ typedef struct {
     uint32_t rolled_at;
     /* animations */
     int pop[STEPS], ghost[STEPS];
-    int page_slide;                      /* -1 / 1: the pages slide (old out, new in), 0: still */
-    uint32_t slide_t0;
     float dt;                            /* seconds since the last frame (springs) */
     float kb_x[4], kb_v[4];              /* the knob bars, gliding to their values */
     int kb_page;
@@ -80,7 +78,6 @@ const char *page_again(int p);            /* what pressing that button again doe
 int ui_fx_held(void);                    /* the FX button is down */
 void ui_meter_feed(int r, float level);  /* a meter peak this frame: fast up, smooth fall, peak hold */
 void ui_spring(float *x, float *v, float target, float omega, float dt);
-void draw_slide_begin(void);              /* the shown frame becomes the page that slides out */     /* input, schedule, animate, draw */
 void ui_draw(void);
 void ui_leds(void);
 void ui_mark_dirty(void);

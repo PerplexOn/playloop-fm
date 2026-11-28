@@ -1594,49 +1594,6 @@ static void draw_nav(void)
     cursor_brackets(U.nav_sel & 15, 3);
 }
 
-/* ------------------------------------------------------------ the page slide */
-/* Only between the two pages of one button (LFO, GLO, SEQ): below the header, which stays, the old page
- * moves out to one side while the new one comes in from the other, 220 ms, eased out. */
-#define SLIDE_MS 220u
-static uint8_t slide_old[GH * GSTRIDE] PL_POOL;      /* (the pool: RAM is tight) */
-
-void draw_slide_begin(void) { pl_memcpy(slide_old, g_fb, sizeof slide_old); }
-
-static void row_put(uint8_t *dst, int dx, const uint8_t *src, int sx, int n)   /* n pixels, src sx -> dst dx */
-{
-    int i;
-    for (i = 0; i < n; i++) {
-        int s = sx + i, d = dx + i;
-        if (src[s >> 3] & (0x80u >> (s & 7))) dst[d >> 3] |= (uint8_t)(0x80u >> (d & 7));
-        else dst[d >> 3] &= (uint8_t)~(0x80u >> (d & 7));
-    }
-}
-
-static void draw_slide(void)
-{
-    float t = pl_u2f(now_ms - U.slide_t0) / (float)SLIDE_MS, e;
-    int off, y;
-    uint8_t nw[GSTRIDE];
-    if (t >= 1.0f) { U.page_slide = 0; return; }
-    e = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
-    off = (int)(e * GW + 0.5f);
-    if (off <= 0) off = 1;
-    if (off >= GW) { U.page_slide = 0; return; }
-    for (y = HH; y < GH; y++) {
-        uint8_t *row = &g_fb[y * GSTRIDE];
-        const uint8_t *old = &slide_old[y * GSTRIDE];
-        pl_memcpy(nw, row, GSTRIDE);
-        if (U.page_slide > 0) {          /* the second page: the first leaves left, it comes from the right */
-            row_put(row, 0, old, off, GW - off);
-            row_put(row, GW - off, nw, 0, off);
-        } else {                         /* back to the first: from the left */
-            row_put(row, off, old, 0, GW - off);
-            row_put(row, 0, nw, GW - off, off);
-        }
-    }
-    g_fill(U.page_slide > 0 ? GW - off : off - 1, HH, 1, GH - HH, C_INK);
-}
-
 /* ------------------------------------------------------------ the frame */
 
 void ui_draw(void)
@@ -1674,7 +1631,6 @@ void ui_draw(void)
     if (rail_page()) draw_rail();
     draw_band(band_kind());
     draw_corner();
-    if (U.page_slide) draw_slide();
     {   int i, any = 0; for (i = 0; i < NFX; i++) any |= Q.fx_live[i]; if (any) draw_fx_layer(); }
     draw_overlay();
 }

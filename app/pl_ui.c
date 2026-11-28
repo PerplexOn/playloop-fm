@@ -175,13 +175,7 @@ void ui_init(void)
 static void go_page(int p)
 {
     if (p == U.page) return;
-    {   /* the two pages of one button (LFO, GLO, SEQ) slide; every other change is a cut */
-        int ta, tb;
-        const char *ba = page_button(U.page, &ta), *bb = page_button(p, &tb);
-        (void)ba; (void)bb; (void)ta; (void)tb;      /* no slides: the page cuts, the pager pip glides */
-        U.page_slide = 0;
-        U.hdr_focus_t = now_ms;                       /* the header shows the new page's name, big */
-    }
+    U.hdr_focus_t = now_ms;                           /* a cut; the header shows the new page's name, big, the pip glides */
     U.page = p;
     U.full_redraw = 1;
     if (p == PG_LIB) {                                 /* the open song, else the first free slot */
