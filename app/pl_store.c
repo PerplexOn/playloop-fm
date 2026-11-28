@@ -376,7 +376,7 @@ int store_user_encode(uint8_t *buf, int cap)
     int u, k;
     w8(&w, 'P'); w8(&w, 'L'); w8(&w, 'U'); w8(&w, '1');
     w8(&w, SET.palette); w8(&w, SET.invert); w8(&w, SET.leds); w8(&w, SET.sync);
-    w8(&w, SET.rnd_style); w8(&w, SET.rnd_density); w8(&w, SET.lib_open); w8(&w, (uint8_t)(SET.usb_only | SET.screen_safe << 1));
+    w8(&w, SET.rnd_style); w8(&w, SET.rnd_density); w8(&w, SET.lib_open); w8(&w, (uint8_t)((SET.usb_only == 1) | SET.screen_safe << 1 | (SET.usb_only == 2) << 2));
     for (u = 0; u < NUSER; u++) if (user_used[u]) m |= 1u << u;
     w32(&w, m);
     for (u = 0; u < NUSER; u++) {
@@ -404,7 +404,7 @@ int store_user_decode(const uint8_t *buf, int len)
     SET.lib_open = (uint8_t)pl_clampi(r8(&r), 0, SLOTS);
     {   /* (was a spare 0: older saves play on both, at the fast screen clock) */
         int b = r8(&r);
-        SET.usb_only = (uint8_t)(b & 1);
+        SET.usb_only = (uint8_t)((b & 4) ? 2 : (b & 1));
         SET.screen_safe = (uint8_t)((b >> 1) & 1);
     }
     m = r32(&r);

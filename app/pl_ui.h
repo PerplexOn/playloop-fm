@@ -103,6 +103,6 @@ void plat_set_palette(int idx, int invert);
 void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash);   /* audio halves late since start; of those after a flash write */
 void plat_set_screen_safe(int safe);    /* 1: the panel at 12 MHz (SAFE), 0: 60 MHz */
-void plat_set_usb_only(int on);          /* 1: speaker and headphones silent while USB audio records */
+void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY, 2 STEMS (6 channels over USB) */          /* 1: speaker and headphones silent while USB audio records */
 
 #endif

@@ -31,12 +31,20 @@ static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 static float aL[HALF_FRAMES], aR[HALF_FRAMES];
 #if FELUCCA_UAC
 static int32_t uac_tmp[HALF_WORDS];
+static uint32_t stem_w[HALF_FRAMES * 3u] PL_POOL;   /* the stems packed for the ring: 6 x 16 bit a frame */
 #endif
 /* SETUP > USB OUT: USB ONLY silences the DAC (speaker and headphones: one output, no speaker switch is known)
  * while a computer records over USB audio. The gain ramps over one half (2.9 ms), Q7. */
 static volatile uint8_t usb_only;
 static int32_t dac_gain = 128;
-void plat_set_usb_only(int on) { usb_only = (uint8_t)(on != 0); }
+/* USB: 0 BOTH (the device plays, the computer records the mix), 1 ONLY (the device silent while it records),
+ * 2 STEMS (the device plays; the computer records 6 channels: K S H P and the master; re-enumerates) */
+void plat_set_usb_only(int mode)
+{
+    usb_only = (uint8_t)(mode == 1);
+    eng_set_stems(mode == 2);
+    usb_stems_switch(mode == 2, fm1_ms);
+}
 
 /* headphone jack: PB5 bounces ~150 ms per plug; the state counts once it has held for 100 ms */
 int plat_headphones(void)
@@ -80,7 +88,21 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
             }
         }
 #if FELUCCA_UAC
-        if (uac.feed) {                      /* the USB audio input wants full-scale 24 bit */
+        if (uac.feed && usb_stems) {         /* the stems: K S H P mono (-6 dB, before the bus), the master L R */
+            const float *sk = eng_stem(0), *ss = eng_stem(1), *sh = eng_stem(2), *sp = eng_stem(3);
+            const float sc = OUT_SCALE / 256.0f;
+            for (i = 0; i < HALF_FRAMES; i++) {
+                int32_t ml = o[2u * i] * 2, mr = o[2u * i + 1u] * 2;
+                ml = ml > 8388607 ? 8388607 : ml < -8388607 ? -8388607 : ml;
+                mr = mr > 8388607 ? 8388607 : mr < -8388607 ? -8388607 : mr;
+                stem_w[3u * i] = (uint32_t)(uint16_t)uac_s16((int32_t)(sk[i] * sc)) |
+                                 (uint32_t)(uint16_t)uac_s16((int32_t)(ss[i] * sc)) << 16;
+                stem_w[3u * i + 1u] = (uint32_t)(uint16_t)uac_s16((int32_t)(sh[i] * sc)) |
+                                      (uint32_t)(uint16_t)uac_s16((int32_t)(sp[i] * sc)) << 16;
+                stem_w[3u * i + 2u] = (uint32_t)(uint16_t)uac_in16(ml) | (uint32_t)(uint16_t)uac_in16(mr) << 16;
+            }
+            uac_tap_words(stem_w, HALF_FRAMES);
+        } else if (uac.feed) {               /* the USB audio input wants full-scale 24 bit */
             for (i = 0; i < HALF_WORDS; i++) {
                 int32_t v = o[i] * 2;
                 uac_tmp[i] = v > 8388607 ? 8388607 : v < -8388607 ? -8388607 : v;

@@ -447,6 +447,15 @@ static float master_sm = 1.0f;
 
 static float kl[BLK], kr[BLK], ml[BLK], mr[BLK], tmp[BLK];
 
+/* the stems (USB STEMS): each track's voices on their own, mono, before the bus (duck, effects, master), for one
+ * eng_render call of up to STEM_N frames. Only while asked for: the voices then go through a scratch pair first. */
+#define STEM_N 256
+static float stem_m[ENG_NCH][STEM_N] PL_POOL, st_l[BLK] PL_POOL, st_r[BLK] PL_POOL;
+static volatile int stems_on;
+static int stem_off;
+void eng_set_stems(int on) { stems_on = on != 0; }
+const float *eng_stem(int c) { return stem_m[c & (ENG_NCH - 1)]; }
+
 /* sync pulses: their own lane, never delayed by notes */
 #define CKQ 32
 static uint32_t ck_time[CKQ];
@@ -697,6 +706,19 @@ static void render_block(float *outl, float *outr, int n)
         }
         for (c = 0; c < ENG_NCH; c++) {
             float *dl = c == 0 ? kl : ml, *dr = c == 0 ? kr : mr;
+            if (stems_on && stem_off + n <= STEM_N) {  /* through the scratch: into the bus and into its stem */
+                int m = next - pos, j;
+                float *sm = &stem_m[c][stem_off + pos];
+                for (j = 0; j < m; j++) st_l[j] = st_r[j] = 0.0f;
+                if (tails[c].active) voice_render(&tails[c], st_l, st_r, m);
+                if (voices[c].active) voice_render(&voices[c], st_l, st_r, m);
+                for (j = 0; j < m; j++) {
+                    dl[pos + j] += st_l[j];
+                    dr[pos + j] += st_r[j];
+                    sm[j] = (st_l[j] + st_r[j]) * 0.5f;
+                }
+                continue;
+            }
             if (tails[c].active) voice_render(&tails[c], dl + pos, dr + pos, next - pos);
             if (voices[c].active) voice_render(&voices[c], dl + pos, dr + pos, next - pos);
         }
@@ -1100,6 +1122,7 @@ void eng_render(float *left, float *right, int n)
     while (done < n) {
         int k = n - done;
         if (k > BLK) k = BLK;
+        stem_off = done;
         render_block(left + done, right + done, k);
         done += k;
     }

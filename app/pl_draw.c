@@ -405,10 +405,13 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     }
     case PG_SETUP:
         /* COLORS: the 6 palettes, each plain then inverted (the screen shows which); USB: BOTH plays on the
-         * device and over USB, ONLY silences the device while a computer records */
+         * device and over USB, ONLY silences the device while a computer records, STEMS gives the computer 6
+         * channels (K S H P, the master L R; the FM-1 shows up anew) */
         slot_label(&k[0], "Colors"); pl_strncpy(k[0].value, PALETTE_SHORT[SET.palette % 6], 20);
         k[0].frac = (SET.palette * 2 + SET.invert) / 11.0f;
-        slot_label(&k[1], "USB out"); pl_strncpy(k[1].value, SET.usb_only ? "ONLY" : "BOTH", 20); k[1].frac = SET.usb_only;
+        slot_label(&k[1], "USB out");
+        pl_strncpy(k[1].value, SET.usb_only == 2 ? "STEMS" : SET.usb_only ? "ONLY" : "BOTH", 20);
+        k[1].frac = SET.usb_only / 2.0f;
         slot_label(&k[2], "LEDs"); pl_strncpy(k[2].value, SET.leds == 0 ? "OFF" : SET.leds == 1 ? "DIM" : "BRIGHT", 20);
         k[2].frac = SET.leds / 2.0f;
         slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SET.sync == 2 ? "PHONES" : SET.sync ? "PULSE" : "OFF", 20); k[3].frac = SET.sync / 2.0f;
@@ -1640,7 +1643,7 @@ void ui_draw(void)
 {
     fx_clocks_run();
     static const char *const MIX_INFO[4] = {"Master level", "Glue and punch", "Warm saturation", "Stereo room"};
-    static const char *const SETUP_INFO[4] = {"Screen colours", "Sound on the device", "Key lights", "Pocket Operator"};
+    static const char *const SETUP_INFO[4] = {"Screen colours", "Stereo, or 6 stems", "Key lights", "Pocket Operator"};
     char t[24];
     g_noclip();
     if (U.help) { draw_help(); return; }

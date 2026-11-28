@@ -58,6 +58,8 @@ void plat_set_screen_safe(int safe) { (void)safe; }
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after_flash = 0; }
 
 int sim_hp = 0;
+static int stems_watch;
+static float stem_pk[4];
 int plat_headphones(void) { return sim_hp; }
 
 static pl_input_t in;
@@ -98,6 +100,13 @@ static void run_ms(uint32_t dt)
         while (audio_acc >= 128.0) {
             audio_acc -= 128.0;
             pl_app_audio(L, R, 128);
+            if (stems_watch) {                    /* the stems' peaks (STEMS), and the sum against the bus */
+                int c, j;
+                for (c = 0; c < 4; c++) for (j = 0; j < 128; j++) {
+                    float v = eng_stem(c)[j]; if (v < 0) v = -v;
+                    if (v > stem_pk[c]) stem_pk[c] = v;
+                }
+            }
             for (i = 0; i < 128; i++) {
                 if (L[i] > peak) peak = L[i];
                 if (-L[i] > peak) peak = -L[i];
@@ -231,6 +240,8 @@ int main(int argc, char **argv)
             ui_mark_dirty();
             printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
         }
+        else if (!strcmp(cmd, "stems")) { stems_watch = 1; eng_set_stems(atoi(a)); stem_pk[0] = stem_pk[1] = stem_pk[2] = stem_pk[3] = 0; }
+        else if (!strcmp(cmd, "stempk")) printf("stems K %.3f S %.3f H %.3f P %.3f\n", (double)stem_pk[0], (double)stem_pk[1], (double)stem_pk[2], (double)stem_pk[3]);
         else if (!strcmp(cmd, "pat")) {           /* the notes of patterns 1 and 2 (K S H P), and what plays */
             int sl, t, st;
             printf("t=%u slot=%d song_pos=%d |", ms, Q.cur_slot, Q.song_pos);
