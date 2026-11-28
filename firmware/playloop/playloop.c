@@ -20,11 +20,7 @@
                                       * neither, Felucca #67). bcdDevice 3.90: a host learns the new layout afresh */
 #define FELUCCA_USB_PRODUCT "PLAYLOOP FM"
 #define FELUCCA_MIRROR 1             /* the screen on another device: rows as SysEx, behind the music (fm1_mirror.h) */
-#ifdef PL_MIRROR_FAST
-#define MRQ 4096u                    /* its ring, bytes (a power of two): the fast format queues a picture at once */
-#else
 #define MRQ 2048u                    /* its ring, bytes (a power of two; two whole rows at worst) */
-#endif
 #define FM1_CRASH_CTX_N 1u
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #define HALF_FRAMES 128u             /* I2S half buffer: 2.9 ms (usb.c sizes its audio ring by it) */

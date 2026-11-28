@@ -373,14 +373,14 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
 #ifdef PL_MIRROR_FAST
 /* the fast format: every changed row from the top, a few to a message, as many as the ring takes; when none is
  * left, the mark that the picture is whole. Called right after lcd_begin, so a picture goes out as it was drawn
- * (what does not fit follows from fb_shown, perhaps a frame newer) */
-static uint8_t mir_fmsg[MIR_FAST_MAX];
+ * (what does not fit in the ring follows from fb_shown, perhaps a frame newer; the mark only after it) */
+typedef char mir_fast_fits[MIR_FAST_MAX <= MIR_ROW_MAX ? 1 : -1];   /* (its messages use mir_msg) */
 
 static void mir_fast_pump(void)
 {
     uint32_t y = 0;
     if (mir_ink != pal_ink || mir_paper != pal_paper) {
-        if (!mir_put(mir_fmsg, mir_fast_colours(mir_fmsg, pal_ink, pal_paper))) return;
+        if (!mir_put(mir_msg, mir_fast_colours(mir_msg, pal_ink, pal_paper))) return;
         mir_ink = pal_ink;
         mir_paper = pal_paper;
         mir_open = 1;
@@ -393,11 +393,11 @@ static void mir_fast_pump(void)
             if (mir_c0[y + k] < c0) c0 = mir_c0[y + k];
             if (mir_c1[y + k] > c1) c1 = mir_c1[y + k];
         }
-        if (!mir_put(mir_fmsg, mir_fast_rows(mir_fmsg, fb_shown, y, k, c0, c1))) return;
+        if (!mir_put(mir_msg, mir_fast_rows(mir_msg, fb_shown, y, k, c0, c1))) return;
         for (; k > 0; k--, y++) { mir_c0[y] = 0xFFu; mir_c1[y] = 0u; }
         mir_open = 1;
     }
-    if (mir_open && mir_put(mir_fmsg, mir_fast_end(mir_fmsg))) mir_open = 0;
+    if (mir_open && mir_put(mir_msg, mir_fast_end(mir_msg))) mir_open = 0;
 }
 #endif
 
