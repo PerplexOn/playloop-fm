@@ -111,6 +111,19 @@ int main(int argc, char **argv)
     }
     n = mir_encode_info(msg, "PLAYLOOP FM 1.1", sizeof msg);
     CHECK(n == 5u + 15u + 2u && msg[n - 2u] == 0 && msg[n - 1u] == 0xF7u && !memcmp(msg + 5, "PLAYLOOP FM 1.1", 15));
+    {   /* the viewer's punch pads: parsed, and pressed as FX first, keys a frame later, FX a frame after them */
+        static const uint8_t ask[] = {0x7D, 'F', 'P', 0x05, 0x00, 0x02};      /* pads 1, 3 and 16 */
+        static const uint8_t W[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+        uint32_t pm, b, k;
+        uint8_t was = 0;
+        CHECK(mir_parse(ask, 6) == MIR_PUNCH);
+        pm = mir_punch_mask(ask);
+        CHECK(pm == (1u | 4u | 0x8000u));
+        b = k = 0; mir_punch_press(pm, &b, &k, 1u, W, &was); CHECK(b == 1u && k == 0u);
+        b = k = 0; mir_punch_press(pm, &b, &k, 1u, W, &was); CHECK(b == 1u && k == (1u << 0 | 1u << 4 | 1u << 26));
+        b = k = 0; mir_punch_press(0, &b, &k, 1u, W, &was); CHECK(b == 1u && k == 0u);
+        b = k = 0; mir_punch_press(0, &b, &k, 1u, W, &was); CHECK(b == 0u && k == 0u);
+    }
     if (out) fclose(out);
     printf(fails ? "mirror: %d failed\n" : "mirror: ok\n", fails);
     return fails != 0;

@@ -21,7 +21,27 @@
 #define MIR_ROW_MAX (10u + MIR_W * 4u)          /* every pixel its own run */
 #define MIR_HOLD_MS 3000u
 
-enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FAST_ALL };
+enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FAST_ALL, MIR_PUNCH };
+
+/* Touch from the viewer (PlayLoop's own): the punch-in pads held on the viewer's screen.
+ *   viewer -> FM-1   F0 7D 'F' 'P' m0 m1 m2 F7    the 16 pads held now, bits 0-6, 7-13, 14-15 (bit n: white key n+1)
+ * The whole state each time: on every change and about every 300 ms while a pad is held. The FM-1 lets go of
+ * everything 1 s after the last one (a pulled cable leaves no effect hanging). */
+#define MIR_PUNCH_HOLD_MS 1000u
+static uint32_t mir_punch_mask(const uint8_t *p) { return p[3] | (uint32_t)p[4] << 7 | (uint32_t)(p[5] & 3u) << 14; }
+
+/* the held pads as FX held + white keys, once a frame: FX a frame before the keys and a frame after them, so the
+ * app sees a punch-in (not a step set, not a tap on FX). fx_bit: the FX button's bit; white: the white keys' bits;
+ * *was: FX pressed for the pads last frame */
+static void mir_punch_press(uint32_t pm, uint32_t *buttons, uint32_t *keys, uint32_t fx_bit,
+                            const uint8_t white[16], uint8_t *was)
+{
+    uint32_t i;
+    if (pm || *was) *buttons |= fx_bit;
+    if (*was)
+        for (i = 0; i < 16u; i++) if ((pm >> i) & 1u) *keys |= 1u << white[i];
+    *was = pm != 0u;
+}
 
 /* The fast format (PlayLoop's own, the viewer page's default): the 1-bit canvas
  * as it is, 7 bytes in 8, a few rows to a message, and a mark after the last row of a picture, so the viewer
@@ -38,6 +58,7 @@ enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FA
 /* a received SysEx frame (the bytes between F0 and F7): which request, or MIR_NONE (not ours) */
 static int mir_parse(const uint8_t *p, uint32_t n)
 {
+    if (n == 6u && p[0] == 0x7Du && p[1] == 'F' && p[2] == 'P') return MIR_PUNCH;
     if (n != 4u || p[0] != 0x7Du || p[1] != 'F') return MIR_NONE;
     if (p[2] == 'S')
         return p[3] == 0u ? MIR_HELLO : p[3] == 1u ? MIR_HELLO_ALL : p[3] == 2u ? MIR_SOUND :
