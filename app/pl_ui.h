@@ -20,6 +20,7 @@ typedef struct {
     int sub;                             /* SYNTH: column 0..4 */
     int cursor;                          /* step 0..15 under the knobs */
     uint16_t held_steps;                 /* white keys held on a step page */
+    uint32_t steps_t;                    /* since when (the first of them) */
     uint16_t step_had[1];
     int sel_slot;                        /* SONG: the selected position 0..15 */
     int lib_sel;                         /* LIB: the selected slot 0..15 */

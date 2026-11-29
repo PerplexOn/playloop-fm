@@ -589,6 +589,7 @@ static void white_down(int w, int key)
     }
     /* a step page: an empty step gets a note at once, a set one goes on release (if not edited) */
     U.cursor = w;
+    if (!U.held_steps) U.steps_t = now_ms;
     U.held_steps |= (uint16_t)(1u << w);
     key_had[key] = s[w].on;
     if (!s[w].on) {
@@ -927,11 +928,11 @@ void ui_frame(const pl_input_t *in)
     }
     for (i = 0; i < 4; i++)
         if (in->enc[E_K1 + i]) { knob(i, in->enc[E_K1 + i]); U.kb_focus_t = now_ms; U.kb_last = i; }
-    /* focus zones: a held step brings the knob bar up, a held black key or FX the keyboard */
-    if (U.held_steps) U.kb_focus_t = now_ms;
-    {
+    {   /* a black key that needs a word in the band: a sound (its name), clear and undo (they want a hold).
+         * Tracks show on the rail, mute on its light: they leave the band alone */
         uint32_t bk = 0;
-        for (i = 0; i < NBK; i++) bk |= 1u << BLACK_KEY[i];
+        for (i = BK_S1; i <= BK_S4; i++) bk |= 1u << BLACK_KEY[i];
+        bk |= 1u << BLACK_KEY[BK_CLEAR] | 1u << BLACK_KEY[BK_UNDO];
         if (in->keys & bk) U.ks_focus_t = now_ms;
     }
 

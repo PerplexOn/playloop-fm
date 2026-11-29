@@ -1402,15 +1402,17 @@ static void draw_corner(void)
     g_icon(ICONS[U.page], 12, RAIL_X + (RAIL_W - 24) / 2, BAND_Y + (BAND_H - 24) / 2, 2, C_PAPER);
 }
 
-/* ---- the band: one thing at a time */
+/* ---- the band: one thing at a time. At rest the keyboard; it changes only for what you are doing with intent:
+ * a message, FX held, a knob turned (1.5 s), a step held on purpose (0.4 s, its values while held), a sound /
+ * clear / undo key (1.2 s), a new page (its knobs, 3 s). A step tapped in leaves it alone. */
 enum { BD_REST, BD_KNOB, BD_STEP, BD_KEY, BD_TOAST, BD_FX, BD_PAGE };
 
 static int band_kind(void)
 {
     if (U.toast_on) return BD_TOAST;
     if (ui_fx_held() && U.page != PG_FX) return BD_FX;
-    if (U.held_steps) return BD_STEP;
-    if (U.kb_focus_t && now_ms - U.kb_focus_t < 1500u) return BD_KNOB;
+    if (U.kb_focus_t && now_ms - U.kb_focus_t < 1500u) return BD_KNOB;   /* (a step held: its knob, its value) */
+    if (U.held_steps && now_ms - U.steps_t >= 400u) return BD_STEP;
     if (U.ks_focus_t && now_ms - U.ks_focus_t < 1200u) return BD_KEY;
     {   /* a page or a pattern just changed: what it is for, what its button does again */
         static int pg = -1, slot = -1;
