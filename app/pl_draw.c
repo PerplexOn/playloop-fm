@@ -60,6 +60,18 @@ static int step_x(int s) { return LANE_X + s * STEP_W + 1; }
 
 static void pips(int x, int y, int fg);
 
+/* evolve on: a die in the header, a new face with every variation (3x3 pips, bit 8 top left) */
+static void draw_die(int dx, int dy)
+{
+    static const uint16_t FACE[7] = {0, 0x010, 0x101, 0x111, 0x145, 0x155, 0x16D};
+    int r, c, f = FACE[Q.ev_face < 1 || Q.ev_face > 6 ? 1 : Q.ev_face];
+    g_fill(dx, dy, 12, 12, C_PAPER);
+    g_fill(dx, dy, 1, 1, C_INK); g_fill(dx + 11, dy, 1, 1, C_INK);
+    g_fill(dx, dy + 11, 1, 1, C_INK); g_fill(dx + 11, dy + 11, 1, 1, C_INK);
+    for (r = 0; r < 3; r++) for (c = 0; c < 3; c++)
+        if ((f >> (8 - (r * 3 + c))) & 1) g_fill(dx + 2 + c * 3, dy + 2 + r * 3, 2, 2, C_INK);
+}
+
 static void draw_header_h(int hh)
 {
     char b[16];
@@ -83,6 +95,7 @@ static void draw_header_h(int hh)
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
     g_caps_r(b, x, ty, 2, C_PAPER);
+    if (Q.ev_amt) draw_die(x - g_caps_w(b, 2) - 8 - 12, ty - 1);
     if (S.morph > 0.0f) {                              /* morph: a hairline along the bottom, as on the Playdate */
         int mw = (int)(S.morph * GW + 0.5f);
         g_fill(0, hh - 2, mw, 2, C_XOR);
@@ -344,9 +357,14 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[0], "Style"); pl_strncpy(k[0].value, style_name(SET.rnd_style), 20); upcase(k[0].value);
         k[0].frac = SET.rnd_style / (float)(NSTYLES - 1);
         slot_label(&k[1], "Density"); g_itoa(SET.rnd_density, k[1].value); k[1].frac = (SET.rnd_density - 1) / 7.0f;
-        k[2].empty = k[3].empty = 1;
+        slot_label(&k[2], "Evolve");
+        if (Q.ev_amt) g_fmt(k[2].value, 20, "%d%%", Q.ev_amt); else pl_strncpy(k[2].value, "OFF", 20);
+        k[2].frac = Q.ev_amt / 100.0f;
+        slot_label(&k[3], "Every");
+        g_fmt(k[3].value, 20, "%d BAR%s", 1 << Q.ev_every, Q.ev_every ? "S" : "");
+        k[3].frac = Q.ev_every / 3.0f;
         g_fmt(cap, capn, "ARP: roll %c", TRK[Q.cur]);
-        *hint = "hold: all + kit";
+        *hint = ev_any() ? "SAVE: keep the variation" : "hold: all + kit";
         break;
     case PG_FX: {
         int fx = Q.focus_fx < 0 ? 0 : Q.focus_fx;
@@ -823,6 +841,7 @@ static void draw_top(const char *title, int with_pips)
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
     g_caps_r(b, x, 3, 2, C_PAPER);
+    if (Q.ev_amt) draw_die(x - g_caps_w(b, 2) - 8 - 12, 2);
     if (S.morph > 0.0f) g_fill(0, HH - 2, (int)(S.morph * GW + 0.5f), 2, C_XOR);   /* morph: a hairline */
 }
 

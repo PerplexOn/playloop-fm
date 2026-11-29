@@ -314,6 +314,13 @@ static void knob(int k, int d)
     case PG_RANDOM:
         if (k == 0) SET.rnd_style = (uint8_t)pl_clampi(SET.rnd_style + d, 0, NSTYLES - 1);
         else if (k == 1) SET.rnd_density = (uint8_t)pl_clampi(SET.rnd_density + d, 1, 8);
+        else if (k == 2) {                            /* evolve: 0 off .. 100, in fives */
+            int was = Q.ev_amt;
+            Q.ev_amt = pl_clampi(Q.ev_amt + d * 5, 0, 100);
+            if (!Q.ev_amt) { pl_memset(Q.ev, 0, sizeof Q.ev); Q.ev_fill = 0; }
+            if (!was && Q.ev_amt) { Q.ev_slot = Q.cur_slot; if (!Q.ev_face) Q.ev_face = 1; }
+        } else Q.ev_every = pl_clampi(Q.ev_every + (d > 0 ? 1 : -1), 0, 3);
+        U.full_redraw = 1;                            /* (the die in the header) */
         break;
     case PG_FX:                                       /* KNOB 1 picks an effect, KNOB 4 sets its amount */
         if (Q.focus_fx < 0) Q.focus_fx = 0;
@@ -730,6 +737,11 @@ static void button_down(int b)
             lib_save(U.ask_arg);
         } else if (U.page == PG_SOUND || U.page == PG_SYNTH) {
             save_sound();
+        } else if (U.page == PG_RANDOM && ev_any()) {  /* evolve: this variation becomes the pattern */
+            undo_touch(U_RANDOM, Q.cur_slot, 0);
+            ev_keep();
+            toast("variation kept");
+            ui_mark_dirty();
         } else if (U.page != PG_LIB) {
             go_page(PG_LIB);
         } else {

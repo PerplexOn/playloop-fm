@@ -332,3 +332,175 @@ void rnd_kit(int only)                     /* a style's kit: each channel's four
     S.kown[Q.cur_slot] = 1;
     kit_send_slot(Q.cur_slot);
 }
+
+/* ------------------------------------------------------------ evolve
+ * A drummer, not a dice: every 1, 2, 4 or 8 bars the pattern gets a few small changes, as a layer over it
+ * (the saved notes stay, edits are heard at once). Ghost notes come and go, a kick slips a step, hats
+ * ratchet or thin out, accents move; the kick on 1 stays. The changes half carry over and half fade, and
+ * now and then it all comes home to the pattern as written; the last bar of a phrase may be a fill. */
+enum { EV_NONE, EV_GHOST, EV_DROP, EV_FROM_L, EV_FROM_R, EV_RAT, EV_ACC };
+
+static int ev_has_notes(const track_t *tr, int len)
+{
+    int s;
+    for (s = 0; s < len; s++) if (tr->s[s].on) return 1;
+    return 0;
+}
+
+/* one change on track i (0 if none fitted) */
+static int ev_mutate(const pattern_t *pat, int i)
+{
+    const track_t *tr = &pat->t[i];
+    int len = tr->len ? tr->len : STEPS, tries, s;
+    if (!ev_has_notes(tr, len)) return 0;
+    for (tries = 0; tries < 6; tries++) {
+        int kind = rnd(0, 99);
+        s = rnd(0, len - 1);
+        if (Q.ev[i][s].op != EV_NONE) continue;
+        if (i == 0 && s == 0) continue;                       /* the kick on 1 holds the floor */
+        if (tr->s[s].on) {                                    /* a note: thin, ratchet, accent, slip */
+            if (i == 0 ? kind < 45 : i == 2 ? kind < 25 : kind < 30) {   /* slip one step (kick, perc) or drop */
+                int d = rnd(0, 1) ? 1 : -1, t = (s + d + len) % len;
+                if ((i == 0 || i == 3) && !tr->s[t].on && Q.ev[i][t].op == EV_NONE && !(i == 0 && t == 0)) {
+                    Q.ev[i][s].op = EV_DROP;
+                    Q.ev[i][t].op = d > 0 ? EV_FROM_L : EV_FROM_R;
+                    return 1;
+                }
+                if (i != 0 || rnd(0, 2) == 0) { Q.ev[i][s].op = EV_DROP; return 1; }
+            } else if (kind < 70 && (i == 2 || (i == 1 && s >= len - 4) || i == 3)) {
+                Q.ev[i][s].op = EV_RAT;                       /* hats roll, a snare flams at the bar's end */
+                Q.ev[i][s].arg = (int8_t)(i == 2 && rnd(0, 2) == 0 ? 3 : 2);
+                return 1;
+            } else {
+                Q.ev[i][s].op = EV_ACC;
+                Q.ev[i][s].arg = (int8_t)(rnd(0, 1) ? 2 : -2);
+                return 1;
+            }
+        } else {                                              /* a rest: a ghost note */
+            int near = tr->s[(s + len - 1) % len].on || tr->s[(s + 1) % len].on;
+            if (i == 0 && (s % 2 == 0 || rnd(0, 2))) continue;       /* a ghost kick only off the beat, seldom */
+            if (i == 1 && !near && rnd(0, 1)) continue;               /* snare ghosts hug the backbeat */
+            Q.ev[i][s].op = EV_GHOST;
+            Q.ev[i][s].arg = (int8_t)(i == 0 ? rnd(3, 4) : rnd(2, 3));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const int EV_WEIGHT[NTRK] = {15, 30, 35, 20};          /* K S H P: where changes go */
+
+void ev_bar(uint32_t bar)
+{
+    const pattern_t *pat = &S.pat[Q.cur_slot];
+    int every = 1 << Q.ev_every, phrase = every < 4 ? 4 : every * 2, i, s, n;
+    if (!Q.ev_amt) { Q.ev_fill = 0; return; }
+    if (Q.ev_slot != Q.cur_slot) { pl_memset(Q.ev, 0, sizeof Q.ev); Q.ev_slot = Q.cur_slot; }
+    /* the last bar of a phrase: a fill, the more evolve the likelier */
+    Q.ev_fill = (int)(bar % (uint32_t)phrase) == phrase - 1 && Q.ev_amt >= 20 && rnd(1, 100) <= Q.ev_amt;
+    if (bar == 0 || bar % (uint32_t)every) return;
+    /* home now and then (less, the more evolve); else half the changes carry on */
+    if (rnd(1, 100) <= 30 - Q.ev_amt / 5) pl_memset(Q.ev, 0, sizeof Q.ev);
+    else
+        for (i = 0; i < NTRK; i++)
+            for (s = 0; s < STEPS; s++)
+                if (Q.ev[i][s].op != EV_NONE && rnd(0, 1)) {
+                    int o = Q.ev[i][s].op;
+                    Q.ev[i][s].op = EV_NONE;
+                    if (o == EV_FROM_L || o == EV_FROM_R) {   /* a slip goes back as a whole */
+                        int len = pat->t[i].len ? pat->t[i].len : STEPS, f = (s + (o == EV_FROM_L ? -1 : 1) + len) % len;
+                        if (Q.ev[i][f].op == EV_DROP) Q.ev[i][f].op = EV_NONE;
+                    }
+                }
+    n = 1 + Q.ev_amt * 6 / 100;
+    while (n-- > 0) {
+        int r = rnd(0, 99), t = 0;
+        while (t < NTRK - 1 && r >= EV_WEIGHT[t]) { r -= EV_WEIGHT[t]; t++; }
+        if (CH[t].mute) continue;
+        ev_mutate(pat, t);
+    }
+    {   /* the die shows a new face */
+        int f = Q.ev_face;
+        while (f == Q.ev_face) f = rnd(1, 6);
+        Q.ev_face = f;
+    }
+}
+
+/* the note before s on the track (a ghost's model), or 0 */
+static const step_t *ev_model(const track_t *tr, int s, int len)
+{
+    int k;
+    for (k = 1; k <= len; k++) { const step_t *m = &tr->s[(s - k + len * 2) % len]; if (m->on) return m; }
+    return 0;
+}
+
+const step_t *ev_step(int ch, const track_t *tr, int play, int len)
+{
+    static step_t v;
+    const step_t *o = &tr->s[play];
+    int op = Q.ev_slot == Q.cur_slot ? Q.ev[ch][play].op : EV_NONE, arg = Q.ev[ch][play].arg;
+    if (Q.ev_fill && play >= len - 4 && (ch == 1 || ch == 2)) {   /* a fill: the snare builds, the hats roll */
+        const step_t *m = o->on ? o : ev_model(tr, play, len);
+        if (!m) return o;
+        v = *m;
+        v.on = 1; v.prob = 100; v.met = 1;
+        if (ch == 1) { v.vol = (int8_t)pl_clampi(3 + (play - (len - 4)) * 2, 1, 8); v.rat = play == len - 1 ? 2 : 1; }
+        else if (o->on) v.rat = 2;
+        else return o;
+        return &v;
+    }
+    switch (op) {
+    case EV_DROP: return 0;
+    case EV_GHOST: {
+        const step_t *m;
+        if (o->on) return o;                                  /* (a note came since) */
+        if (!(m = ev_model(tr, play, len))) return o;
+        v = *m; v.on = 1; v.vol = (int8_t)arg; v.prob = 100; v.met = 1; v.rat = 1; v.dly = 0;
+        return &v;
+    }
+    case EV_FROM_L: case EV_FROM_R: {
+        const step_t *m = &tr->s[(play + (op == EV_FROM_L ? -1 : 1) + len) % len];
+        return m->on && !o->on ? m : o;
+    }
+    case EV_RAT:
+        if (!o->on) return o;
+        v = *o; v.rat = (int8_t)arg;
+        return &v;
+    case EV_ACC:
+        if (!o->on) return o;
+        v = *o; v.vol = (int8_t)pl_clampi(o->vol + arg, 1, 8);
+        return &v;
+    default:
+        return o;
+    }
+}
+
+int ev_any(void)
+{
+    int i, s;
+    if (!Q.ev_amt || Q.ev_slot != Q.cur_slot) return 0;
+    for (i = 0; i < NTRK; i++) for (s = 0; s < STEPS; s++) if (Q.ev[i][s].op != EV_NONE) return 1;
+    return 0;
+}
+
+int ev_keep(void)
+{
+    pattern_t *pat = &S.pat[Q.cur_slot];
+    static step_t nt[STEPS];
+    int i, s;
+    if (!ev_any()) return 0;
+    for (i = 0; i < NTRK; i++) {
+        track_t *tr = &pat->t[i];
+        int len = tr->len ? tr->len : STEPS, f = Q.ev_fill;
+        Q.ev_fill = 0;                                        /* a fill is a moment, not the pattern */
+        for (s = 0; s < STEPS; s++) {
+            const step_t *e = s < len ? ev_step(i, tr, s, len) : &tr->s[s];
+            if (e) nt[s] = *e;
+            else { nt[s] = tr->s[s]; nt[s].on = 0; }
+        }
+        Q.ev_fill = f;
+        for (s = 0; s < STEPS; s++) tr->s[s] = nt[s];
+    }
+    pl_memset(Q.ev, 0, sizeof Q.ev);
+    return 1;
+}

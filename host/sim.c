@@ -255,6 +255,12 @@ int main(int argc, char **argv)
             ui_mark_dirty();
             printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
         }
+        else if (!strcmp(cmd, "ev")) {      /* evolve: the changes in force, per track, and the die */
+            int t, k, c[NTRK] = {0};
+            for (t = 0; t < NTRK; t++) for (k = 0; k < STEPS; k++) c[t] += Q.ev[t][k].op != 0;
+            printf("ev amt %d every %d face %d fill %d ops K%d S%d H%d P%d\n", Q.ev_amt, 1 << Q.ev_every, Q.ev_face,
+                   Q.ev_fill, c[0], c[1], c[2], c[3]);
+        }
         else if (!strcmp(cmd, "touch")) { if (a[0] == '-' || n < 3) touch(-1, 0); else touch(atoi(a), atoi(b)); }
         else if (!strcmp(cmd, "stems")) { stems_watch = 1; eng_set_stems(atoi(a)); stem_pk[0] = stem_pk[1] = stem_pk[2] = stem_pk[3] = 0; }
         else if (!strcmp(cmd, "stempk")) printf("stems K %.3f S %.3f H %.3f P %.3f\n", (double)stem_pk[0], (double)stem_pk[1], (double)stem_pk[2], (double)stem_pk[3]);

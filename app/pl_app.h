@@ -166,6 +166,13 @@ typedef struct {
     uint32_t ring_t[16];
     int8_t ring_slot[16], ring_pos[16][NTRK];
     int ring_head;
+    /* evolve (the RANDOM page's generative mode): live variations over the pattern, never saved unless kept */
+    int ev_amt;                          /* 0 off .. 100 */
+    int ev_every;                        /* 0..3: a new variation every 1, 2, 4, 8 bars */
+    int ev_face;                         /* the die in the header, 1..6 */
+    int ev_fill;                         /* this bar is a fill */
+    int ev_slot;                         /* the pattern the variation belongs to */
+    struct { int8_t op, arg; } ev[NTRK][STEPS];
 } seq_t;
 extern seq_t Q;
 
@@ -237,7 +244,12 @@ extern const int NSTYLES;
 const char *style_name(int i);
 void rnd_track(int ch);
 void rnd_kit(int only);                  /* -1 every channel */
-void rnd_new_cuts(void);                 /* a roll of everything: new hard edits shared by all tracks */
+void rnd_new_cuts(void);
+/* evolve: the bar line (from the sequencer), the step a track plays now (the pattern's, varied), keep */
+void ev_bar(uint32_t bar);
+const step_t *ev_step(int ch, const track_t *tr, int play, int len);
+int ev_keep(void);                       /* the variation into the pattern; 1 = there was one */
+int ev_any(void);                 /* a roll of everything: new hard edits shared by all tracks */
 
 /* undo */
 enum { U_NONE, U_TRACK, U_PATTERN, U_SOUND, U_SONG, U_LANE, U_RANDOM };

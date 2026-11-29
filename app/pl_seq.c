@@ -366,6 +366,8 @@ static void tick(uint32_t t)
         }
     }
 
+    if (Q.tick_count % STEPS == 0) ev_bar(Q.tick_count / STEPS);   /* evolve: a new variation, a fill */
+
     /* punch-in automation: record the held fx, erase, or play the lane back */
     pat = &S.pat[Q.cur_slot];
     bpos = (int)(Q.tick_count % STEPS);
@@ -448,8 +450,8 @@ static void tick(uint32_t t)
         }
         ch->shown = play;
         if (fire && !Q.sync_silent) {
-            step_t *st = &tr->s[play];
-            if (st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
+            const step_t *st = Q.ev_amt ? ev_step(i, tr, play, len) : &tr->s[play];
+            if (st && st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
                 (st->prob >= 100 || pl_rng_range(&RNG, 1, 100) <= st->prob)) {
                 uint32_t when = t + sw + pl_f2u((float)st->dly * dur / 8.0f);
                 int r = ratchet > 1 ? ratchet : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
