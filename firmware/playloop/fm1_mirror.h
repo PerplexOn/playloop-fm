@@ -25,12 +25,12 @@ enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FA
 
 /* Touch from the viewer (PlayLoop's own): the fingers on the mirrored screen, in screen pixels.
  *   viewer -> FM-1   F0 7D 'F' 'T' n {id x_lo x_hi y_lo y_hi} x n F7    n 0..5 fingers held now, id 0..127 each
- * The whole state each time: on every change and about every 300 ms while a finger is down. The FM-1 lets go of
- * everything 1 s after the last one (a pulled cable leaves nothing held). A finger presses the key it landed on
+ * The whole state each time: on every change and about every 120 ms while a finger is down, a lift a few times. The FM-1 lets go of
+ * everything 400 ms after the last one (a message lost or a pulled cable leaves nothing held). A finger presses the key it landed on
  * (the app's to say, ui_touch_keys: the screen as drawn) and keeps it while it moves; its way up or down is a
  * bend (with a punch-in held: its amount, as KNOB 4). */
 #define MIR_TOUCH_MAX 5u
-#define MIR_TOUCH_HOLD_MS 1000u
+#define MIR_TOUCH_HOLD_MS 400u     /* (the viewer says it again every 120 ms) */
 typedef struct {
     uint32_t n;
     uint8_t id[MIR_TOUCH_MAX];
