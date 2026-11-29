@@ -14,6 +14,7 @@
 #include "../app/pl_platform.h"
 #include "../app/pl_ui.h"
 #include "../app/pl_gfx.h"
+#include "../firmware/playloop/fm1_mirror.h"
 
 #define SR 44100
 #define NSEC 24
@@ -87,7 +88,14 @@ static void wav_end(void)
     wavf = 0;
 }
 
-static int touch_x = -1, touch_y;          /* a finger on the mirrored screen (touch X Y, touch -) */
+static mir_fingers_t fingers;              /* a finger on the mirrored screen (touch X Y, touch -), as the FM-1 takes it */
+static int touch_up;
+static void touch(int x, int y)
+{
+    uint8_t m[9] = {0x7D, 'F', 'T', 1, 0, (uint8_t)(x & 127), (uint8_t)(x >> 7), (uint8_t)(y & 127), (uint8_t)(y >> 7)};
+    if (x < 0) m[3] = 0;
+    touch_up += mir_fingers_update(&fingers, m, ui_touch_keys);
+}
 static double audio_acc;
 static float peak;
 static void run_ms(uint32_t dt)
@@ -121,7 +129,9 @@ static void run_ms(uint32_t dt)
         ms += 17;
         {
             pl_input_t v = in;
-            if (touch_x >= 0) v.keys |= ui_touch_keys(touch_x, touch_y);
+            v.keys |= mir_fingers_keys(&fingers);
+            if (touch_up) ui_touch_bend(touch_up);
+            touch_up = 0;
             pl_app_frame(&v, ms);
         }
         memset(in.enc, 0, sizeof in.enc);
@@ -245,7 +255,7 @@ int main(int argc, char **argv)
             ui_mark_dirty();
             printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
         }
-        else if (!strcmp(cmd, "touch")) { if (a[0] == '-' || n < 3) touch_x = -1; else { touch_x = atoi(a); touch_y = atoi(b); } }
+        else if (!strcmp(cmd, "touch")) { if (a[0] == '-' || n < 3) touch(-1, 0); else touch(atoi(a), atoi(b)); }
         else if (!strcmp(cmd, "stems")) { stems_watch = 1; eng_set_stems(atoi(a)); stem_pk[0] = stem_pk[1] = stem_pk[2] = stem_pk[3] = 0; }
         else if (!strcmp(cmd, "stempk")) printf("stems K %.3f S %.3f H %.3f P %.3f\n", (double)stem_pk[0], (double)stem_pk[1], (double)stem_pk[2], (double)stem_pk[3]);
         else if (!strcmp(cmd, "pat")) {           /* the notes of patterns 1 and 2 (K S H P), and what plays */

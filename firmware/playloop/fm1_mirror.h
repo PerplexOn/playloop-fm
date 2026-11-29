@@ -24,21 +24,45 @@
 enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FAST_ALL, MIR_TOUCH };
 
 /* Touch from the viewer (PlayLoop's own): the fingers on the mirrored screen, in screen pixels.
- *   viewer -> FM-1   F0 7D 'F' 'T' n {x_lo x_hi y_lo y_hi} x n F7    n 0..5 fingers held now
+ *   viewer -> FM-1   F0 7D 'F' 'T' n {id x_lo x_hi y_lo y_hi} x n F7    n 0..5 fingers held now, id 0..127 each
  * The whole state each time: on every change and about every 300 ms while a finger is down. The FM-1 lets go of
- * everything 1 s after the last one (a pulled cable leaves nothing held). Which key is under a finger is the app's
- * to say (ui_touch_keys), so it is always the screen as drawn. */
+ * everything 1 s after the last one (a pulled cable leaves nothing held). A finger presses the key it landed on
+ * (the app's to say, ui_touch_keys: the screen as drawn) and keeps it while it moves; its way up or down is a
+ * bend (with a punch-in held: its amount, as KNOB 4). */
 #define MIR_TOUCH_MAX 5u
 #define MIR_TOUCH_HOLD_MS 1000u
-/* the fingers of a touch frame (the bytes between F0 and F7) into xy[2n]; returns n */
-static uint32_t mir_touches(const uint8_t *p, uint16_t *xy)
+typedef struct {
+    uint32_t n;
+    uint8_t id[MIR_TOUCH_MAX];
+    int16_t y[MIR_TOUCH_MAX];
+    uint32_t key[MIR_TOUCH_MAX];
+} mir_fingers_t;
+
+/* a touch frame (the bytes between F0 and F7) into the fingers: a new one gets the key under it (hit), one that
+ * was there keeps its key; returns how far they went up together, in pixels (down negative) */
+static int32_t mir_fingers_update(mir_fingers_t *f, const uint8_t *p, uint32_t (*hit)(int x, int y))
 {
-    uint32_t i, n = p[3];
+    mir_fingers_t o = *f;
+    uint32_t i, j, n = p[3];
+    int32_t up = 0;
+    f->n = n;
     for (i = 0; i < n; i++) {
-        xy[2 * i] = (uint16_t)(p[4 + 4 * i] | p[5 + 4 * i] << 7);
-        xy[2 * i + 1] = (uint16_t)(p[6 + 4 * i] | p[7 + 4 * i] << 7);
+        const uint8_t *q = p + 4 + 5 * i;
+        int x = q[1] | q[2] << 7, y = q[3] | q[4] << 7;
+        f->id[i] = q[0];
+        f->y[i] = (int16_t)y;
+        f->key[i] = 0;
+        for (j = 0; j < o.n && o.id[j] != q[0]; j++) {}
+        if (j < o.n) { f->key[i] = o.key[j]; up += o.y[j] - y; }
+        else f->key[i] = hit(x, y);
     }
-    return n;
+    return up;
+}
+static uint32_t mir_fingers_keys(const mir_fingers_t *f)
+{
+    uint32_t i, k = 0;
+    for (i = 0; i < f->n; i++) k |= f->key[i];
+    return k;
 }
 
 /* The fast format (PlayLoop's own, the viewer page's default): the 1-bit canvas
@@ -56,7 +80,7 @@ static uint32_t mir_touches(const uint8_t *p, uint16_t *xy)
 /* a received SysEx frame (the bytes between F0 and F7): which request, or MIR_NONE (not ours) */
 static int mir_parse(const uint8_t *p, uint32_t n)
 {
-    if (n >= 4u && p[0] == 0x7Du && p[1] == 'F' && p[2] == 'T' && p[3] <= MIR_TOUCH_MAX && n == 4u + 4u * p[3])
+    if (n >= 4u && p[0] == 0x7Du && p[1] == 'F' && p[2] == 'T' && p[3] <= MIR_TOUCH_MAX && n == 4u + 5u * p[3])
         return MIR_TOUCH;
     if (n != 4u || p[0] != 0x7Du || p[1] != 'F') return MIR_NONE;
     if (p[2] == 'S')

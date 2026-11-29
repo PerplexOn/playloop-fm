@@ -363,8 +363,9 @@ static int mir_put(const uint8_t *b, uint32_t n)   /* a whole frame into the rin
     return 1;
 }
 
-static uint16_t touch_xy[2 * MIR_TOUCH_MAX];  /* the viewer's fingers on the screen (fm1_mirror.h), and when it said so */
-static uint32_t touch_n, touch_at;
+static mir_fingers_t fingers;                  /* the viewer's fingers on the screen (fm1_mirror.h), and when it said so */
+static uint32_t touch_at;
+static int32_t touch_up;                       /* their way up since the last frame, in pixels */
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {
     const uint8_t *p;
@@ -374,7 +375,8 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     r = mir_parse(p, n);
     if (r == MIR_NONE) return;
     if (r == MIR_TOUCH) {                        /* the viewer's fingers: input_read presses the keys under them */
-        touch_n = mir_touches(p, touch_xy);
+        if (m - touch_at >= MIR_TOUCH_HOLD_MS) fingers.n = 0;      /* (stale: all new) */
+        touch_up += mir_fingers_update(&fingers, p, ui_touch_keys);
         touch_at = m;
         ota_frame_done();
         return;
@@ -548,8 +550,11 @@ static void input_read(uint32_t ms)
     for (i = 0; i < NBTN; i++)
         if ((b >> PANEL_BTN[i]) & 1u) inp.buttons |= 1u << i;
     inp.keys = fm1_in.notes & ((1u << NKEYS) - 1u);
-    if (ms - touch_at < MIR_TOUCH_HOLD_MS)    /* the viewer's fingers: the keys under them, as the screen is now */
-        for (i = 0; i < touch_n; i++) inp.keys |= ui_touch_keys(touch_xy[2 * i], touch_xy[2 * i + 1]);
+    if (ms - touch_at < MIR_TOUCH_HOLD_MS) {  /* the viewer's fingers: the keys they landed on, and their bend */
+        inp.keys |= mir_fingers_keys(&fingers);
+        if (touch_up) ui_touch_bend(touch_up);
+    }
+    touch_up = 0;
     for (i = 0; i < NENC; i++) inp.enc[i] = (int16_t)fm1_enc_take(PANEL_ENC[i]);
     if (ms - pot_at >= 40u) {                /* the MASTER pot: polled, smoothed */
         int32_t a = fm1_adc_read(FM1_ADC_MASTER);

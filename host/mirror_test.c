@@ -31,6 +31,8 @@ static int apply(const uint8_t *m, uint32_t n)   /* screen.rs Screen::apply */
     return 1;
 }
 
+static uint32_t test_hit(int x, int y) { return 1u << ((x / 60) + 4 * (y / 60)); }
+
 int main(int argc, char **argv)
 {
     static uint8_t row[MIR_W / 8], msg[MIR_ROW_MAX];
@@ -111,13 +113,18 @@ int main(int argc, char **argv)
     }
     n = mir_encode_info(msg, "PLAYLOOP FM 1.1", sizeof msg);
     CHECK(n == 5u + 15u + 2u && msg[n - 2u] == 0 && msg[n - 1u] == 0xF7u && !memcmp(msg + 5, "PLAYLOOP FM 1.1", 15));
-    {   /* the viewer's fingers: two of them, (10, 200) and (239, 3) */
-        static const uint8_t ask[] = {0x7D, 'F', 'T', 2, 10, 0, 0x48, 1, 0x6F, 1, 3, 0};
-        static const uint8_t bad[] = {0x7D, 'F', 'T', 2, 10, 0, 0x48, 1};
-        uint16_t xy[2 * MIR_TOUCH_MAX];
-        CHECK(mir_parse(ask, sizeof ask) == MIR_TOUCH);
-        CHECK(mir_parse(bad, sizeof bad) == MIR_NONE);
-        CHECK(mir_touches(ask, xy) == 2u && xy[0] == 10u && xy[1] == 200u && xy[2] == 239u && xy[3] == 3u);
+    {   /* the viewer's fingers: a key each where it lands, kept while it moves; the way up */
+        static const uint8_t t1[] = {0x7D, 'F', 'T', 1, 7, 10, 0, 0x48, 1};                          /* 7 at (10, 200) */
+        static const uint8_t t2[] = {0x7D, 'F', 'T', 2, 7, 90, 0, 0x34, 1, 9, 0x6F, 1, 3, 0};   /* 7 to (90, 180), 9 at (239, 3) */
+        static const uint8_t t0[] = {0x7D, 'F', 'T', 0};
+        static const uint8_t bad[] = {0x7D, 'F', 'T', 1, 7, 10, 0, 0x48};
+        mir_fingers_t f = {0};
+        CHECK(mir_parse(t1, sizeof t1) == MIR_TOUCH && mir_parse(t2, sizeof t2) == MIR_TOUCH);
+        CHECK(mir_parse(t0, sizeof t0) == MIR_TOUCH && mir_parse(bad, sizeof bad) == MIR_NONE);
+        CHECK(mir_fingers_update(&f, t1, test_hit) == 0 && mir_fingers_keys(&f) == test_hit(10, 200));
+        CHECK(mir_fingers_update(&f, t2, test_hit) == 20);
+        CHECK(mir_fingers_keys(&f) == (test_hit(10, 200) | test_hit(239, 3)));
+        CHECK(mir_fingers_update(&f, t0, test_hit) == 0 && mir_fingers_keys(&f) == 0u);
     }
     if (out) fclose(out);
     printf(fails ? "mirror: %d failed\n" : "mirror: ok\n", fails);

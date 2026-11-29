@@ -278,6 +278,15 @@ static int snd_cur(void) { return CH[Q.cur].last.snd & 3; }
 
 static int fx_any_live(void) { int i; for (i = 0; i < NFX; i++) if (Q.fx_live[i]) return 1; return 0; }
 
+/* a finger on the mirrored screen went up (down: negative) by px pixels: with a punch-in held, its amount, half
+ * the screen for the whole way */
+void ui_touch_bend(int px)
+{
+    if (!fx_any_live() || Q.focus_fx < 0) return;
+    fx_bend(Q.focus_fx, (float)px / 120.0f);
+    ui_mark_dirty();
+}
+
 static void knob(int k, int d)
 {
     if (k == 3 && fx_any_live() && Q.focus_fx >= 0) {   /* an effect held: KNOB 4 is its amount, on every page */
