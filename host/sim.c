@@ -14,7 +14,6 @@
 #include "../app/pl_platform.h"
 #include "../app/pl_ui.h"
 #include "../app/pl_gfx.h"
-#include "../firmware/playloop/fm1_mirror.h"
 
 #define SR 44100
 #define NSEC 24
@@ -88,8 +87,7 @@ static void wav_end(void)
     wavf = 0;
 }
 
-static uint32_t punch_pm;                 /* the viewer's pads (punch MASK), pressed as the FM-1 does */
-static uint8_t punch_was;
+static int touch_x = -1, touch_y;          /* a finger on the mirrored screen (touch X Y, touch -) */
 static double audio_acc;
 static float peak;
 static void run_ms(uint32_t dt)
@@ -123,7 +121,7 @@ static void run_ms(uint32_t dt)
         ms += 17;
         {
             pl_input_t v = in;
-            mir_punch_press(punch_pm, &v.buttons, &v.keys, 1u << B_FX, WHITE_KEY, &punch_was);
+            if (touch_x >= 0) v.keys |= ui_touch_keys(touch_x, touch_y);
             pl_app_frame(&v, ms);
         }
         memset(in.enc, 0, sizeof in.enc);
@@ -247,7 +245,7 @@ int main(int argc, char **argv)
             ui_mark_dirty();
             printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
         }
-        else if (!strcmp(cmd, "punch")) punch_pm = (uint32_t)strtoul(a, 0, 0);
+        else if (!strcmp(cmd, "touch")) { if (a[0] == '-' || n < 3) touch_x = -1; else { touch_x = atoi(a); touch_y = atoi(b); } }
         else if (!strcmp(cmd, "stems")) { stems_watch = 1; eng_set_stems(atoi(a)); stem_pk[0] = stem_pk[1] = stem_pk[2] = stem_pk[3] = 0; }
         else if (!strcmp(cmd, "stempk")) printf("stems K %.3f S %.3f H %.3f P %.3f\n", (double)stem_pk[0], (double)stem_pk[1], (double)stem_pk[2], (double)stem_pk[3]);
         else if (!strcmp(cmd, "pat")) {           /* the notes of patterns 1 and 2 (K S H P), and what plays */

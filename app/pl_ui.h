@@ -80,6 +80,7 @@ void ui_meter_feed(int r, float level);  /* a meter peak this frame: fast up, sm
 void ui_spring(float *x, float *v, float target, float omega, float dt);
 void ui_draw(void);
 void ui_leds(void);
+uint32_t ui_touch_keys(int x, int y);       /* the key under a finger on the mirrored screen (bit), or 0 */
 void ui_mark_dirty(void);
 const char *page_name(int p);
 int ui_rec_armed(void);

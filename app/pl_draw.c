@@ -763,6 +763,21 @@ static int rail_page(void)
     }
 }
 
+/* a finger on the mirrored screen (the viewer's touch): the key under it, as a bit of pl_input_t.keys. The grid's
+ * cells are the white keys (a step, a punch-in, a pattern: what the key does on this page), the rail's tabs the
+ * track pads; elsewhere nothing. Gaps count to the nearer cell. */
+uint32_t ui_touch_keys(int x, int y)
+{
+    int cw = rail_page() ? 44 : 55, c, r;
+    if (U.help || U.nav || y < GY || y >= GY + 4 * CHT + 3 * GP) return 0;
+    if (U.page == PG_MIX || U.page == PG_SETUP || U.page == PG_SYNTH) return 0;
+    r = (y - GY + GP / 2) / (CHT + GP); if (r > 3) r = 3;
+    if (rail_page() && x >= RAIL_X - GP / 2 && x < RAIL_X + RAIL_W) return 1u << BLACK_KEY[BK_K + r];
+    if (x < GX || x >= GX + 4 * cw + 3 * GP) return 0;
+    c = (x - GX + GP / 2) / (cw + GP); if (c > 3) c = 3;
+    return 1u << WHITE_KEY[r * 4 + c];
+}
+
 static void cell_xy(int s, int *x, int *y) { *x = GX + (s % 4) * (CW + GP); *y = GY + (s / 4) * (CHT + GP); }
 static int row_y(int r) { return GY + r * (CHT + GP); }
 
