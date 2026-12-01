@@ -14,7 +14,7 @@ for mode in host host-audio device loader; do
     esac
     # Word splitting is intentional for the fixed compiler options above.
     "${CC:-cc}" -std=c11 -O1 -Wall -Wextra -Werror -Wno-unused-function \
-        -Wno-unused-variable -Wno-missing-field-initializers -Wno-nonnull \
+        -Wno-unused-variable -Wno-missing-field-initializers \
         -fsanitize=address,undefined -Ichip $flags tests/usb_host_test.c -o "$USB_TEST_DIR/$mode"
     "$USB_TEST_DIR/$mode"
 done
