@@ -21,7 +21,7 @@
 #include "pl_port.h"
 
 #define LP_PLAY 91
-static uint32_t lp_want[100] PL_POOL, lp_led[100] PL_POOL;   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
+static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
 static uint8_t lp_prog, lp_morph_held[8], lp_fx_held[2 * 8 * 2];
 static int lp_state;
 
