@@ -826,11 +826,7 @@ static void button_down(int b)
             lib_save(U.ask_arg);
         } else if (U.page == PG_SOUND || U.page == PG_SYNTH) {
             save_sound();
-        } else if (U.page == PG_RANDOM && ev_any()) {  /* evolve: this variation becomes the pattern */
-            undo_touch(U_RANDOM, Q.cur_slot, 0);
-            ev_keep();
-            toast("variation kept");
-            ui_mark_dirty();
+        /* (SAVE on RANDOM used to keep the evolve variation: off for now, too easy to hit on the way to the library) */
         } else if (U.page != PG_LIB) {
             go_page(PG_LIB);
         } else {
