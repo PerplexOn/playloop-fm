@@ -734,6 +734,18 @@ static void ota_commit(const uint8_t *parm)
 /* ------------------------------------------------------------ the Launchpad (USB host), as Tapform FM and FM-OS */
 /* SETUP > USB GRID asks, the main loop switches (after 20 ms). The pads come in through the MIDI input ring. */
 int plat_grid_state(void) { return !host_on ? 0 : usb_host_connected() ? 2 : 1; }
+static uint8_t grid_msg;                     /* the driver's last word: UH_MSG_* */
+const char *plat_grid_detail(void)
+{
+    if (!host_want) return "off";
+    if (!host_on) return "switching";
+    if (usb_host_connected()) return uh.hub_addr ? "connected (hub)" : "connected";
+    if (grid_msg == UH_MSG_LOW) return "low speed: not usable";
+    if (grid_msg == UH_MSG_NOMIDI) return uh.hub_addr ? "hub, no MIDI device" : "device, no MIDI found";
+    if (grid_msg == UH_MSG_LOST) return "lost, looking again";
+    if (!fm1_usb_line()) return "nothing on the port";
+    return uh.hub_addr ? "hub, waiting for a device" : "line up, asking";
+}
 int plat_grid_room(void) { return host_on && usb_host_connected() ? (int)midi_out_room() : 0; }
 void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) or a whole SysEx, cable 0 */
 {
@@ -765,7 +777,11 @@ static void host_service(uint32_t m)
         }
     }
     usb_host_task(m);
-    (void)usb_host_message();
+    {
+        uint32_t msg = usb_host_message();
+        if (msg == UH_MSG_ON || msg == UH_MSG_OFF) grid_msg = 0;
+        else if (msg) grid_msg = (uint8_t)msg;
+    }
     if (midi_usb_lost) midi_usb_lost = 0;
     if (midi_in_overflow) { mi_r = mi_w; midi_in_overflow = 0; }
     while (mi_r != mi_w) {                   /* the input ring: the Launchpad's pads (else drained) */

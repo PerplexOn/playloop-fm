@@ -1579,8 +1579,14 @@ static void draw_band_content(int kind, int y)
             g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
             g_text(b, BAND_X, y + 18, C_INK);
         } else if (U.page == PG_SETUP) {               /* SETUP at rest: who made it */
-            g_text("PlayLoop by Perplex On", BAND_X, y + 2, C_INK);
-            g_text("OCT- + OCT+: help, about", BAND_X, y + 18, C_INK);
+            if (SET.usb_only == 3) {                   /* GRID: what the port sees, all the time */
+                g_fmt(b, sizeof b, "Launchpad: %s", plat_grid_detail());
+                g_text(b, BAND_X, y + 2, C_INK);
+                g_text("needs a powered hub", BAND_X, y + 18, C_INK);
+            } else {
+                g_text("PlayLoop by Perplex On", BAND_X, y + 2, C_INK);
+                g_text("OCT- + OCT+: help, about", BAND_X, y + 18, C_INK);
+            }
         } else draw_keymap(y);                         /* at rest: the keyboard and what its keys do */
     }
 }

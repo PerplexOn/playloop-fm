@@ -108,6 +108,7 @@ void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY (speaker silent while U
 
 /* the Launchpad: the target (USB host) */
 int plat_grid_state(void);               /* 0 off, 1 looking for one, 2 connected */
+const char *plat_grid_detail(void);     /* what the port sees, a short line for SETUP */
 int plat_grid_room(void);                /* free output slots, USB-MIDI packets (0: not connected) */
 void plat_grid_send(const uint8_t *msg, int n);   /* 3 bytes, or a SysEx F0 .. F7 */
 /* the Launchpad: the app (pl_grid.c) */
