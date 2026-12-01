@@ -14,7 +14,8 @@
  *
  * Steps: the track picked in column 5 (as the FM-1's grid and rail); a pad sets or clears its step. Column 6
  * mutes. The punch-ins (laid out as on the FM-1's punch-in page) work on every page, held as long as the pad;
- * while one is held, its scene plays over all 8 x 8 pads as on the screen (the held pads stay marked). The right column is morph, held: the
+ * while one is held, its scene plays over all 8 x 8 pads in hard white pixels, with the screen's clock (the held
+ * pads stay marked). The right column is morph, held: the
  * button's height is the amount while it is down, and morph goes back where it was when it is let go.
  * The LEDs: what changed, as RGB SysEx (up to 12 a message), as far as the output ring has room. */
 #include "pl_app.h"
@@ -42,6 +43,167 @@ static const uint32_t TRACK_RGB[NTRK] = {0x7F1000u, 0x7F5A00u, 0x00607Fu, 0x6A00
 
 static int pad(int col, int row) { return row * 10 + col; }   /* col 1..8, row 1 (bottom) .. 8 */
 
+/* ------------------------------------------------------------ the scenes, 8 x 8, hard pixels
+ * Each punch-in's scene from the screen, drawn again for 8 x 8 (scaling the 24 x 24 one down smears its
+ * lines): the same idea and the same clock, so the pads move with the screen. m: a row each, bit 0 left. */
+static uint8_t m8[8];
+static void dot(int x, int y) { if (x >= 0 && x < 8 && y >= 0 && y < 8) m8[y] |= (uint8_t)(1u << x); }
+static int ri(float v) { return (int)pl_floorf(v + 0.5f); }
+static float sn(float x) { return pl_fsin01(pl_wrap01(x)); }   /* sin(2 pi x) */
+static float tri(float x) { float p = pl_wrap01(x); return p < 0.5f ? p * 2.0f : 2.0f - p * 2.0f; }
+static void hline(int x0, int x1, int y) { for (; x0 <= x1; x0++) dot(x0, y); }
+static void vline(int x, int y0, int y1) { for (; y0 <= y1; y0++) dot(x, y0); }
+
+static void scene8(int fx, float b)
+{
+    float ph = pl_wrap01(b);
+    int i, x, y;
+    pl_memset(m8, 0, sizeof m8);
+    switch (fx) {
+    case 0:                                          /* REPEAT: bars stamped one after another */
+        for (i = 0; i < 4; i++) {
+            if (i < (int)(ph * 4.0f) + 1) { vline(i * 2, 1, 6); }
+            else { dot(i * 2, 1); dot(i * 2, 6); }
+        }
+        break;
+    case 1: {                                        /* ROLL: a wheel rolling to and fro, its spoke turning */
+        int cx = 1 + ri(tri(ph) * 5.0f), cy = 4, k = (int)(ph * 16.0f) & 3;
+        static const int8_t RX[8] = {-1, 0, 1, 1, 1, 0, -1, -1}, RY[8] = {-1, -1, -1, 0, 1, 1, 1, 0};
+        for (i = 0; i < 8; i++) dot(cx + RX[i] * 1, cy + RY[i] * 1);
+        dot(cx + RX[k * 2] * 2 / 2, cy + RY[k * 2] * 2 / 2);
+        hline(0, 7, 6);
+        (void)y;
+        break;
+    }
+    case 2: {                                        /* HALF: a ball bouncing slowly, squashed on the floor */
+        int h = ri(pl_absf(sn(ph * 0.5f)) * 5.0f);
+        hline(0, 7, 7);
+        if (h == 0) hline(2, 5, 6);
+        else { dot(3, 6 - h); dot(4, 6 - h); dot(3, 5 - h); dot(4, 5 - h); }
+        break;
+    }
+    case 3: {                                        /* SKIP: a stone hopping over the water, rings behind it */
+        int sx = (int)(ph * 8.0f), hop = ri(pl_absf(sn(ph * 1.5f)) * 4.0f);
+        hline(0, 7, 7);
+        dot(sx, 6 - hop);
+        for (i = 0; i < 3; i++) { int rx = i * 3; if (rx < sx - 1) { dot(rx - 1, 6); dot(rx + 1, 6); } }
+        break;
+    }
+    case 4: {                                        /* REVERSE: arrows running backwards */
+        int o = (int)(ph * 8.0f);
+        for (i = 0; i < 2; i++) {
+            int ax = 7 - ((o + i * 4) & 7);
+            dot(ax, 3); dot(ax, 4); dot(ax + 1, 2); dot(ax + 1, 5); dot(ax + 2, 1); dot(ax + 2, 6);
+        }
+        break;
+    }
+    case 5: {                                        /* TAPE: two reels turning, the tape between them sagging */
+        int k = (int)(ph * 8.0f) & 3, sag = ri(1.0f + sn(ph));
+        static const int8_t SX[4] = {0, 1, 0, -1}, SY[4] = {-1, 0, 1, 0};
+        for (i = 0; i < 2; i++) {
+            int cx = i ? 6 : 1, cy = 2;
+            dot(cx - 1, cy); dot(cx + 1, cy); dot(cx, cy - 1); dot(cx, cy + 1);
+            dot(cx + SX[k], cy + SY[k]);
+        }
+        hline(1, 6, 4 + sag);
+        dot(1, 4); dot(6, 4);
+        break;
+    }
+    case 6: {                                        /* ECHO: squares going out, one after another */
+        for (i = 0; i < 2; i++) {
+            int r = ((int)(ph * 4.0f) + i * 2) % 4;      /* 0..3: half size */
+            int a = 3 - r, c = 4 + r;
+            hline(a, c, a); hline(a, c, c); vline(a, a, c); vline(c, a, c);
+        }
+        break;
+    }
+    case 7: {                                        /* SPEW: a spiral arm turning */
+        for (i = 0; i <= 10; i++) {
+            float r = (float)i * 0.38f, a = (float)i * 0.11f + ph;
+            dot(ri(3.5f + r * sn(a + 0.25f)), ri(3.5f + r * sn(a)));
+        }
+        break;
+    }
+    case 8: {                                        /* FILTER: a wave under a lid that moves */
+        int lid = 1 + ri(tri(ph) * 4.0f);
+        for (x = 0; x < 8; x++) {
+            int wy = ri(4.0f - 3.0f * sn((float)x / 8.0f + ph * 0.5f));
+            dot(x, wy < lid ? lid : wy);
+        }
+        break;
+    }
+    case 9: {                                        /* SWEEP: a beam going round, a trail behind */
+        for (i = 0; i < 4; i++) {
+            float a = ph - (float)i * 0.02f;
+            int k;
+            for (k = 1; k <= 4; k++) if (i == 0 || k == 4) dot(ri(3.5f + (float)k * sn(a + 0.25f)), ri(3.5f + (float)k * sn(a)));
+        }
+        dot(3, 3); dot(4, 4); dot(3, 4); dot(4, 3);
+        break;
+    }
+    case 10: {                                       /* CRUSH: a wave in stairs, coarser and coarser */
+        int st = 1 + ((int)(ph * 3.0f));
+        for (x = 0; x < 8; x++) {
+            int q = (x / st) * st;
+            dot(x, ri(3.5f - 3.0f * sn((float)q / 8.0f)));
+        }
+        break;
+    }
+    case 11: {                                       /* FUZZ: a ball, its hairs restless */
+        uint32_t h = (uint32_t)(ph * 24.0f) * 2654435761u;
+        for (y = 2; y <= 5; y++) for (x = 2; x <= 5; x++) if (!((x == 2 || x == 5) && (y == 2 || y == 5))) dot(x, y);
+        for (i = 0; i < 6; i++) {
+            h = h * 1103515245u + 12345u;
+            switch ((h >> 16) % 8) {
+            case 0: dot(1, 2 + (int)(h >> 20) % 4); break;
+            case 1: dot(6, 2 + (int)(h >> 20) % 4); break;
+            case 2: dot(2 + (int)(h >> 20) % 4, 1); break;
+            case 3: dot(2 + (int)(h >> 20) % 4, 6); break;
+            case 4: dot(1, 1); break;
+            case 5: dot(6, 6); break;
+            case 6: dot(6, 1); break;
+            default: dot(1, 6); break;
+            }
+        }
+        break;
+    }
+    case 12: {                                       /* RING: a bell swinging, the clapper striking */
+        int sw = ri(sn(ph) * 1.6f);
+        dot(3 + sw / 2, 0); dot(4 + sw / 2, 0);
+        for (y = 1; y <= 5; y++) {
+            int w = y < 3 ? 1 : y < 5 ? 2 : 3;
+            hline(4 - w + sw * y / 5, 3 + w + sw * y / 5, y);
+        }
+        dot(3 + sw, 6); dot(4 + sw, 6);
+        break;
+    }
+    case 13: {                                       /* FM: a wave squeezed and stretched */
+        float f = 1.0f + tri(ph) * 1.5f;
+        for (x = 0; x < 8; x++) dot(x, ri(3.5f - 3.0f * sn((float)x / 8.0f * f + ph)));
+        break;
+    }
+    case 14: {                                       /* PITCH: a note hopping up the stairs */
+        int s0 = (int)(ph * 4.0f);
+        for (i = 0; i < 4; i++) hline(i * 2, i * 2 + 1, 7 - i * 2 + (i ? 0 : 0));
+        dot(s0 * 2, 6 - s0 * 2); dot(s0 * 2 + 1, 6 - s0 * 2);
+        dot(s0 * 2 + 1, 5 - s0 * 2);
+        break;
+    }
+    default: {                                       /* MORPH: a square melting into a circle and back */
+        float t = tri(ph), r2 = 3.2f * 3.2f;
+        for (y = 0; y < 8; y++)
+            for (x = 0; x < 8; x++) {
+                float dx = (float)x - 3.5f, dy = (float)y - 3.5f, adx = pl_absf(dx), ady = pl_absf(dy);
+                int in_sq = adx <= 3.0f && ady <= 3.0f, in_c = dx * dx + dy * dy <= r2;
+                int edge_sq = in_sq && (adx > 2.0f || ady > 2.0f), edge_c = in_c && dx * dx + dy * dy > 2.0f * 2.0f;
+                if (t < 0.5f ? edge_sq && (t < 0.25f || in_c) : edge_c && (t > 0.75f || in_sq)) dot(x, y);
+            }
+        break;
+    }
+    }
+}
+
+
 static void compose(void)
 {
     const step_t *s = S.pat[Q.cur_slot].t[Q.cur].s;
@@ -58,17 +220,14 @@ static void compose(void)
     }
     for (i = 0; i < NFX; i++)                        /* the punch-ins: held white, playing back amber, else dim */
         lp_want[pad(1 + i % 4, 4 - i / 4)] = Q.fx_live[i] ? WHITE : Q.fx_on[i] ? FX_RGB : dim(FX_RGB, 1, 7);
-    {   /* a punch-in held: its scene over the 8 x 8 (3 x 3 pixels a pad: its middle lit, bright; else a glow), held pads amber */
-        const uint8_t *px = 0;
-        for (i = 0; i < NFX && !px; i++) if (Q.fx_live[i]) px = ui_fx_pixels();
-        if (px) {
-            int x, y, dx, dy;
+    {   /* a punch-in held (the one in focus, as on the screen): its scene over the 8 x 8, white; held pads amber */
+        int fx = Q.focus_fx;
+        if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) for (fx = 0; fx < NFX && !Q.fx_live[fx]; fx++) {}
+        if (fx < NFX) {
+            int x, y;
+            scene8(fx, ui_fx_clock(fx));
             for (y = 0; y < 8; y++)
-                for (x = 0; x < 8; x++) {
-                    int n = 0;
-                    for (dy = 0; dy < 3; dy++) for (dx = 0; dx < 3; dx++) n += px[(y * 3 + dy) * 24 + x * 3 + dx];
-                    lp_want[pad(x + 1, 8 - y)] = n >= 6 ? rgb(127, 118, 96) : n >= 4 ? rgb(80, 72, 54) : n == 3 ? rgb(40, 35, 26) : n == 2 ? rgb(16, 14, 10) : n ? rgb(5, 4, 3) : 0u;
-                }
+                for (x = 0; x < 8; x++) lp_want[pad(x + 1, 8 - y)] = (m8[y] >> x) & 1u ? WHITE : 0u;
             for (i = 0; i < NFX; i++) if (Q.fx_live[i]) lp_want[pad(1 + i % 4, 4 - i / 4)] = FX_RGB;
         }
     }

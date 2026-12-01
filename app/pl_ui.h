@@ -121,5 +121,6 @@ void ui_grid_fx(int k, int on);          /* a punch-in, held on any page */
 void ui_grid_morph(int on, float level); /* morph held at level; off: back to where it was */
 void ui_grid_play(void);
 const uint8_t *ui_fx_pixels(void);       /* a punch-in's scene now, 24 x 24 (1 lit), or 0 (pl_draw.c) */
+float ui_fx_clock(int fx);               /* its animation clock (pl_draw.c; NFX: the morph layer) */
 
 #endif

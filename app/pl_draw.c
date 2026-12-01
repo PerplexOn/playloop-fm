@@ -1154,6 +1154,8 @@ static void fx_anim(int fx, int x, int y, float b, int fg)
 static uint8_t pix[24][24];                            /* the scene, 24 x 24 (the Launchpad shows it too) */
 static uint32_t pix_frame;
 const uint8_t *ui_fx_pixels(void) { return frame - pix_frame <= 2u ? &pix[0][0] : 0; }
+static float fx_clock[NFX + 1];
+float ui_fx_clock(int fx) { return fx_clock[fx < 0 || fx > NFX ? NFX : fx]; }
 
 static void scene_big(int fx, float b, int y0)
 {
