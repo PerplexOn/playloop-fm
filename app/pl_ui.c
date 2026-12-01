@@ -819,14 +819,25 @@ static void button_down(int b)
         break;
     case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : PG_MIX); break;
     case B_SEQ: go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); break;
-    case B_SAVE:
+    case B_SAVE: break;                           /* (on release: a hold keeps the evolve variation) */
+    case B_ARP:
+        if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
+        break;
+    case B_OCTDN: case B_OCTUP:
+        break;                                        /* on release: page, or help with both */
+    default:
+        break;
+    }
+}
+
+static void save_press(void)
+{
         if (U.ask_kind == 1) {                        /* the second press: overwrite */
             U.ask_kind = 0;
             U.overlay = OV_NONE;
             lib_save(U.ask_arg);
         } else if (U.page == PG_SOUND || U.page == PG_SYNTH) {
             save_sound();
-        /* (SAVE on RANDOM used to keep the evolve variation: off for now, too easy to hit on the way to the library) */
         } else if (U.page != PG_LIB) {
             go_page(PG_LIB);
         } else {
@@ -843,19 +854,11 @@ static void button_down(int b)
                 U.overlay_until = now_ms + 4000u;
             }
         }
-        break;
-    case B_ARP:
-        if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
-        break;
-    case B_OCTDN: case B_OCTUP:
-        break;                                        /* on release: page, or help with both */
-    default:
-        break;
-    }
 }
 
 static void button_up(int b, uint32_t held)
 {
+    if (b == B_SAVE && !btn_used[B_SAVE]) save_press();
     if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(PG_STEP);
     if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
@@ -948,6 +951,16 @@ void ui_frame(const pl_input_t *in)
         U.nav_sel = 0;
         for (i = 0; i < 16; i++) if (NAV_SLOT[i] == U.page) U.nav_sel = i;
         U.full_redraw = 1;
+    }
+    /* SAVE held with an evolve variation running: it becomes a new pattern, in the next empty slot */
+    if (((in->buttons >> B_SAVE) & 1u) && !btn_used[B_SAVE] && U.ask_kind == 0 && ev_any() && now_ms - btn_at[B_SAVE] >= HOLD_MS) {
+        int d = ev_save_new();
+        char msg[32];
+        btn_used[B_SAVE] = 1;
+        if (d >= 0) g_fmt(msg, sizeof msg, "variation > pattern %02d", d + 1);
+        else pl_strncpy(msg, "no empty pattern", sizeof msg);
+        toast(msg);
+        ui_mark_dirty();
     }
     /* ARP held on RANDOM: everything + kit */
     if (((in->buttons >> B_ARP) & 1u) && U.page == PG_RANDOM && !btn_used[B_ARP] && now_ms - btn_at[B_ARP] >= HOLD_MS) {

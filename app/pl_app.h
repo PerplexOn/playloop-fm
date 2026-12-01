@@ -248,6 +248,7 @@ void rnd_new_cuts(void);
 /* evolve: the bar line (from the sequencer), the step a track plays now (the pattern's, varied), keep */
 void ev_bar(uint32_t bar);
 const step_t *ev_step(int ch, const track_t *tr, int play, int len);
+int ev_save_new(void);                  /* the variation into the next empty pattern: its slot, -1 none, -2 no room */
 int ev_keep(void);                       /* the variation into the pattern; 1 = there was one */
 int ev_any(void);                 /* a roll of everything: new hard edits shared by all tracks */
 

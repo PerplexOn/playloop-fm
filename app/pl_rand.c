@@ -483,14 +483,17 @@ int ev_any(void)
     return 0;
 }
 
-int ev_keep(void)
+static int ev_commit(int dst, int clear)
 {
-    pattern_t *pat = &S.pat[Q.cur_slot];
+    const pattern_t *src = &S.pat[Q.cur_slot];
+    pattern_t *out;
     static step_t nt[STEPS];
     int i, s;
     if (!ev_any()) return 0;
+    if (dst != Q.cur_slot) pattern_copy(dst, Q.cur_slot);   /* a new pattern: the notes and the kit, then the variation on top */
+    out = &S.pat[dst];
     for (i = 0; i < NTRK; i++) {
-        track_t *tr = &pat->t[i];
+        const track_t *tr = &src->t[i];
         int len = tr->len ? tr->len : STEPS, f = Q.ev_fill;
         Q.ev_fill = 0;                                        /* a fill is a moment, not the pattern */
         for (s = 0; s < STEPS; s++) {
@@ -499,8 +502,24 @@ int ev_keep(void)
             else { nt[s] = tr->s[s]; nt[s].on = 0; }
         }
         Q.ev_fill = f;
-        for (s = 0; s < STEPS; s++) tr->s[s] = nt[s];
+        for (s = 0; s < STEPS; s++) out->t[i].s[s] = nt[s];
     }
-    pl_memset(Q.ev, 0, sizeof Q.ev);
+    if (clear) pl_memset(Q.ev, 0, sizeof Q.ev);
     return 1;
+}
+
+int ev_keep(void) { return ev_commit(Q.cur_slot, 1); }
+
+int ev_save_new(void)                                         /* -1: no variation, -2: no free pattern */
+{
+    int k, dst = -1;
+    if (!ev_any()) return -1;
+    for (k = 1; k < SLOTS; k++) {
+        int c = (Q.cur_slot + k) % SLOTS;
+        if (!pattern_has_notes(c)) { dst = c; break; }
+    }
+    if (dst < 0) return -2;
+    undo_touch(U_PATTERN, dst, 0);
+    ev_commit(dst, 0);
+    return dst;
 }

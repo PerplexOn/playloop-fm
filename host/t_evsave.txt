@@ -1,0 +1,16 @@
+wait 3600
+tap ARP
+tap ARP
+tap ARP
+turn K3 8
+wait 6000
+ev
+pat
+tap SAVE 900
+stat
+pat
+tap SAVE 900
+tap SAVE 900
+stat
+tap SAVE 80
+stat
