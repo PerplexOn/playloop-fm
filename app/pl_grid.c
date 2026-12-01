@@ -6,14 +6,15 @@
  *   row 7  [ steps 5-8         ] [S] [mS]            [   ...     ]
  *   row 6  [ steps 9-12        ] [H] [mH]            [   ...     ]
  *   row 5  [ steps 13-16       ] [P] [mP]            [   ...     ]
- *   row 4  [ punch-in 1-8, each two pads tall              ]   [   ...     ]
- *   row 3  [                                               ]   [   ...     ]
- *   row 2  [ punch-in 9-16                                 ]   [   ...     ]
- *   row 1  [                                               ]   [morph 0 %  ]
+ *   row 4  [ punch-in 1-4      ]                      [   ...     ]
+ *   row 3  [ punch-in 5-8      ]                      [   ...     ]
+ *   row 2  [ punch-in 9-12     ]                      [   ...     ]
+ *   row 1  [ punch-in 13-16    ]                      [morph 0 %  ]
  *   top row: the first button plays / stops.
  *
  * Steps: the track picked in column 5 (as the FM-1's grid and rail); a pad sets or clears its step. Column 6
- * mutes. The punch-ins work on every page, held as long as the pad. The right column is morph, held: the
+ * mutes. The punch-ins (laid out as on the FM-1's punch-in page) work on every page, held as long as the pad;
+ * while one is held, its scene plays over all 8 x 8 pads as on the screen (the held pads stay marked). The right column is morph, held: the
  * button's height is the amount while it is down, and morph goes back where it was when it is let go.
  * The LEDs: what changed, as RGB SysEx (up to 12 a message), as far as the output ring has room. */
 #include "pl_app.h"
@@ -22,7 +23,7 @@
 
 #define LP_PLAY 91
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
-static uint8_t lp_prog, lp_morph_held[8], lp_fx_held[2 * 8 * 2];
+static uint8_t lp_prog, lp_morph_held[8];
 static int lp_state;
 
 static uint32_t rgb(int r, int g, int b)
@@ -55,11 +56,21 @@ static void compose(void)
         lp_want[pad(5, 8 - i)] = i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 8);
         lp_want[pad(6, 8 - i)] = CH[i].mute ? rgb(127, 0, 0) : rgb(6, 14, 6);
     }
-    for (i = 0; i < NFX; i++) {                      /* the punch-ins: held white, playing back amber, else dim */
-        uint32_t c = Q.fx_live[i] ? WHITE : Q.fx_on[i] ? FX_RGB : dim(FX_RGB, 1, 7);
-        int col = 1 + i % 8, row = i < 8 ? 4 : 2;
-        lp_want[pad(col, row)] = c;
-        lp_want[pad(col, row - 1)] = c;
+    for (i = 0; i < NFX; i++)                        /* the punch-ins: held white, playing back amber, else dim */
+        lp_want[pad(1 + i % 4, 4 - i / 4)] = Q.fx_live[i] ? WHITE : Q.fx_on[i] ? FX_RGB : dim(FX_RGB, 1, 7);
+    {   /* a punch-in held: its scene over the 8 x 8 (3 x 3 pixels a pad: its middle lit, bright; else a glow), held pads amber */
+        const uint8_t *px = 0;
+        for (i = 0; i < NFX && !px; i++) if (Q.fx_live[i]) px = ui_fx_pixels();
+        if (px) {
+            int x, y, dx, dy;
+            for (y = 0; y < 8; y++)
+                for (x = 0; x < 8; x++) {
+                    int n = 0;
+                    for (dy = 0; dy < 3; dy++) for (dx = 0; dx < 3; dx++) n += px[(y * 3 + dy) * 24 + x * 3 + dx];
+                    lp_want[pad(x + 1, 8 - y)] = n >= 6 ? rgb(127, 118, 96) : n >= 4 ? rgb(80, 72, 54) : n == 3 ? rgb(40, 35, 26) : n == 2 ? rgb(16, 14, 10) : n ? rgb(5, 4, 3) : 0u;
+                }
+            for (i = 0; i < NFX; i++) if (Q.fx_live[i]) lp_want[pad(1 + i % 4, 4 - i / 4)] = FX_RGB;
+        }
     }
     for (i = 0; i < 8; i++) if (lp_morph_held[i]) held = i;
     lvl = (int)(S.morph * 7.0f + 0.5f);              /* morph: lit up to its level, the held button white */
@@ -82,11 +93,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
             else if (col == 6) ui_grid_mute(r);
             return;
         }
-        {   /* a punch-in: either of its two pads; it lets go when both are up */
-            int k = (col - 1) + (row <= 2 ? 8 : 0), half = (row == 4 || row == 2) ? 0 : 1;
-            lp_fx_held[k * 2 + half] = (uint8_t)on;
-            ui_grid_fx(k, lp_fx_held[k * 2] || lp_fx_held[k * 2 + 1]);
-        }
+        if (col <= 4) ui_grid_fx((4 - row) * 4 + col - 1, on);   /* a punch-in, as on the FM-1's page */
         return;
     }
     if (ty != 0xB0) return;
@@ -115,9 +122,8 @@ void grid_pump(void)
     }
     if (st != 2) {
         if (lp_prog) {                               /* (gone: nothing stays held) */
-            for (i = 0; i < NFX; i++) if (lp_fx_held[i * 2] || lp_fx_held[i * 2 + 1]) ui_grid_fx(i, 0);
+            for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
             for (i = 0; i < 8; i++) if (lp_morph_held[i]) { lp_morph_held[i] = 0; ui_grid_morph(0, 0.0f); }
-            pl_memset(lp_fx_held, 0, sizeof lp_fx_held);
         }
         lp_prog = 0;
         return;
@@ -126,7 +132,6 @@ void grid_pump(void)
         if (plat_grid_room() < 4) return;
         plat_grid_send(PROG, 9);
         pl_memset(lp_led, 0xFF, sizeof lp_led);
-        pl_memset(lp_fx_held, 0, sizeof lp_fx_held);
         pl_memset(lp_morph_held, 0, sizeof lp_morph_held);
         lp_prog = 1;
         return;

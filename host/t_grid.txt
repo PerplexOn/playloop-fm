@@ -17,11 +17,14 @@ lp 75 0
 lp 81 1
 lp 81 0
 wait 300
-lp 47 1
+lp 33 1
 wait 300
 shot fx
 lpshot l1
-lp 47 0
+wait 250
+shot fx2
+lpshot l1b
+lp 33 0
 lp 59 1
 wait 300
 shot m

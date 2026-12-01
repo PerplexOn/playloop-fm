@@ -1151,10 +1151,14 @@ static void fx_anim(int fx, int x, int y, float b, int fg)
 }
 
 /* a scene blown up 7 times (6 x 6 dots) onto an ink screen: drawn 1:1 in the top corner, read back */
+static uint8_t pix[24][24];                            /* the scene, 24 x 24 (the Launchpad shows it too) */
+static uint32_t pix_frame;
+const uint8_t *ui_fx_pixels(void) { return frame - pix_frame <= 2u ? &pix[0][0] : 0; }
+
 static void scene_big(int fx, float b, int y0)
 {
-    static uint8_t pix[24][24];
     int xx, yy;
+    pix_frame = frame;
     g_fill(0, 0, 24, 24, C_PAPER);
     fx_anim(fx, 0, 0, b, C_INK);
     for (yy = 0; yy < 24; yy++)
