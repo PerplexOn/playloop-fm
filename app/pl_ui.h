@@ -103,6 +103,22 @@ void plat_set_palette(int idx, int invert);
 void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash);   /* audio halves late since start; of those after a flash write */
 void plat_set_screen_safe(int safe);    /* 1: the panel at 12 MHz (SAFE), 0: 60 MHz */
-void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY, 2 STEMS (6 channels over USB) */          /* 1: speaker and headphones silent while USB audio records */
+void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY (speaker silent while USB records), 2 STEMS (6 channels),
+                                         * 3 GRID (the port hosts a Launchpad; no computer meanwhile) */
+
+/* the Launchpad: the target (USB host) */
+int plat_grid_state(void);               /* 0 off, 1 looking for one, 2 connected */
+int plat_grid_room(void);                /* free output slots, USB-MIDI packets (0: not connected) */
+void plat_grid_send(const uint8_t *msg, int n);   /* 3 bytes, or a SysEx F0 .. F7 */
+/* the Launchpad: the app (pl_grid.c) */
+void grid_event(uint8_t status, uint8_t d1, uint8_t d2);   /* a pad or button, from the target's main loop */
+void grid_pump(void);                    /* the LEDs that changed, once a frame */
+/* what its pads do (pl_ui.c) */
+void ui_grid_step(int w);                /* a step of the current track: set / clear */
+void ui_grid_track(int ch);
+void ui_grid_mute(int ch);
+void ui_grid_fx(int k, int on);          /* a punch-in, held on any page */
+void ui_grid_morph(int on, float level); /* morph held at level; off: back to where it was */
+void ui_grid_play(void);
 
 #endif

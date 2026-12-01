@@ -86,3 +86,21 @@ traffic in the consuming firmware; host-model tests cannot establish real-time a
 headroom. No package is flashed or published by this port.
 
 Source commits, both authors and MPL permission are recorded in [NOTICE](../NOTICE).
+
+## (FM-OS) MULTI mode
+
+`usb_host_multi(1)` before the host starts: up to three devices at once, directly or behind one hub. USB0
+has a single function address (FADDR) in host mode, so the devices take turns: each has its own host
+endpoint (1..3, its data toggles stay its own), IN and OUT are programmed as bulk with a NAK limit
+(`UH_NAKLIM`, 4 frames), and TIMER5 (`uh_mpoll`) keeps exactly one transaction open: set FADDR and INDEX,
+start an OUT (when the device's ring holds data) or an IN, wait for ACK / data / NAK limit / error, then the
+next device. A request still open after `UH_WITHDRAW_MS` is withdrawn (ReqPkt cleared, FIFO flushed); an
+unacknowledged OUT stays in its ring and goes again with the same toggle. Roles by vendor: Novation (0x1235)
+is a grid (the first reads `midi_out_q`, the second `uh_g2`), anything else a MIDI device (the first with an
+OUT endpoint reads `uh_mn`: `usb_host_note_try`, from the audio ISR). Input sources: grid 1 -> 1, grid 2 -> 3,
+MIDI -> 4 (MIDI devices' IN is not polled yet). The hub stays polled while devices run: the main loop holds
+TIMER5 at a turn boundary (`uh_mhold`) for every EP0 transfer. A device that stalls or keeps failing leaves
+alone; the root line going idle ends the session as before. The SIE model test covers two grids and a synth
+behind a hub, with and without a working NAK limit, hot-plug, a failing device and root unplug, and asserts
+that no two transactions are ever open at once. **Not yet validated on hardware**: the NAK-limit and
+withdraw behaviour of the AC79 SIE, and host endpoints 2 and 3, are assumptions from the MUSB-style register map.

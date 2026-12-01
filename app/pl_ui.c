@@ -353,7 +353,7 @@ static void knob(int k, int d)
             SET.palette = (uint8_t)(c / 2); SET.invert = (uint8_t)(c & 1);
             plat_set_palette(SET.palette, SET.invert);
         }
-        else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 2); plat_set_usb_only(SET.usb_only); }
+        else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 3); plat_set_usb_only(SET.usb_only); }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
         else { SET.sync = (uint8_t)pl_clampi(SET.sync + d, 0, 2); sync_apply(); }
         U.full_redraw = 1;
@@ -515,6 +515,76 @@ static void clear_action(void)                    /* CLEAR held: what it clears 
     }
     }
     ui_mark_dirty();
+}
+
+/* ------------------------------------------------------------ the Launchpad's ways in (pl_grid.c) */
+void ui_grid_step(int w)
+{
+    step_t *s = cur_steps();
+    if (s[w].on) {
+        undo_touch(U_TRACK, Q.cur_slot, Q.cur);
+        s[w].on = 0;
+        U.ghost[w] = 0;
+    } else {
+        step_place(w);
+        U.pop[w] = 0;
+    }
+    U.cursor = w;
+    ui_mark_dirty();
+}
+
+void ui_grid_track(int ch)
+{
+    if (ch != Q.cur) { Q.cur = ch; U.full_redraw = 1; }
+    U.pad_flash[ch] = 6;
+}
+
+void ui_grid_mute(int ch)
+{
+    static const char TR[4] = {'K', 'S', 'H', 'P'};
+    char msg[24];
+    CH[ch].mute ^= 1u;
+    g_fmt(msg, sizeof msg, CH[ch].mute ? "%c muted" : "%c is back", TR[ch]);
+    toast(msg);
+}
+
+static uint16_t grid_fx;                              /* punch-ins the Launchpad holds */
+void ui_grid_fx(int k, int on)
+{
+    if (on) grid_fx |= (uint16_t)(1u << k);
+    else grid_fx &= (uint16_t)~(1u << k);
+    if (on) {
+        Q.fx_live[k] = 1;
+        Q.focus_fx = k;
+        U.fx_row = k / 4;
+        if (rec) undo_touch(U_LANE, Q.cur_slot, 0);
+    } else {
+        Q.fx_live[k] = 0;
+    }
+    ui_mark_dirty();
+}
+
+void ui_grid_morph(int on, float level)
+{
+    static float home;
+    static int held;
+    if (on) {
+        if (!held) home = S.morph;
+        held = 1;
+        S.morph = pl_clampf(level, 0.0f, 1.0f);
+    } else if (held) {
+        held = 0;
+        S.morph = home;
+    }
+    U.overlay = OV_MORPH;                             /* the morph layer, as the crank shows it */
+    U.overlay_until = now_ms + (on ? 60000u : 600u);
+    ui_mark_dirty();
+}
+
+void ui_grid_play(void)
+{
+    seq_toggle();
+    toast(Q.playing ? "play" : "stop");
 }
 
 static void track_pad(int ch)
@@ -887,7 +957,7 @@ void ui_frame(const pl_input_t *in)
     }
     /* FX released: every effect it held goes off */
     if (!fx_mode())
-        for (i = 0; i < NFX; i++) Q.fx_live[i] = 0;
+        for (i = 0; i < NFX; i++) if (!((grid_fx >> i) & 1u)) Q.fx_live[i] = 0;   /* (the Launchpad's stay) */
 
     /* holds: UNDO -> redo, CLEAR -> clear, a library slot -> load */
     {

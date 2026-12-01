@@ -1122,7 +1122,12 @@ static int ep1_take(const uint8_t *b, uint32_t n)
 static int usb_midi_out_ready(void)
 {
 #if FELUCCA_USB_HOST
-    if (uh.on) return uh.run && uh.out_mps;
+    if (uh.on) {
+        int g;
+        if (!uh.multi) return uh.run && uh.out_mps;
+        g = uh.run ? uh_dev_grid(0) : -1;               /* (multi) midi_out_q is the first grid's */
+        return g >= 0 && ud[g].out_ep;
+    }
 #endif
     return usb.config;
 }
@@ -1648,7 +1653,7 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
     uint32_t iu, it, ir;
 #if FELUCCA_USB_HOST
     if (uh.on) {
-        if (uh.run) uh_poll();
+        if (uh.run) { if (uh.multi) uh_mpoll(); else uh_poll(); }
         return;
     }
 #endif

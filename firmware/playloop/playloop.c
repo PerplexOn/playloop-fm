@@ -21,6 +21,7 @@
 #define FELUCCA_USB_PRODUCT "PLAYLOOP FM"
 #define FELUCCA_UAC_STEMS 1          /* SETUP > USB STEMS: 6 channels to the computer (K S H P, master L R) */
 #define FELUCCA_UAC_RING_ATTR __attribute__((section(".pool"), aligned(4)))   /* (6 KB: in the pool) */
+#define FELUCCA_USB_HOST 1           /* SETUP > USB GRID: the port hosts a Launchpad (FM-OS's driver, as Tapform FM) */
 #define FELUCCA_MIRROR 1             /* the screen on another device: rows as SysEx, behind the music (fm1_mirror.h) */
 #define MRQ 2048u                    /* its ring, bytes (a power of two; two whole rows at worst) */
 #define FM1_CRASH_CTX_N 1u

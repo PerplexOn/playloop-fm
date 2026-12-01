@@ -39,8 +39,10 @@ static volatile uint8_t usb_only;
 static int32_t dac_gain = 128;
 /* USB: 0 BOTH (the device plays, the computer records the mix), 1 ONLY (the device silent while it records),
  * 2 STEMS (the device plays; the computer records 6 channels: K S H P and the master; re-enumerates) */
+static volatile uint8_t host_on, host_want;   /* the Launchpad: the port hosts it (SETUP > USB GRID) */
 void plat_set_usb_only(int mode)
 {
+    host_want = (uint8_t)(mode == 3);
     usb_only = (uint8_t)(mode == 1);
     eng_set_stems(mode == 2);
     usb_stems_switch(mode == 2, fm1_ms);
@@ -729,6 +731,52 @@ static void ota_commit(const uint8_t *parm)
 }
 
 /* ------------------------------------------------------------ platform services */
+/* ------------------------------------------------------------ the Launchpad (USB host), as Tapform FM and FM-OS */
+/* SETUP > USB GRID asks, the main loop switches (after 20 ms). The pads come in through the MIDI input ring. */
+int plat_grid_state(void) { return !host_on ? 0 : usb_host_connected() ? 2 : 1; }
+int plat_grid_room(void) { return host_on && usb_host_connected() ? (int)midi_out_room() : 0; }
+void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) or a whole SysEx, cable 0 */
+{
+    if (!host_on) return;
+    if (b[0] != 0xF0u) {
+        (void)midi_out_try((uint32_t)(b[0] >> 4) | (uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24);
+        return;
+    }
+    while (n > 0) {                          /* SysEx: CIN 4 while more follows, then 5 / 6 / 7 with 1 / 2 / 3 bytes */
+        int k = n > 3 ? 3 : n;
+        uint32_t cin = n > 3 ? 4u : (uint32_t)(4 + k), p = cin, i;
+        for (i = 0; i < (uint32_t)k; i++) p |= (uint32_t)b[i] << (8u * (i + 1u));
+        (void)midi_out_try(p);
+        b += k;
+        n -= k;
+    }
+}
+
+static void host_service(uint32_t m)
+{
+    static uint32_t sw_ms;
+    static uint8_t sw_wait;
+    if (host_want != host_on) {
+        if (!sw_wait) { sw_wait = 1; sw_ms = m; }
+        else if (m - sw_ms >= 20u) {
+            sw_wait = 0;
+            host_on = host_want;
+            usb_host_switch(host_on);
+        }
+    }
+    usb_host_task(m);
+    (void)usb_host_message();
+    if (midi_usb_lost) midi_usb_lost = 0;
+    if (midi_in_overflow) { mi_r = mi_w; midi_in_overflow = 0; }
+    while (mi_r != mi_w) {                   /* the input ring: the Launchpad's pads (else drained) */
+        uint32_t p = midi_in_q[mi_r % MQ];
+        uint8_t src = midi_in_source[mi_r % MQ];
+        RING_PUBLISH();
+        mi_r++;
+        if (host_on && src == 1u) grid_event((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));
+    }
+}
+
 const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
 
 void plat_uboot(void)
@@ -830,6 +878,7 @@ static void pl_fm1_main(void)
     for (;;) {
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
+        host_service(m);                         /* the Launchpad, when the port hosts it */
         usb_retry(m);
         if (m > 30000u && bootguard.pending) {   /* it runs: the next boot is not a loop */
             bootguard.pending = 0;

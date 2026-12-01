@@ -71,6 +71,9 @@ const char *plat_version(void) { return "PLAYLOOP FM 1.1 (BROWSER)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
+int plat_grid_state(void) { return 0; }      /* (no Launchpad in the browser) */
+int plat_grid_room(void) { return 0; }
+void plat_grid_send(const uint8_t *m, int n) { (void)m; (void)n; }
 void plat_set_screen_safe(int safe) { (void)safe; }
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after_flash = 0; }
 int plat_headphones(void) { return 1; }

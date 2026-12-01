@@ -118,6 +118,7 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         }
     }
     ui_frame(&in);
+    grid_pump();                                 /* the Launchpad's lights */
 }
 
 void pl_app_audio(float *left, float *right, int n) { eng_render(left, right, n); }

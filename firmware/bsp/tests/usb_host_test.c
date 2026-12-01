@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Kerem Kilic (Ellic Studio)
  * Copyright (C) 2026 Adrien Tibi (Recursive Field Instruments)
- * Ported from Melodee; source revisions and MPL permission: see NOTICE. */
+ * Ported from Melodee; source revisions and MPL permission: see NOTICE.
+ * Modified 2026 by PerplexOn (FM-OS): MULTI mode, several devices at once (see below). */
 /* USB MIDI host (chip/usb_host.c, usb_host_desc.h): the production code against a model of the SIE and of
  * what hangs on the cable. The model answers EP0 requests the way a keyboard, a hub and a mass-storage stick do,
  * so this tests the enumeration order, the hub handling, the packet filter and the fault paths. It does not test
@@ -16,7 +17,7 @@
 #pragma GCC diagnostic pop
 
 /* ------------------------------------------------------- the devices --- */
-enum { KBD, HUB, STICK, NDEV };
+enum { KBD, HUB, STICK, LPA, LPB, SYN, NDEV };   /* (multi) two Launchpads and an output-only synth */
 typedef struct {
     uint8_t addr, cfg, alt, present, in_default;
     uint8_t cls, mps0;
@@ -25,6 +26,11 @@ typedef struct {
     uint8_t ports;                      /* hub: downstream devices by port (1-based), 0 = empty */
     uint8_t port_dev[8], port_pow[8], port_en[8], port_chg[8];
     uint32_t seen_set_cfg, seen_set_if, seen_probe;
+    uint16_t vid;                       /* (multi) */
+    uint8_t q[8][64], qn[8];            /* (multi) what it has to say */
+    uint32_t qh, qt;
+    uint32_t got[256], got_n;           /* (multi) what it received */
+    uint8_t nak_out, stall_out;         /* (multi) */
 } dev_t_;
 static dev_t_ dev[NDEV];
 static uint8_t kbd_cfg[128], stick_cfg[64], hub_cfg[32];
@@ -73,6 +79,13 @@ static void devices_init(void)
     dev[KBD] = (dev_t_){.present = 1, .cls = 0, .mps0 = 64, .cfgd = kbd_cfg, .cfglen = kbd_cfg_len};
     dev[HUB] = (dev_t_){.present = 1, .cls = 9, .mps0 = 64, .cfgd = hub_cfg, .cfglen = 25, .ports = 4};
     dev[STICK] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = stick_cfg, .cfglen = 32};
+    dev[LPA] = (dev_t_){.present = 1, .cls = 0, .mps0 = 64, .cfgd = kbd_cfg, .cfglen = kbd_cfg_len, .vid = 0x1235};
+    dev[LPB] = dev[LPA];
+    {
+        static const uint8_t synth[] = {9,2,25,0,1,1,0,0x80,50, 9,4,1,0,1,1,3,0,0, 7,5,2,2,64,0,0};
+        dev[SYN] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = synth, .cfglen = sizeof synth, .vid = 0x0582};
+    }
+    dev[KBD].vid = dev[STICK].vid = 0x1209;
     root = -1;
     dflt = 0;
 }
@@ -136,7 +149,7 @@ static int answer(dev_t_ *d, const uint8_t *s)
     ctl_requests++;
     if (rt == 0x80 && rq == 6 && (val >> 8) == 1) {
         d->seen_probe++;
-        uint8_t dd[18] = {18, 1, 0x00, 0x02, d->cls, 0, 0, d->mps0, 0x09, 0x12, 1, 0, 0, 1, 1, 2, 0, 1};
+        uint8_t dd[18] = {18, 1, 0x00, 0x02, d->cls, 0, 0, d->mps0, (uint8_t)d->vid, (uint8_t)(d->vid >> 8), 1, 0, 0, 1, 1, 2, 0, 1};
         memcpy(rsp, dd, 18);
         n = 18;
     } else if (rt == 0x80 && rq == 6 && (val >> 8) == 2) {
@@ -187,6 +200,38 @@ static int answer(dev_t_ *d, const uint8_t *s)
     }
     rsp_len = n < len ? n : len;
     return 1;
+}
+
+static dev_t_ *req_dev[4], *tx_dev[4];  /* (multi) the target when the request / packet was started */
+static uint8_t naklim_works = 1;        /* (multi) the SIE ends a NAKed bulk request at its NAK limit */
+static void deliver_m(uint32_t i)       /* (multi) host endpoint i: an IN request for a device with a queue */
+{
+    dev_t_ *d = req_dev[i];
+    if (regs[i][20] & 1u || !(regs[i][20] & 0x20u) || !d || d == &dev[KBD])
+        return;
+    if (bus_dead) { regs[i][20] = 0x04; return; }
+    if (d->qh == d->qt) {
+        if (naklim_works && regs[i][27]) regs[i][20] = 0x08;   /* NAK limit reached */
+        return;
+    }
+    memcpy(ep_radr[i], d->q[d->qt % 8], d->qn[d->qt % 8]);
+    regs[i][22] = d->qn[d->qt % 8];
+    regs[i][23] = 0;
+    d->qt++;
+    regs[i][20] = 1;
+}
+static void bus_tx(void)                /* (multi) every pending OUT packet: ACK (recorded), NAK or stall */
+{
+    for (uint32_t i = 1; i <= 3; i++) {
+        dev_t_ *d = tx_dev[i];
+        if (!(regs[i][17] & 1u) || !d || d == &dev[KBD]) continue;
+        if (d->stall_out) { regs[i][17] = 0x20; continue; }
+        if (d->nak_out) { if (naklim_works && regs[i][25]) regs[i][17] = 0x80 | 3u; continue; }
+        const uint8_t *p = ep_tadr[i];
+        for (uint32_t k = 0; k + 3 < ep_cnt[i]; k += 4)
+            if (d->got_n < 256) d->got[d->got_n++] = (uint32_t)p[k] | (uint32_t)p[k+1] << 8 | (uint32_t)p[k+2] << 16 | (uint32_t)p[k+3] << 24;
+        regs[i][17] = 0;
+    }
 }
 
 static void deliver_rx(void)            /* an IN request is pending on EP1 and the keyboard has something */
@@ -252,12 +297,20 @@ static void mock_write(uint32_t r, uint32_t v)
         } else {
             regs[0][17] = (uint8_t)v;
         }
-    } else if (index_reg == 1 && r == 17) {
+    } else if (index_reg >= 1 && index_reg <= 3 && r == 17) {
         if (v & 0x40u) tx_toggle_clears++;
-        regs[1][17] = v & 1u ? 3u : 0u;               /* TXPKTRDY/FIFONotEmpty until an explicit ACK */
+        if (v & 1u) tx_dev[index_reg] = by_addr(common[0]);
+        regs[index_reg][17] = v & 1u ? 3u : 0u;       /* TXPKTRDY/FIFONotEmpty until an explicit ACK */
+    } else if (index_reg >= 2 && index_reg <= 3 && r == 20) {
+        if (v == 0x20) { regs[index_reg][20] = 0x20; req_dev[index_reg] = by_addr(common[0]); deliver_m(index_reg); }
+        else if (v == 0x10) regs[index_reg][20] &= (uint8_t)~1u;
+        else if (v == 0x80) regs[index_reg][20] = 0;
+        else regs[index_reg][20] = (uint8_t)(v & 0x90u ? 0 : v);
     } else if (index_reg == 1 && r == 20) {
         if (v == 0x20) {
             regs[1][20] = 0x20;
+            req_dev[1] = by_addr(common[0]);
+            deliver_m(1);
             deliver_rx();
         } else if (v == 0x10) {
             regs[1][20] &= (uint8_t)~1u;
@@ -315,7 +368,8 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #define fm1_usb_host_attach mock_host_attach
 #define fm1_usb_line mock_line
 #define fm1_usb_sof_take mock_zero
-#define fm1_wdt_feed() (fm1_ms++)                       /* the host code's waits run on this clock */
+static void mock_feed(void);
+#define fm1_wdt_feed() mock_feed()                      /* the host code's waits run on this clock */
 #define RING_PUBLISH() ((void)0)
 #define FELUCCA_UAC TEST_UAC
 #define FELUCCA_CDC 1
@@ -333,6 +387,29 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 static volatile uint32_t render_peak;
 static volatile uint8_t render_busy;
 #include "../chip/usb.c"
+
+static uint8_t isr_in_waits;            /* (multi) TIMER5 keeps running while the main loop waits */
+static uint32_t feed_n;
+static uint32_t max_open;                /* (multi) transactions open at the same time, at most */
+static void sim_isr(void)
+{
+    usb_poll();
+#if FELUCCA_USB_HOST
+    if (uh.multi) {                                     /* one FADDR: never two transactions at once */
+        uint32_t open = 0;
+        for (uint32_t i = 1; i <= 3; i++) open += ((regs[i][17] & 1u) != 0) + ((regs[i][20] & 0x20u) != 0);
+        if (open > max_open) max_open = open;
+        assert(open <= 1);
+    }
+#endif
+    for (uint32_t i = 1; i <= 3; i++) deliver_m(i);
+    bus_tx();
+}
+static void mock_feed(void)
+{
+    fm1_ms++;
+    if (isr_in_waits && (++feed_n & 1u)) sim_isr();     /* 2 kHz against the 1 ms clock */
+}
 
 #if FELUCCA_USB_HOST
 /* ---------------------------------------------------------- the tests --- */
@@ -805,8 +882,161 @@ static void test_mode_lifecycle(void)
     puts("USB host: mode API, audio/CDC stop, link generation, retry exclusion and detach: OK");
 }
 
+/* ------------------------------------------------ (multi) the tests --- */
+static void mpush(int which, uint32_t pkt)
+{
+    dev_t_ *d = &dev[which];
+    uint8_t *q = d->q[d->qh % 8];
+    q[0] = (uint8_t)pkt; q[1] = (uint8_t)(pkt >> 8); q[2] = (uint8_t)(pkt >> 16); q[3] = (uint8_t)(pkt >> 24);
+    d->qn[d->qh % 8] = 4;
+    d->qh++;
+}
+static void mrun(int ms)                                /* main loop every 20 ms, TIMER5 at 2 kHz */
+{
+    for (int t = 0; t < ms * 2; t++) {
+        if (!(t & 1)) fm1_ms++;
+        sim_isr();
+        if (!(t % 40)) usb_host_task(fm1_ms);
+    }
+}
+static int count_src(uint32_t src)
+{
+    int n = 0;
+    for (uint32_t i = mi_r; i != mi_w; i++) n += midi_in_source[i % MQ] == src;
+    return n;
+}
+static void mconnect(void)
+{
+    connect(HUB);
+    memset(dev[HUB].port_dev, 0, sizeof dev[HUB].port_dev);
+    dev[HUB].port_dev[1] = LPA + 1;                    /* left */
+    dev[HUB].port_dev[2] = SYN + 1;
+    dev[HUB].port_dev[3] = LPB + 1;                    /* right */
+    dev[HUB].port_dev[4] = STICK + 1;
+    memset(req_dev, 0, sizeof req_dev);
+    memset(tx_dev, 0, sizeof tx_dev);
+    usb.detached = 0; usb.up = 0;
+    usb_host_multi(1);
+    isr_in_waits = 1;
+    host_on();
+    for (int k = 0; k < 400 && !uh.run; k++) { fm1_ms += 20; usb_host_task(fm1_ms); }
+}
+
+static void test_multi(int naklim)
+{
+    uint32_t g, m;
+    naklim_works = (uint8_t)naklim;
+    mconnect();
+    assert(uh.run && uh.multi && uh.msg == UH_MSG_CHANGE);
+    uh.msg = 0;
+    usb_host_count(&g, &m);
+    assert(g == 2 && m == 1);
+    assert(ud[0].alive && ud[0].role == UH_ROLE_GRID && ud[0].gi == 0 && ud[0].port == 1 && ud[0].hep == 1);
+    assert(ud[1].alive && ud[1].role == UH_ROLE_MIDI && ud[1].port == 2 && ud[1].hep == 2 && !ud[1].in_ep);
+    assert(ud[2].alive && ud[2].role == UH_ROLE_GRID && ud[2].gi == 1 && ud[2].port == 3 && ud[2].hep == 3);
+    assert(dev[LPA].addr == 2 && dev[SYN].addr == 3 && dev[LPB].addr == 4 && dev[STICK].addr == 5);
+    assert(usb_host_connected() && usb_midi_out_ready());
+    assert(regs[1][27] == UH_NAKLIM && regs[3][25] == UH_NAKLIM && regs[2][24] == (2 << 4 | 2));
+
+    /* output: each ring to its own device, nothing crosses */
+    for (uint32_t i = 0; i < 40; i++) assert(midi_out_try(0x0B00B009u | i << 16));        /* grid 1 LEDs */
+    for (uint32_t i = 0; i < 20; i++) assert(usb_host_grid2_try(0x0C00C009u | i << 16));  /* grid 2 LEDs */
+    for (uint32_t i = 0; i < 30; i++) assert(usb_host_note_try(0x50009009u | i << 16));   /* notes */
+    assert(usb_host_note_try(0x0000F80Fu));                                               /* clock */
+    mrun(60);
+    assert(mo_r == mo_w && uh_g2.r == uh_g2.w && uh_mn.r == uh_mn.w);
+    assert(dev[LPA].got_n == 40 && dev[LPB].got_n == 20 && dev[SYN].got_n == 31);
+    for (uint32_t i = 0; i < 40; i++) assert(dev[LPA].got[i] == (0x0B00B009u | i << 16));
+    for (uint32_t i = 0; i < 20; i++) assert(dev[LPB].got[i] == (0x0C00C009u | i << 16));
+    for (uint32_t i = 0; i < 30; i++) assert(dev[SYN].got[i] == (0x50009009u | i << 16));
+    assert(dev[SYN].got[30] == 0x0000F80Fu);
+
+    /* input: both grids, told apart; the synth is not asked */
+    mi_r = mi_w;
+    mpush(LPA, 0x7F0B9009u); mpush(LPB, 0x7F129009u); mpush(LPA, 0x000B8008u); mpush(LPB, 0x00128008u);
+    mrun(40);
+    assert(count_src(1) == 2 && count_src(3) == 2 && count_src(4) == 0);
+    mi_r = mi_w;
+
+    /* a busy synth (NAKs): the grids go on, the synth's notes wait in their ring */
+    dev[SYN].nak_out = 1;
+    assert(usb_host_note_try(0x50409009u));
+    assert(midi_out_try(0x0B40B009u));
+    mpush(LPB, 0x7F139009u);
+    mrun(40);
+    assert(dev[LPA].got_n == 41 && count_src(3) == 1 && uh_mn.w - uh_mn.r == 1 && ud[1].alive);
+    dev[SYN].nak_out = 0;
+    mrun(20);
+    assert(uh_mn.r == uh_mn.w && dev[SYN].got_n == 32 && dev[SYN].got[31] == 0x50409009u);
+    mi_r = mi_w;
+
+    /* grid 2 unplugged, plugged back: only that port, the others keep running */
+    uint32_t resets = root_resets;
+    dev[HUB].port_dev[3] = 0; dev[HUB].port_en[3] = 0; dev[HUB].port_chg[3] |= 1;
+    mrun(600);
+    usb_host_count(&g, &m);
+    assert(g == 1 && m == 1 && !usb_host_grid2_try(1) && uh.msg == UH_MSG_CHANGE && midi_usb_lost);
+    uh.msg = 0; midi_usb_lost = 0;
+    assert(midi_out_try(0x0B41B009u)); mrun(20); assert(dev[LPA].got_n == 42);
+    dev[HUB].port_dev[3] = LPB + 1; dev[HUB].port_chg[3] |= 1;
+    mrun(600);
+    usb_host_count(&g, &m);
+    assert(g == 2 && m == 1 && ud[2].alive && ud[2].gi == 1 && root_resets == resets && uh.msg == UH_MSG_CHANGE);
+    uh.msg = 0;
+    mpush(LPB, 0x7F149009u); mrun(20); assert(count_src(3) == 1); mi_r = mi_w;
+
+    /* the synth stalls: it leaves, the grids stay */
+    dev[SYN].stall_out = 1;
+    assert(usb_host_note_try(0x50419009u));
+    mrun(100);
+    usb_host_count(&g, &m);
+    assert(g == 2 && m == 0 && !usb_host_note_try(1) && uh.run);
+    dev[SYN].stall_out = 0;
+
+    /* the root goes: everything ends, as with one device */
+    bus_dead = 1; line_state = 0;
+    mrun(40);
+    assert(!uh.run && uh.msg == UH_MSG_LOST);
+    usb_host_count(&g, &m);
+    assert(!g && !m && !usb_midi_out_ready());
+    usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
+    usb_host_multi(0);
+    isr_in_waits = 0;
+    naklim_works = 1;
+    assert(max_open == 1);
+    printf("USB host MULTI (%s): 2 grids + synth behind a hub, own rings, input sources, busy synth, "
+           "hot-plug, a failing device, root unplug: OK\n", naklim ? "NAK limit" : "withdrawn requests");
+}
+
+static void test_multi_direct(void)
+{
+    uint32_t g, m;
+    connect(LPA);
+    memset(req_dev, 0, sizeof req_dev); memset(tx_dev, 0, sizeof tx_dev);
+    usb.detached = 0; usb.up = 0;
+    usb_host_multi(1); isr_in_waits = 1;
+    host_on();
+    for (int k = 0; k < 400 && !uh.run; k++) { fm1_ms += 20; usb_host_task(fm1_ms); }
+    usb_host_count(&g, &m);
+    assert(uh.run && g == 1 && m == 0 && dev[LPA].addr == 1 && usb_host_connected());
+    assert(midi_out_try(0x0B00B009u)); mpush(LPA, 0x7F0B9009u);
+    mrun(20);
+    assert(dev[LPA].got_n == 1 && count_src(1) == 1);
+    mi_r = mi_w;
+    dev[LPA].stall_out = 1; assert(midi_out_try(0x0B01B009u)); mrun(40);   /* the only device fails: start over */
+    assert(uh.msg == UH_MSG_LOST || uh.msg == UH_MSG_CHANGE);
+    dev[LPA].stall_out = 0; bus_reset(); uh.msg = 0;
+    mrun(1000);                                         /* (500 ms pause after a fault, then a fresh start) */
+    usb_host_count(&g, &m);
+    assert(uh.run && g == 1);
+    usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
+    usb_host_multi(0); isr_in_waits = 0;
+    puts("USB host MULTI: a single Launchpad directly, its failure and recovery: OK");
+}
+
 int main(void)
 {
+    setvbuf(stdout, NULL, _IONBF, 0);                   /* (the lines before a failed assert stay) */
     devices_init();
     test_parse();
     test_device_mode_untouched();
@@ -821,6 +1051,11 @@ int main(void)
     test_host_output(1);
     test_endpoint_selection();
     test_mode_lifecycle();
+    test_multi(1);
+    test_multi(0);
+    test_multi_direct();
+    usb.detached = 0;
+    test_keyboard(1);                                   /* the one-device path afterwards, as before */
     puts("USB host: all OK");
     return 0;
 }

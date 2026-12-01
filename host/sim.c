@@ -54,7 +54,49 @@ void plat_uboot(void) { printf("[uboot requested]\n"); }
 const char *plat_version(void) { return "PLAYLOOP FM 1.1 (SIM)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
-void plat_set_usb_only(int on) { (void)on; }
+/* the Launchpad (SETUP > USB GRID): connected at once; programmer mode and RGB SysEx land in lp[] (as Tapform FM) */
+static int grid_want, lp_prog_seen;
+static uint32_t lp[100];
+void plat_set_usb_only(int on) { grid_want = on == 3; if (!grid_want) lp_prog_seen = 0; }
+int plat_grid_state(void) { return grid_want ? 2 : 0; }
+int plat_grid_room(void) { return grid_want ? 56 : 0; }
+void plat_grid_send(const uint8_t *m, int n)
+{
+    int i;
+    if (n == 9 && m[0] == 0xF0 && m[5] == 0x0D && m[6] == 0x0E && m[7] == 1) { lp_prog_seen = 1; memset(lp, 0, sizeof lp); return; }
+    if (n >= 8 && m[0] == 0xF0 && m[6] == 0x03) {
+        for (i = 7; i + 5 < n; i += 5) {
+            if (m[i] != 3 || m[i + 1] >= 100) { printf("bad LED entry\n"); exit(1); }
+            lp[m[i + 1]] = (uint32_t)m[i + 2] << 16 | (uint32_t)m[i + 3] << 8 | m[i + 4];
+        }
+        if (m[n - 1] != 0xF7) { printf("bad SysEx end\n"); exit(1); }
+        for (i = 1; i < n - 1; i++) if (m[i] & 0x80) { printf("SysEx byte >= 0x80\n"); exit(1); }
+    }
+}
+/* the Launchpad as it lights: the top row, 8 x 8 pads and the right column, 24 px a pad */
+static void lpshot(const char *dir, const char *name)
+{
+    char path[256];
+    FILE *f;
+    int x, y;
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    f = fopen(path, "wb");
+    if (!f) { perror(path); exit(1); }
+    fprintf(f, "P6\n216 216\n255\n");
+    for (y = 0; y < 216; y++)
+        for (x = 0; x < 216; x++) {
+            int c = x / 24, r = y / 24, note = (9 - r) * 10 + c + 1;
+            unsigned char p[3] = {20, 20, 23};
+            if (x % 24 >= 2 && x % 24 < 22 && y % 24 >= 2 && y % 24 < 22 && !(r == 0 && c == 8)) {
+                uint32_t v = lp[note];
+                p[0] = (unsigned char)(40 + ((v >> 16) & 127) * 215 / 127);
+                p[1] = (unsigned char)(40 + ((v >> 8) & 127) * 215 / 127);
+                p[2] = (unsigned char)(40 + (v & 127) * 215 / 127);
+            }
+            fwrite(p, 1, 3, f);
+        }
+    fclose(f);
+}
 void plat_set_screen_safe(int safe) { (void)safe; }
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after_flash = 0; }
 
@@ -255,6 +297,11 @@ int main(int argc, char **argv)
             ui_mark_dirty();
             printf("song bytes: %d\n", store_song_encode(scratch, sizeof scratch));
         }
+        else if (!strcmp(cmd, "lp")) {      /* lp NOTE 1|0: a pad (11..88) or a button (CC 19..89, 91..98) */
+            int d1 = atoi(a), on = n >= 3 ? atoi(b) : 1, cc = d1 % 10 == 9 || d1 > 90;
+            grid_event((uint8_t)(cc ? 0xB0 : on ? 0x90 : 0x80), (uint8_t)d1, (uint8_t)(on ? 127 : 0));
+        }
+        else if (!strcmp(cmd, "lpshot")) lpshot(outdir, a);
         else if (!strcmp(cmd, "ev")) {      /* evolve: the changes in force, per track, and the die */
             int t, k, c[NTRK] = {0};
             for (t = 0; t < NTRK; t++) for (k = 0; k < STEPS; k++) c[t] += Q.ev[t][k].op != 0;

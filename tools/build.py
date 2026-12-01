@@ -51,7 +51,7 @@ VERSION = None
 DIAG = False                         # --diag: start-up stages drawn on the screen
 # the app's units: the sound engine at -O2 (the audio interrupt), everything else -Os
 APP_UNITS = ["pl_engine.c", "pl_gfx.c", "pl_data.c", "pl_rand.c", "pl_seq.c", "pl_lab.c", "pl_undo.c",
-             "pl_store.c", "pl_ui.c", "pl_draw.c", "pl_splash.c", "pl_main.c"]
+             "pl_store.c", "pl_ui.c", "pl_draw.c", "pl_splash.c", "pl_grid.c", "pl_main.c"]
 FAST_UNITS = {"pl_engine.c"}
 HAL_DIRS = (FW / "bsp" / "chip", FW / "bsp" / "boards" / "fm1")
 HAL_INC = [f"-I{d.relative_to(SRC)}" for d in HAL_DIRS]

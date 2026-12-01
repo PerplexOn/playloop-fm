@@ -1,0 +1,32 @@
+wait 3600
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 3
+wait 300
+shot s
+tap HOME
+wait 300
+lp 82 1
+lp 82 0
+lp 83 1
+lp 83 0
+lp 75 1
+lp 75 0
+lp 81 1
+lp 81 0
+wait 300
+lp 47 1
+wait 300
+shot fx
+lpshot l1
+lp 47 0
+lp 59 1
+wait 300
+shot m
+lpshot l2
+lp 59 0
+wait 800
+shot z
+lpshot l3
