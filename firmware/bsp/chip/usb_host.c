@@ -46,7 +46,13 @@ static struct {
     uint32_t t_ms, retry_ms;
     uint32_t tx_ms, hub_poll_ms;
     volatile uint32_t pkts, events;
+    uint8_t d_step, d_cls, d_mps0;                      /* diagnosis: the last enumeration step that failed */
+    int16_t d_err;                                      /* its result (< 0 no answer / stall / timeout, else bytes) */
+    uint16_t d_len;                                     /* the configuration's length */
+    uint32_t tried_ms;                                  /* a direct probe that got no answer: when (tried again, as Awake FM) */
+    uint8_t retries;                                    /* such tries since the device came */
 } uh;
+#define UH_NO(step, r) do { uh.d_step = (uint8_t)(step); uh.d_err = (int16_t)(r); return 0; } while (0)
 
 /* Main-loop request only. usb_host_task performs the actual mode transition. */
 static void usb_host_switch(uint32_t on) { if (!usb.detached) uh.want = on != 0; }
@@ -153,32 +159,36 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     int r;
     r = uh_ctl(0, 0x80, 6, 0x0100, 0, 8, d8, 8);        /* GET_DESCRIPTOR(device), first 8 bytes */
     if (r < 8)
-        return 0;
+        UH_NO(1, r);
     mps = d8[7] == 16u || d8[7] == 32u || d8[7] == 64u ? d8[7] : 8u;
     cls = d8[4];
-    if (uh_ctl(0, 0x00, 5, addr, 0, 0, 0, mps) < 0)     /* SET_ADDRESS */
-        return 0;
+    uh.d_cls = cls;
+    uh.d_mps0 = d8[7];
+    if ((r = uh_ctl(0, 0x00, 5, addr, 0, 0, 0, mps)) < 0)   /* SET_ADDRESS */
+        UH_NO(2, r);
     uh_wait(10);                                        /* the device settles to its new address */
     r = uh_ctl(addr, 0x80, 6, 0x0200, 0, 9, uh_cfg, mps);
     if (r < 9)
-        return 0;
+        UH_NO(3, r);
     total = (uint32_t)(uh_cfg[2] | uh_cfg[3] << 8);
+    uh.d_len = (uint16_t)total;
     if (total > sizeof uh_cfg)
         total = sizeof uh_cfg;
     if (total > 9u) {
         r = uh_ctl(addr, 0x80, 6, 0x0200, 0, (uint16_t)total, uh_cfg, mps);
         if (r < 9)
-            return 0;
+            UH_NO(4, r);
         total = (uint32_t)r;
     }
     if (cls == 9u)                                      /* a hub */
         return depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : 0;
     if (!uh_parse_midi(uh_cfg, total, m))
-        return 0;
-    if (uh_ctl(addr, 0x00, 9, m->cfg, 0, 0, 0, mps) < 0)   /* SET_CONFIGURATION */
-        return 0;
-    if (m->alt && uh_ctl(addr, 0x01, 11, m->alt, m->iface, 0, 0, mps) < 0)   /* SET_INTERFACE */
-        return 0;
+        UH_NO(8, total);
+    if ((r = uh_ctl(addr, 0x00, 9, m->cfg, 0, 0, 0, mps)) < 0)   /* SET_CONFIGURATION */
+        UH_NO(9, r);
+    if (m->alt && (r = uh_ctl(addr, 0x01, 11, m->alt, m->iface, 0, 0, mps)) < 0)   /* SET_INTERFACE */
+        UH_NO(10, r);
+    uh.d_step = 0;
     uh.dev = addr;
     return 1;
 }
@@ -226,10 +236,11 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
 {
     uint8_t b[16], ports, p;                            /* (the hub descriptor is 9 bytes with <= 7 ports) */
     uint32_t good;
-    if (uh_ctl(addr, 0x00, 9, cfgval, 0, 0, 0, mps) < 0)
-        return 0;
-    if (uh_ctl(addr, 0xA0, 6, 0x2900, 0, 9, b, mps) < 7)   /* hub descriptor */
-        return 0;
+    int r;
+    if ((r = uh_ctl(addr, 0x00, 9, cfgval, 0, 0, 0, mps)) < 0)
+        UH_NO(5, r);
+    if ((r = uh_ctl(addr, 0xA0, 6, 0x2900, 0, 9, b, mps)) < 7)   /* hub descriptor */
+        UH_NO(6, r);
     ports = b[2] > 7u ? 7u : b[2];
     good = (uint32_t)b[5] * 2u;                         /* bPwrOn2PwrGood, in 2 ms */
     for (p = 1; p <= ports; p++)
@@ -242,10 +253,11 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
     uh.hub_poll_ms = fm1_ms;
     for (p = 1; p <= ports; p++) {
         if (!uh_hub_status(p, b))
-            return 0;
+            UH_NO(7, -p);
         if (uh_hub_port_probe(p, (uint32_t)(b[0] | b[1] << 8), m))
             return 1;
     }
+    if (!uh.d_step) UH_NO(11, ports);                  /* a hub, nothing usable on its ports */
     return 0;
 }
 
@@ -339,6 +351,8 @@ static void uh_connect(void)
         if (!uh.tried)
             uh.msg = UH_MSG_NOMIDI;                     /* said once per attach */
         uh.tried = 1;
+        uh.tried_ms = fm1_ms;
+        if (uh.d_step == 8u || uh.d_step == 11u) uh.retries = 8;   /* it answered: no MIDI there, no point */
     }
 }
 
@@ -409,12 +423,20 @@ static void usb_host_task(uint32_t now)
         if (uh.line_idle < 5u) uh.line_idle++;
         if (uh.line_idle >= 5u) {                       /* debounce root disconnect while idle too */
             uh.tried = 0;
+            uh.retries = 0;
             uh.hub_addr = 0;
         }
         return;
     }
     uh.line_idle = 0;
     if (uh.tried) {
+        if (!uh.hub_addr && uh.retries < 8u && (uint32_t)(now - uh.tried_ms) >= 1500u) {
+            uh.retries++;
+            uh.tried = 0;                              /* a device that did not answer in time (the Launchpad
+                                                        * after power-up): reset the bus and ask again */
+            uh.seen = 0;
+            return;
+        }
         if (uh.hub_addr && uh.hub_ports && (uint32_t)(now - uh.hub_poll_ms) >= 100u) {
             uint8_t b[4], p = uh.hub_poll_port;
             uh_midi_t m;

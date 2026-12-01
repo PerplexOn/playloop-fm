@@ -121,8 +121,9 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     grid_pump();                                 /* the Launchpad's lights */
     if (U.page == PG_SETUP && SET.usb_only == 3) {   /* SETUP shows what the port sees: redraw when it changes */
         static const char *last;
-        const char *d = plat_grid_detail();
-        if (d != last) { last = d; ui_mark_dirty(); }
+        static char lastw[32];
+        const char *d = plat_grid_detail(), *w = plat_grid_why();
+        if (d != last || !pl_streq(w, lastw)) { last = d; pl_strncpy(lastw, w, sizeof lastw); ui_mark_dirty(); }
     }
 }
 

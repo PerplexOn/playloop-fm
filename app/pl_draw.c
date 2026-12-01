@@ -1582,7 +1582,7 @@ static void draw_band_content(int kind, int y)
             if (SET.usb_only == 3) {                   /* GRID: what the port sees, all the time */
                 g_fmt(b, sizeof b, "Launchpad: %s", plat_grid_detail());
                 g_text(b, BAND_X, y + 2, C_INK);
-                g_text("needs a powered hub", BAND_X, y + 18, C_INK);
+                g_text(plat_grid_why()[0] ? plat_grid_why() : "needs a powered hub", BAND_X, y + 18, C_INK);
             } else {
                 g_text("PlayLoop by Perplex On", BAND_X, y + 2, C_INK);
                 g_text("OCT- + OCT+: help, about", BAND_X, y + 18, C_INK);
