@@ -24,7 +24,7 @@
 
 #define LP_PLAY 91
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
-static uint8_t lp_prog, lp_morph_held[8];
+static uint8_t lp_prog, lp_morph_held[8], lp_amt_held[8];   /* the pad slider (column 8) for a held punch-in's amount */
 static int lp_state;
 
 static uint32_t rgb(int r, int g, int b)
@@ -227,8 +227,14 @@ static void compose(void)
             int x, y;
             scene8(fx, ui_fx_clock(fx));
             for (y = 0; y < 8; y++)
-                for (x = 0; x < 8; x++) lp_want[pad(x + 1, 8 - y)] = (m8[y] >> x) & 1u ? WHITE : 0u;
+                for (x = 0; x < 7; x++) lp_want[pad(x + 1, 8 - y)] = (m8[y] >> x) & 1u ? WHITE : 0u;
             for (i = 0; i < NFX; i++) if (Q.fx_live[i]) lp_want[pad(1 + i % 4, 4 - i / 4)] = FX_RGB;
+            {   /* column 8: the amount slider, lit up to the punch-in's amount, the touched pad white */
+                int top = -1, al = (int)(S.fxamt[fx] * 7.0f + 0.5f);
+                for (i = 0; i < 8; i++) if (lp_amt_held[i]) top = i;
+                for (i = 0; i < 8; i++)
+                    lp_want[pad(8, i + 1)] = i == top ? WHITE : i <= al ? (i == al ? FX_RGB : dim(FX_RGB, 1, 3)) : rgb(6, 3, 0);
+            }
         }
     }
     for (i = 0; i < 8; i++) if (lp_morph_held[i]) held = i;
@@ -244,6 +250,13 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
     int ty = status & 0xF0, on = (ty == 0x90 || ty == 0xB0) && d2 > 0, col = d1 % 10, row = d1 / 10;
     if (ty == 0x90 || ty == 0x80) {                  /* the 8 x 8 pads */
         if (col < 1 || col > 8 || row < 1 || row > 8) return;
+        if (col == 8) {                              /* amount slider, held: only with a punch-in held */
+            int i, top = -1;
+            lp_amt_held[row - 1] = (uint8_t)on;
+            for (i = 0; i < 8; i++) if (lp_amt_held[i]) top = i;
+            ui_grid_amount(top >= 0, top >= 0 ? (float)top / 7.0f : 0.0f);
+            return;
+        }
         if (row >= 5) {
             int r = 8 - row;
             if (!on) return;
@@ -252,7 +265,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
             else if (col == 6) ui_grid_mute(r);
             return;
         }
-        if (col <= 4) ui_grid_fx((4 - row) * 4 + col - 1, on);   /* a punch-in, as on the FM-1's page */
+        if (col <= 4 && row <= 4) ui_grid_fx((4 - row) * 4 + col - 1, on);   /* a punch-in, as on the FM-1's page */
         return;
     }
     if (ty != 0xB0) return;
@@ -283,6 +296,8 @@ void grid_pump(void)
         if (lp_prog) {                               /* (gone: nothing stays held) */
             for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
             for (i = 0; i < 8; i++) if (lp_morph_held[i]) { lp_morph_held[i] = 0; ui_grid_morph(0, 0.0f); }
+            for (i = 0; i < 8; i++) lp_amt_held[i] = 0;
+            ui_grid_amount(0, 0.0f);
         }
         lp_prog = 0;
         return;
@@ -292,6 +307,7 @@ void grid_pump(void)
         plat_grid_send(PROG, 9);
         pl_memset(lp_led, 0xFF, sizeof lp_led);
         pl_memset(lp_morph_held, 0, sizeof lp_morph_held);
+        pl_memset(lp_amt_held, 0, sizeof lp_amt_held);
         lp_prog = 1;
         return;
     }

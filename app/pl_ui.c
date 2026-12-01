@@ -581,6 +581,25 @@ void ui_grid_morph(int on, float level)
     ui_mark_dirty();
 }
 
+void ui_grid_amount(int on, float level)
+{
+    static float home;
+    static int held = -1;
+    if (on) {
+        int fx = Q.focus_fx;
+        if (held < 0) {                               /* needs a punch-in held: it is what the slider bends */
+            if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) return;
+            held = fx;
+            home = S.fxamt[fx];
+        }
+        S.fxamt[held] = pl_clampf(level, 0.0f, 1.0f);
+    } else if (held >= 0) {
+        S.fxamt[held] = home;                         /* let go: the crank is where it was */
+        held = -1;
+    }
+    ui_mark_dirty();
+}
+
 void ui_grid_play(void)
 {
     seq_toggle();

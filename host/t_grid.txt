@@ -24,6 +24,17 @@ lpshot l1
 wait 250
 shot fx2
 lpshot l1b
+lp 78 1
+wait 250
+shot amt
+lpshot la
+lp 18 1
+wait 250
+lpshot lb
+lp 18 0
+lp 78 0
+wait 250
+shot amt2
 lp 33 0
 lp 59 1
 wait 300
