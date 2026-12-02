@@ -55,17 +55,19 @@ const char *plat_version(void) { return "PLAYLOOP FM 1.1 (SIM)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 /* the Launchpad (SETUP > USB GRID): connected at once; programmer mode and RGB SysEx land in lp[] (as Tapform FM) */
-static int grid_want, lp_prog_seen;
+static int grid_want, lp_prog_seen, sim_model;
+static uint8_t sp_lit[16];
 static uint32_t lp[100];
 void plat_set_usb_only(int on) { grid_want = on == 3; if (!grid_want) lp_prog_seen = 0; }
 int plat_grid_state(void) { return grid_want ? 2 : 0; }
 int plat_grid_room(void) { return grid_want ? 56 : 0; }
 const char *plat_grid_why(void) { return ""; }
-int plat_grid_model(void) { return 0; }
+int plat_grid_model(void) { return sim_model; }
 const char *plat_grid_detail(void) { return grid_want ? "connected" : "off"; }
 void plat_grid_send(const uint8_t *m, int n)
 {
     int i;
+    if (n == 3 && sim_model == 3 && (m[0] & 0xF0) == 0x90) { sp_lit[(m[1] - 36) & 15] = m[2]; return; }   /* the pads' LEDs */
     if (n == 9 && m[0] == 0xF0 && m[5] == 0x0D && m[6] == 0x0E && m[7] == 1) { lp_prog_seen = 1; memset(lp, 0, sizeof lp); return; }
     if (n >= 8 && m[0] == 0xF0 && m[6] == 0x03) {
         for (i = 7; i + 5 < n; i += 5) {
@@ -304,6 +306,9 @@ int main(int argc, char **argv)
             int d1 = atoi(a), on = n >= 3 ? atoi(b) : 1, cc = d1 % 10 == 9 || d1 > 90;
             grid_event((uint8_t)(cc ? 0xB0 : on ? 0x90 : 0x80), (uint8_t)d1, (uint8_t)(on ? 127 : 0));
         }
+        else if (!strcmp(cmd, "model")) sim_model = atoi(a);
+        else if (!strcmp(cmd, "pad")) grid_event((uint8_t)(atoi(b) ? 0x99 : 0x89), (uint8_t)atoi(a), (uint8_t)(atoi(b) ? 100 : 0));   /* pad NOTE 1|0, ch 10 */
+        else if (!strcmp(cmd, "padleds")) { int k; printf("padleds"); for (k = 15; k >= 0; k--) printf("%s%3d", k % 4 == 3 ? " |" : " ", sp_lit[(k / 4) * 4 + 3 - k % 4]); printf("\n"); }   /* model 3: a pad controller instead of the Launchpad */
         else if (!strcmp(cmd, "lpshot")) lpshot(outdir, a);
         else if (!strcmp(cmd, "ev")) {      /* evolve: the changes in force, per track, and the die */
             int t, k, c[NTRK] = {0};

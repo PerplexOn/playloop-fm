@@ -110,7 +110,8 @@ void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY (speaker silent while U
 int plat_grid_state(void);               /* 0 off, 1 looking for one, 2 connected */
 const char *plat_grid_detail(void);
 const char *plat_grid_why(void);
-int plat_grid_model(void);               /* 0 Mini MK3 (or unknown), 1 Pro MK3, 2 Launchpad X */        /* the failed step, "" when none */     /* what the port sees, a short line for SETUP */
+int plat_grid_model(void);               /* 0 Mini MK3 (or unknown), 1 Pro MK3, 2 Launchpad X, 3 a pad controller */
+const char *grid_pad_line(void);         /* a pad controller: what its last pad sent (SETUP shows it) */        /* the failed step, "" when none */     /* what the port sees, a short line for SETUP */
 int plat_grid_room(void);                /* free output slots, USB-MIDI packets (0: not connected) */
 void plat_grid_send(const uint8_t *msg, int n);   /* 3 bytes, or a SysEx F0 .. F7 */
 /* the Launchpad: the app (pl_grid.c) */

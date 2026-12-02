@@ -21,6 +21,7 @@
 #include "pl_app.h"
 #include "pl_ui.h"
 #include "pl_port.h"
+#include "pl_gfx.h"
 
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
@@ -252,8 +253,75 @@ static void compose(void)
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
 }
 
+/* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
+ * Any MIDI device that is not a Launchpad: 16 pads, assumed notes 36..51, 36 bottom left, rows upwards (the
+ * usual drum layout). The pads are the steps of the current track (top left = step 1, as the FM-1's grid);
+ * with FX held or on the punch-in page they fire the 16 punch-ins, held. The LEDs: a note on, on the channel the
+ * pads send on, the velocity as the colour (whether the SMC-PAD takes that is what the first test shows).
+ * On SETUP, as a test, every pad shows another velocity (8, 16 .. 128) so the colours can be read off. */
+#define SP_BASE 36
+static uint8_t sp_note = 255, sp_ch = 9, sp_vel, sp_led[16], sp_want[16], sp_live;
+static uint16_t sp_held;
+const char *grid_pad_line(void)
+{
+    static char b[32];
+    if (sp_note == 255) return "press a pad";
+    g_fmt(b, sizeof b, "note %d ch %d vel %d", sp_note, sp_ch + 1, sp_vel);
+    return b;
+}
+static int sp_step(int note)                         /* a pad's step 0..15, -1 not a pad */
+{
+    int i = note - SP_BASE;
+    if (i < 0 || i > 15) return -1;
+    return (3 - i / 4) * 4 + i % 4;
+}
+static int sp_fxmode(void) { return U.page == PG_FX || ui_fx_held(); }
+static void sp_event(int ty, int ch, int d1, int d2)
+{
+    int on = ty == 0x90 && d2 > 0, s;
+    if (ty != 0x90 && ty != 0x80) return;
+    if (on) { sp_note = (uint8_t)d1; sp_ch = (uint8_t)ch; sp_vel = (uint8_t)d2; if (U.page == PG_SETUP) ui_mark_dirty(); }
+    s = sp_step(d1);
+    if (s < 0 || U.page == PG_SETUP) return;        /* (on SETUP the pads are only read: the test) */
+    if (on) sp_held |= (uint16_t)(1u << s); else sp_held &= (uint16_t)~(1u << s);
+    if (sp_fxmode() || Q.fx_live[s]) { ui_grid_fx(s, on); return; }   /* (a punch-in still held lets go here too) */
+    if (on) ui_grid_step(s);
+}
+static void sp_pump(int st)
+{
+    const step_t *q = S.pat[Q.cur_slot].t[Q.cur].s;
+    int i, room, head = Q.playing ? CH[Q.cur].shown : -1, fx = sp_fxmode();
+    uint8_t m[3];
+    if (st != 2) {
+        if (sp_live) for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
+        sp_live = 0;
+        sp_held = 0;
+        return;
+    }
+    if (!sp_live) { pl_memset(sp_led, 0xFF, sizeof sp_led); sp_live = 1; }
+    for (i = 0; i < 16; i++) {
+        int v;
+        if (U.page == PG_SETUP) v = (i + 1) * 8 - 1;  /* the test ladder: 7, 15 .. 127 */
+        else if (fx) v = Q.fx_live[i] ? 127 : Q.fx_on[i] ? 40 : 0;
+        else v = i == head ? 127 : q[i].on ? 64 : 0;
+        sp_want[i] = (uint8_t)v;
+    }
+    room = plat_grid_room() - 4;
+    for (i = 0; i < 16 && room > 0; i++) {
+        int s = (3 - i / 4) * 4 + i % 4;            /* pad i (note 36 + i) shows step s */
+        if (sp_want[s] == sp_led[i]) continue;
+        m[0] = (uint8_t)(0x90 | sp_ch);
+        m[1] = (uint8_t)(SP_BASE + i);
+        m[2] = sp_want[s];
+        plat_grid_send(m, 3);
+        sp_led[i] = sp_want[s];
+        room--;
+    }
+}
+
 void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
 {
+    if (plat_grid_model() == 3) { sp_event(status & 0xF0, status & 0x0F, d1, d2); return; }
     int ty = status & 0xF0, on = (ty == 0x90 || ty == 0xB0) && d2 > 0, col = d1 % 10, row = d1 / 10;
     if (ty == 0x90 || ty == 0x80) {                  /* the 8 x 8 pads */
         if (col < 1 || col > 8 || row < 1 || row > 8) return;
@@ -308,6 +376,16 @@ void grid_pump(void)
     static const uint8_t PROG[9] = {0xF0, 0x00, 0x20, 0x29, 0x02, 0x0D, 0x0E, 0x01, 0xF7};
     uint8_t sx[7 + 12 * 5 + 1];
     int i, n, room, st = plat_grid_state();
+    if (plat_grid_model() == 3 || sp_live) {        /* a pad controller instead */
+        if (st != lp_state) {
+            if (st == 2) toast("pads on");
+            else if (st == 1) toast(lp_state == 2 ? "pads gone" : "looking for pads");
+            else if (lp_state) toast("pads off");
+            lp_state = st;
+        }
+        sp_pump(plat_grid_model() == 3 ? st : 0);
+        if (plat_grid_model() == 3) return;
+    }
     if (st != lp_state) {
         if (st == 2) toast("launchpad on");
         else if (st == 1) toast(lp_state == 2 ? "launchpad gone" : "looking for a launchpad");

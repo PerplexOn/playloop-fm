@@ -742,6 +742,10 @@ const char *plat_grid_detail(void)
     if (usb_host_connected()) {
         static const char *const NAME[3] = {"Mini MK3", "Pro MK3", "X"};
         static char b[24];
+        if (plat_grid_model() == 3) {            /* not a Launchpad: a pad controller (SMC-PAD and the like) */
+            g_fmt(b, sizeof b, "pads %d:%d", (int)uh.vid, (int)uh.pid);
+            return b;
+        }
         if (uh.vid == 0x1235u && (uh.pid == 0x0113u || plat_grid_model())) return NAME[plat_grid_model()];
         g_fmt(b, sizeof b, "pid %d", (int)uh.pid);   /* not one we know: Mini MK3's way, and the number to report */
         return b;
@@ -752,8 +756,10 @@ const char *plat_grid_detail(void)
     if (!fm1_usb_line()) return "nothing on port";
     return uh.hub_addr ? "hub, waiting" : "line up, asking";
 }
-int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown), 1 Pro MK3, 2 Launchpad X */
+int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown Novation), 1 Pro MK3, 2 Launchpad X,
+                                              * 3 any other MIDI device: a pad controller (M-VAVE SMC-PAD) */
 {
+    if (uh.vid && uh.vid != 0x1235u) return 3;
     if (uh.vid == 0x1235u && uh.pid == 0x0123u) return 1;
     if (uh.vid == 0x1235u && uh.pid == 0x0103u) return 2;
     return 0;
@@ -770,7 +776,7 @@ void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) o
                                               * that takes programmer mode: the MIDI port (Mini MK3 / X: cable 1,
                                               * after DAW; Pro MK3: cable 0, before DIN and DAW) */
 {
-    uint32_t cab = plat_grid_model() == 1 ? 0x00u : 0x10u;
+    uint32_t cab = plat_grid_model() == 1 || plat_grid_model() == 3 ? 0x00u : 0x10u;
     if (!host_on) return;
     if (b[0] != 0xF0u) {
         (void)midi_out_try(cab | (uint32_t)(b[0] >> 4) | (uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24);
