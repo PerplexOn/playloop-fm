@@ -31,20 +31,18 @@ void plat_diag(int stage);
 #define PL_DIAG_MARK(n) ((void)0)
 #endif
 
-/* the two-colour palettes (RGB565): ink, paper. The first four are the classics (PAPER black on white, NIGHT its
- * inverse, AMBER, the silver of the Playdate); the other five answer the FM-1's own case colours: a screen that
- * looks like it was cast from the same material as the keys. Every pair keeps at least 6.8 : 1 (WCAG contrast),
- * plain and inverted. Indices 0..5 are what older saves hold: do not reorder, only append. */
+/* the two-colour palettes (RGB565): ink, paper. NIGHT is the classic (white on black, inverted black on white);
+ * AMBER the old amber; the other five answer the FM-1's own case colours: a screen that looks like it was cast
+ * from the same material as the keys. Every pair keeps at least 6.8 : 1 (WCAG contrast), plain and inverted.
+ * Saves hold the index with bit 7 set (pl_store.c); older saves, which had PLAYDATE and PAPER in front, are mapped. */
 static const uint16_t PL_PALETTES[PL_NPAL][2] = {
-    {0x0000, 0xEF7D},                    /* 0 PLAYDATE: black on a bright silver */
-    {0x0000, 0xFFFF},                    /* 1 PAPER: black on white */
-    {0xFFFF, 0x0000},                    /* 2 NIGHT: white on black */
-    {0x0000, 0xFE20},                    /* 3 AMBER: black on bright amber */
-    {0x0081, 0x5718},                    /* 4 TEAL: the black FM-1 with turquoise keys (was MINT) */
-    {0x08A7, 0x9DDD},                    /* 5 BLUE: the cream FM-1 with blue keys, navy on powder blue (was BLUEPRINT) */
-    {0x2046, 0xE53E},                    /* 6 LILAC: the orchid FM-1, deep plum on lilac */
-    {0x1840, 0xFB45},                    /* 7 FLAME: the vermilion FM-1, dark brown on orange-red */
-    {0x18C2, 0xEF3A},                    /* 8 BONE: the white FM-1 with charcoal keys, warm paper */
+    {0xFFFF, 0x0000},                    /* 0 NIGHT: white on black */
+    {0x0000, 0xFE20},                    /* 1 AMBER: black on bright amber */
+    {0x0081, 0x5718},                    /* 2 TEAL: the black FM-1 with turquoise keys */
+    {0x08A7, 0x9DDD},                    /* 3 BLUE: the cream FM-1 with blue keys, navy on powder blue */
+    {0x2046, 0xE53E},                    /* 4 LILAC: the orchid FM-1, deep plum on lilac */
+    {0x1840, 0xFB45},                    /* 5 FLAME: the vermilion FM-1, dark brown on orange-red */
+    {0x18C2, 0xEF3A},                    /* 6 BONE: the white FM-1 with charcoal keys, warm paper */
 };
 
 #endif

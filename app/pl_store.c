@@ -375,7 +375,7 @@ int store_user_encode(uint8_t *buf, int cap)
     uint32_t m = 0;
     int u, k;
     w8(&w, 'P'); w8(&w, 'L'); w8(&w, 'U'); w8(&w, '1');
-    w8(&w, SET.palette); w8(&w, SET.invert); w8(&w, SET.leds); w8(&w, SET.sync);
+    w8(&w, (uint8_t)(SET.palette | 0x80u)); w8(&w, SET.invert); w8(&w, SET.leds); w8(&w, SET.sync);
     w8(&w, SET.rnd_style); w8(&w, SET.rnd_density); w8(&w, SET.lib_open); w8(&w, (uint8_t)((SET.usb_only == 1) | SET.screen_safe << 1 | (SET.usb_only == 2) << 2));
     for (u = 0; u < NUSER; u++) if (user_used[u]) m |= 1u << u;
     w32(&w, m);
@@ -394,7 +394,15 @@ int store_user_decode(const uint8_t *buf, int len)
     int u, k;
     if (len < 16 || buf[0] != 'P' || buf[1] != 'L' || buf[2] != 'U' || buf[3] != '1') return -1;
     r.at = 4;
-    SET.palette = (uint8_t)(r8(&r) % PL_NPAL); SET.invert = (uint8_t)(r8(&r) & 1); SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
+    {   /* bit 7: the current palette list. Older saves: 0 PLAYDATE, 1 PAPER (both NIGHT, the other way round), 2 NIGHT,
+         * 3 AMBER, 4 MINT (TEAL), 5 BLUEPRINT (BLUE) */
+        static const uint8_t OLD[6] = {0, 0, 0, 1, 2, 3};
+        int p = r8(&r), inv = r8(&r) & 1;
+        if (p & 0x80) p &= 0x7F;
+        else { int flip = p < 2; p = OLD[p % 6]; if (flip) inv ^= 1; }
+        SET.palette = (uint8_t)(p % PL_NPAL); SET.invert = (uint8_t)inv;
+    }
+    SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
     {   /* (the test builds stored 3 and 4 for the upside-down pulses: now the only kind) */
         int sy = pl_clampi(r8(&r), 0, 4);
         SET.sync = (uint8_t)(sy > 2 ? sy - 2 : sy);

@@ -24,7 +24,7 @@
 
 static const char TRK[4] = {'K', 'S', 'H', 'P'};
 static const char *const NOTE_NAMES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char *const PALETTE_SHORT[PL_NPAL] = {"PLAY", "PAPER", "NIGHT", "AMBER", "TEAL", "BLUE", "LILAC", "FLAME", "BONE"};
+static const char *const PALETTE_SHORT[PL_NPAL] = {"NIGHT", "AMBER", "TEAL", "BLUE", "LILAC", "FLAME", "BONE"};
 
 static void upcase(char *s) { for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s = (char)(*s - 32); }
 
