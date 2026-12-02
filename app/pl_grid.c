@@ -260,7 +260,8 @@ static void compose(void)
  * pads send on, the velocity as the colour (whether the SMC-PAD takes that is what the first test shows).
  * On SETUP, as a test, every pad shows another velocity (8, 16 .. 128) so the colours can be read off. */
 #define SP_BASE 36
-static uint8_t sp_note = 255, sp_ch = 9, sp_vel, sp_led[16], sp_want[16], sp_live;
+static uint8_t sp_note = 255, sp_ch = 9, sp_vel, sp_live;
+#define sp_led lp_led                        /* (the Launchpad's LED memory: never both at once, RAM is tight) */
 static uint16_t sp_held;
 const char *grid_pad_line(void)
 {
@@ -291,7 +292,7 @@ static void sp_pump(int st)
 {
     const step_t *q = S.pat[Q.cur_slot].t[Q.cur].s;
     int i, room, head = Q.playing ? CH[Q.cur].shown : -1, fx = sp_fxmode();
-    uint8_t m[3];
+    uint8_t m[3], sp_want[16];
     if (st != 2) {
         if (sp_live) for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
         sp_live = 0;
@@ -309,7 +310,7 @@ static void sp_pump(int st)
     room = plat_grid_room() - 4;
     for (i = 0; i < 16 && room > 0; i++) {
         int s = (3 - i / 4) * 4 + i % 4;            /* pad i (note 36 + i) shows step s */
-        if (sp_want[s] == sp_led[i]) continue;
+        if ((uint32_t)sp_want[s] == sp_led[i]) continue;
         m[0] = (uint8_t)(0x90 | sp_ch);
         m[1] = (uint8_t)(SP_BASE + i);
         m[2] = sp_want[s];
