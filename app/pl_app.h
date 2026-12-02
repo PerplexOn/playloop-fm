@@ -119,6 +119,8 @@ typedef struct {                         /* a channel's runtime */
     step_t last;                         /* the next note: values a new step gets */
 } chan_t;
 
+#define PL_NPAL 9                        /* colour palettes, each plain and inverted (pl_platform.h has the colours) */
+
 typedef struct {                         /* settings (saved with the user sounds) */
     uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
     uint8_t screen_safe;                 /* 1: the panel at 12 MHz (C held at power-on toggles it) */

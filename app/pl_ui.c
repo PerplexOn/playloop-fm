@@ -348,8 +348,8 @@ static void knob(int k, int d)
         }
         break;
     case PG_SETUP:
-        if (k == 0) {                    /* the 6 palettes, each plain and inverted: 12 looks */
-            int c = (SET.palette * 2 + SET.invert + (d > 0 ? 1 : 11)) % 12;
+        if (k == 0) {                    /* the palettes, each plain and inverted: twice as many looks */
+            int c = (SET.palette * 2 + SET.invert + (d > 0 ? 1 : PL_NPAL * 2 - 1)) % (PL_NPAL * 2);
             SET.palette = (uint8_t)(c / 2); SET.invert = (uint8_t)(c & 1);
             plat_set_palette(SET.palette, SET.invert);
         }

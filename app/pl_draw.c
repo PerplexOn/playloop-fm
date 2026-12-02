@@ -24,7 +24,7 @@
 
 static const char TRK[4] = {'K', 'S', 'H', 'P'};
 static const char *const NOTE_NAMES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char *const PALETTE_SHORT[6] = {"PLAY", "PAPER", "NIGHT", "AMBER", "MINT", "BLUE"};
+static const char *const PALETTE_SHORT[PL_NPAL] = {"PLAY", "PAPER", "NIGHT", "AMBER", "TEAL", "BLUE", "LILAC", "FLAME", "BONE"};
 
 static void upcase(char *s) { for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s = (char)(*s - 32); }
 
@@ -422,11 +422,11 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         break;
     }
     case PG_SETUP:
-        /* COLORS: the 6 palettes, each plain then inverted (the screen shows which); USB: BOTH plays on the
+        /* COLORS: the palettes, each plain then inverted (the screen shows which); USB: BOTH plays on the
          * device and over USB, ONLY silences the device while a computer records, STEMS gives the computer 6
          * channels (K S H P, the master L R; the FM-1 shows up anew) */
-        slot_label(&k[0], "Colors"); pl_strncpy(k[0].value, PALETTE_SHORT[SET.palette % 6], 20);
-        k[0].frac = (SET.palette * 2 + SET.invert) / 11.0f;
+        slot_label(&k[0], "Colors"); pl_strncpy(k[0].value, PALETTE_SHORT[SET.palette % PL_NPAL], 20);
+        k[0].frac = (SET.palette * 2 + SET.invert) / (float)(PL_NPAL * 2 - 1);
         slot_label(&k[1], "USB out");
         pl_strncpy(k[1].value, SET.usb_only == 3 ? "GRID" : SET.usb_only == 2 ? "STEMS" : SET.usb_only ? "ONLY" : "BOTH", 20);
         k[1].frac = SET.usb_only / 3.0f;

@@ -31,15 +31,20 @@ void plat_diag(int stage);
 #define PL_DIAG_MARK(n) ((void)0)
 #endif
 
-/* the two-colour palettes (RGB565): ink, paper */
-static const uint16_t PL_PALETTES[6][2] = {
-    /* 1.0.1: hard contrast (black ink, the papers as bright as their tint allows) */
-    {0x0000, 0xEF7D},                    /* PLAYDATE: black on a bright silver */
-    {0x0000, 0xFFFF},                    /* PAPER: black on white */
-    {0xFFFF, 0x0000},                    /* NIGHT: white on black */
-    {0x0000, 0xFE20},                    /* AMBER: black on bright amber */
-    {0x0000, 0xBFF7},                    /* MINT: black on bright mint */
-    {0xFFFF, 0x0010},                    /* BLUEPRINT: white on deep blue */
+/* the two-colour palettes (RGB565): ink, paper. The first four are the classics (PAPER black on white, NIGHT its
+ * inverse, AMBER, the silver of the Playdate); the other five answer the FM-1's own case colours: a screen that
+ * looks like it was cast from the same material as the keys. Every pair keeps at least 6.8 : 1 (WCAG contrast),
+ * plain and inverted. Indices 0..5 are what older saves hold: do not reorder, only append. */
+static const uint16_t PL_PALETTES[PL_NPAL][2] = {
+    {0x0000, 0xEF7D},                    /* 0 PLAYDATE: black on a bright silver */
+    {0x0000, 0xFFFF},                    /* 1 PAPER: black on white */
+    {0xFFFF, 0x0000},                    /* 2 NIGHT: white on black */
+    {0x0000, 0xFE20},                    /* 3 AMBER: black on bright amber */
+    {0x0081, 0x5718},                    /* 4 TEAL: the black FM-1 with turquoise keys (was MINT) */
+    {0x08A7, 0x9DDD},                    /* 5 BLUE: the cream FM-1 with blue keys, navy on powder blue (was BLUEPRINT) */
+    {0x2046, 0xE53E},                    /* 6 LILAC: the orchid FM-1, deep plum on lilac */
+    {0x1840, 0xFB45},                    /* 7 FLAME: the vermilion FM-1, dark brown on orange-red */
+    {0x18C2, 0xEF3A},                    /* 8 BONE: the white FM-1 with charcoal keys, warm paper */
 };
 
 #endif

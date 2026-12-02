@@ -312,6 +312,7 @@ int main(int argc, char **argv)
                    Q.ev_fill, c[0], c[1], c[2], c[3]);
         }
         else if (!strcmp(cmd, "touch")) { if (a[0] == '-' || n < 3) touch(-1, 0); else touch(atoi(a), atoi(b)); }
+        else if (!strcmp(cmd, "pal")) { palette = atoi(a) % PL_NPAL; invert = atoi(b) & 1; }   /* look only (no UI): pal INDEX INVERT */
         else if (!strcmp(cmd, "stems")) { stems_watch = 1; eng_set_stems(atoi(a)); stem_pk[0] = stem_pk[1] = stem_pk[2] = stem_pk[3] = 0; }
         else if (!strcmp(cmd, "stempk")) printf("stems K %.3f S %.3f H %.3f P %.3f\n", (double)stem_pk[0], (double)stem_pk[1], (double)stem_pk[2], (double)stem_pk[3]);
         else if (!strcmp(cmd, "pat")) {           /* the notes of patterns 1 and 2 (K S H P), and what plays */

@@ -394,7 +394,7 @@ int store_user_decode(const uint8_t *buf, int len)
     int u, k;
     if (len < 16 || buf[0] != 'P' || buf[1] != 'L' || buf[2] != 'U' || buf[3] != '1') return -1;
     r.at = 4;
-    SET.palette = (uint8_t)(r8(&r) % 6); SET.invert = (uint8_t)(r8(&r) & 1); SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
+    SET.palette = (uint8_t)(r8(&r) % PL_NPAL); SET.invert = (uint8_t)(r8(&r) & 1); SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
     {   /* (the test builds stored 3 and 4 for the upside-down pulses: now the only kind) */
         int sy = pl_clampi(r8(&r), 0, 4);
         SET.sync = (uint8_t)(sy > 2 ? sy - 2 : sy);
