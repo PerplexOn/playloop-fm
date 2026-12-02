@@ -627,7 +627,13 @@ static void track_pad(int ch)
     seq_audition(ch, CH[ch].last.snd & 3);
 }
 
-void ui_grid_pad(int ch) { if (ch >= 0 && ch < NTRK) track_pad(ch); }
+void ui_grid_pad(int ch, int vel)
+{
+    if (ch < 0 || ch >= NTRK) return;
+    seq_hit_vol(vel);
+    track_pad(ch);
+    seq_hit_vol(0);
+}
 void ui_grid_rec(void)
 {
     rec = !rec;

@@ -124,7 +124,7 @@ void ui_grid_fx(int k, int on);          /* a punch-in, held on any page */
 void ui_grid_morph(int on, float level); /* morph held at level; off: back to where it was */
 void ui_grid_amount(int on, float level);/* the held punch-in's amount at level; off: back to where it was */
 void ui_grid_play(void);
-void ui_grid_pad(int ch);                /* a track's sound, as its black key (REC armed: recorded) */
+void ui_grid_pad(int ch, int vel);       /* a track's sound, as its black key (REC armed: recorded); vel 1..8, 0: the track's own */
 void ui_grid_rec(void);                  /* REC on / off, as the FM-1's REC */
 const uint8_t *ui_fx_pixels(void);       /* a punch-in's scene now, 24 x 24 (1 lit), or 0 (pl_draw.c) */
 float ui_fx_clock(int fx);               /* its animation clock (pl_draw.c; NFX: the morph layer) */

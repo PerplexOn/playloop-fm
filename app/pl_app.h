@@ -186,6 +186,7 @@ float seq_step_samples(void);
 void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
 void seq_audition(int ch, int snd);
 int ch_silent(int ch);
+void seq_hit_vol(int v);                 /* the next pad hits at volume v 1..8 (0: the track's own) */
 int seq_live_pad(int ch);                /* REC: a pad lands on the nearest step of its track; 1 = placed */                   /* muted, or quiet because another track plays solo */
 void seq_enter_slot(int n, int before);  /* pattern n comes up: a pattern without a kit takes before's */
 uint32_t seq_swing_of(uint32_t tick);    /* how late that tick plays, samples */

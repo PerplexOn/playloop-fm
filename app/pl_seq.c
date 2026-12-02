@@ -162,10 +162,14 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
     }
 }
 
+static int8_t hit_vol;                           /* a velocity pad's hit: its volume 1..8 (0: the track's own) */
+void seq_hit_vol(int v) { hit_vol = (int8_t)(v < 0 ? 0 : v > 8 ? 8 : v); }
+
 void seq_audition(int ch, int snd)
 {
     step_t st = CH[ch].last;
     st.snd = (int8_t)snd;
+    if (hit_vol) st.vol = hit_vol;
     seq_trigger(ch, &st, eng_now(), 1.0f);
 }
 
@@ -501,6 +505,7 @@ int seq_live_pad(int ch)
     if (st->on) return 0;                         /* a note is there already: the sequencer plays it */
     *st = CH[ch].last;
     st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1;
+    if (hit_vol) st->vol = hit_vol;               /* how hard it was hit (Launchpad Pro) */
     if (future) Q.live_skip[ch] = (int)Q.tick_count;
     seq_trigger(ch, st, now, 1.0f);
     return 1;

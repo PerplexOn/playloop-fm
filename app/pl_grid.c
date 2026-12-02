@@ -274,8 +274,14 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
         if (col >= 6 && col <= 7 && row <= 2) {      /* the drum pads, 2 x 2: K S over H P (REC: recorded) */
             if (on) {
                 int ch = (2 - row) * 2 + col - 6;
+                int vol = 0;
+                if (plat_grid_model() == 1) {         /* Pro MK3: velocity pads. A gentle curve: a light touch is a
+                                                       * ghost note, an ordinary hit lands high (x^0.7 over 1..8) */
+                    float x = (float)d2 / 127.0f;
+                    vol = 1 + (int)(7.0f * pl_powf(x, 0.7f) + 0.5f);
+                }
                 lp_hit[ch] = 4;
-                ui_grid_pad(ch);
+                ui_grid_pad(ch, vol);
             }
             return;
         }
