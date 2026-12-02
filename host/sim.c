@@ -257,12 +257,12 @@ int main(int argc, char **argv)
     }
     pl_app_init(SR, ms);
     while (fgets(line, sizeof line, sf)) {
-        char cmd[32], a[64], b[64];
+        char cmd[32], a[64], b[64], arg3[64];
         int n;
         line[strcspn(line, "\r\n")] = 0;
         if (!line[0] || line[0] == '#') continue;
-        a[0] = b[0] = 0;
-        n = sscanf(line, "%31s %63s %63s", cmd, a, b);
+        a[0] = b[0] = arg3[0] = 0;
+        n = sscanf(line, "%31s %63s %63s %63s", cmd, a, b, arg3);
         if (n < 1) continue;
         if (!strcmp(cmd, "wait")) run_ms((uint32_t)atoi(a));
         else if (!strcmp(cmd, "down")) { set(a, 1); run_ms(17); }
@@ -306,8 +306,9 @@ int main(int argc, char **argv)
             grid_event((uint8_t)(cc ? 0xB0 : on ? 0x90 : 0x80), (uint8_t)d1, (uint8_t)(on ? 127 : 0));
         }
         else if (!strcmp(cmd, "model")) sim_model = atoi(a);
-        else if (!strcmp(cmd, "pad")) grid_event((uint8_t)(atoi(b) ? 0x99 : 0x89), (uint8_t)atoi(a), (uint8_t)(atoi(b) ? 100 : 0));   /* pad NOTE 1|0, ch 10 */
+        else if (!strcmp(cmd, "pad")) grid_event((uint8_t)(atoi(b) ? 0x99 : 0x89), (uint8_t)atoi(a), (uint8_t)(atoi(b) ? (n >= 4 ? atoi(arg3) : 100) : 0));   /* pad NOTE 1|0, ch 10 */
         else if (!strcmp(cmd, "lpshot")) lpshot(outdir, a);
+        else if (!strcmp(cmd, "fxamt")) printf("fxamt %.2f\n", (double)S.fxamt[atoi(a) % NFX]);
         else if (!strcmp(cmd, "fxlive")) { int k; printf("fxlive"); for (k = 0; k < NFX; k++) if (Q.fx_live[k]) printf(" %d", k + 1); printf("\n"); }   /* the punch-ins held now */
         else if (!strcmp(cmd, "ev")) {      /* evolve: the changes in force, per track, and the die */
             int t, k, c[NTRK] = {0};

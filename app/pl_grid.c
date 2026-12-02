@@ -256,9 +256,11 @@ static void compose(void)
 /* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
  * Any MIDI device that is not a Launchpad: 16 pads, assumed notes 36..51, 36 bottom left, rows upwards (the
  * usual drum layout). The pads always fire the 16 punch-ins, held (top left = punch-in 1, as the FM-1's FX grid).
+ * The velocity of a pad sets how strong its punch-in is while held (the first pad held; back to the crank on release).
  * No LEDs: the SMC-PAD does not take lighting commands over MIDI, so there is no running light to show steps. */
 #define SP_BASE 36
 static uint8_t sp_note = 255, sp_ch = 9, sp_vel, sp_live;
+static int8_t sp_amt = -1;                           /* the pad whose velocity sets its punch-in's amount (held) */
 const char *grid_pad_line(void)
 {
     static char b[32];
@@ -279,13 +281,20 @@ static void sp_event(int ty, int ch, int d1, int d2)
     if (on) { sp_note = (uint8_t)d1; sp_ch = (uint8_t)ch; sp_vel = (uint8_t)d2; if (U.page == PG_SETUP) ui_mark_dirty(); }
     s = sp_step(d1);
     if (s < 0 || U.page == PG_SETUP) return;        /* (on SETUP the pads are only read) */
-    ui_grid_fx(s, on);
+    if (on) {
+        ui_grid_fx(s, 1);
+        if (sp_amt < 0) { sp_amt = (int8_t)s; ui_grid_amount(1, pl_powf((float)d2 / 127.0f, 0.6f)); }
+    } else {
+        ui_grid_fx(s, 0);
+        if (sp_amt == s) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
+    }
 }
 static void sp_pump(int st)
 {
     int i;
     if (st != 2) {                                  /* pads gone: let go of any punch-in still held */
         if (sp_live) for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
+        if (sp_amt >= 0) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
         sp_live = 0;
         return;
     }

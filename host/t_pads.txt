@@ -27,3 +27,19 @@ pad 28 1
 pad 28 0
 wait 100
 fxlive
+pad 48 1 127
+wait 50
+fxamt 0
+pad 48 0
+wait 50
+fxamt 0
+pad 48 1 40
+wait 50
+fxamt 0
+pad 37 1 127
+wait 50
+fxamt 13
+pad 37 0
+pad 48 0
+wait 50
+fxamt 0
