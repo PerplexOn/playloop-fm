@@ -8,15 +8,22 @@ turn K2 3
 wait 300
 pad 40 1
 wait 100
-padleds
 shot ps
+fxlive
+pad 40 0
+wait 100
+fxlive
 tap HOME
 wait 300
-padleds
 pad 48 1
+wait 100
+fxlive
 pad 48 0
 pad 37 1
+wait 100
+fxlive
 pad 37 0
-wait 200
-padleds
-pat
+pad 28 1
+pad 28 0
+wait 100
+fxlive
