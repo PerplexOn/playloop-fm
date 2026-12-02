@@ -54,3 +54,10 @@ lp 71 0
 wait 120
 lpshot ldrum
 stat
+
+lp 33 1
+wait 250
+lpshot ldrumfx
+lp 62 1
+lp 62 0
+lp 33 0

@@ -210,7 +210,7 @@ static void scene8(int fx, float b)
 static void compose(void)
 {
     const step_t *s = S.pat[Q.cur_slot].t[Q.cur].s;
-    int i, held = -1, head = Q.playing ? CH[Q.cur].shown : -1, lvl;
+    int i, held = -1, head = Q.playing ? CH[Q.cur].shown : -1, lvl, scene = 0;
     pl_memset(lp_want, 0, sizeof lp_want);
     for (i = 0; i < 16; i++) {                       /* the steps */
         uint32_t c = s[i].on ? TRACK_RGB[Q.cur] : (i % 4 == 0 ? rgb(9, 9, 9) : 0u);
@@ -228,6 +228,7 @@ static void compose(void)
         if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) for (fx = 0; fx < NFX && !Q.fx_live[fx]; fx++) {}
         if (fx < NFX) {
             int x, y;
+            scene = 1;
             scene8(fx, ui_fx_clock(fx));
             for (y = 0; y < 8; y++)
                 for (x = 0; x < 7; x++) lp_want[pad(x + 1, 8 - y)] = (m8[y] >> x) & 1u ? WHITE : 0u;
@@ -245,7 +246,7 @@ static void compose(void)
     for (i = 0; i < 8; i++)
         lp_want[pad(9, i + 1)] = i == held ? WHITE : i <= lvl && S.morph > 0.0f ? (i == lvl ? MORPH_RGB : dim(MORPH_RGB, 1, 4))
                                                                                   : rgb(2, 3, 8);
-    for (i = 0; i < NTRK; i++)                       /* the drum pads, over a punch-in's scene too */
+    for (i = 0; i < NTRK && !scene; i++)             /* the drum pads: a punch-in's scene covers them (they still play) */
         lp_want[pad(6 + i % 2, 2 - i / 2)] = lp_hit[i] ? WHITE : i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 4);
     lp_want[LP_PLAY] = Q.playing ? rgb(0, 127, 20) : rgb(0, 14, 3);
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
