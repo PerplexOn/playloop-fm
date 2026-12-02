@@ -364,7 +364,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         g_fmt(k[3].value, 20, "%d BAR%s", 1 << Q.ev_every, Q.ev_every ? "S" : "");
         k[3].frac = Q.ev_every / 3.0f;
         g_fmt(cap, capn, "ARP: roll %c", TRK[Q.cur]);
-        *hint = ev_any() ? "hold SAVE: new pattern" : "hold: all + kit";
+        *hint = "hold ARP: all, SAVE: new";
         break;
     case PG_FX: {
         int fx = Q.focus_fx < 0 ? 0 : Q.focus_fx;

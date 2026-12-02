@@ -510,16 +510,18 @@ static int ev_commit(int dst, int clear)
 
 int ev_keep(void) { return ev_commit(Q.cur_slot, 1); }
 
-int ev_save_new(void)                                         /* -1: no variation, -2: no free pattern */
+int ev_save_new(void)                                         /* -1: nothing to keep, -2: no free pattern */
 {
-    int k, dst = -1;
-    if (!ev_any()) return -1;
+    int k, dst = -1;                                          /* the variation if one runs, else the pattern as it is
+                                                               * (a roll on the RANDOM page, kept as a new pattern) */
+    if (!ev_any() && !pattern_has_notes(Q.cur_slot)) return -1;
     for (k = 1; k < SLOTS; k++) {
         int c = (Q.cur_slot + k) % SLOTS;
         if (!pattern_has_notes(c)) { dst = c; break; }
     }
     if (dst < 0) return -2;
     undo_touch(U_PATTERN, dst, 0);
-    ev_commit(dst, 0);
+    if (ev_any()) ev_commit(dst, 0);
+    else pattern_copy(dst, Q.cur_slot);
     return dst;
 }

@@ -953,11 +953,12 @@ void ui_frame(const pl_input_t *in)
         U.full_redraw = 1;
     }
     /* SAVE held with an evolve variation running: it becomes a new pattern, in the next empty slot */
-    if (((in->buttons >> B_SAVE) & 1u) && !btn_used[B_SAVE] && U.ask_kind == 0 && ev_any() && now_ms - btn_at[B_SAVE] >= HOLD_MS) {
+    if (((in->buttons >> B_SAVE) & 1u) && !btn_used[B_SAVE] && U.ask_kind == 0 && (ev_any() || U.page == PG_RANDOM) && now_ms - btn_at[B_SAVE] >= HOLD_MS) {
         int d = ev_save_new();
         char msg[32];
         btn_used[B_SAVE] = 1;
-        if (d >= 0) g_fmt(msg, sizeof msg, "variation > pattern %02d", d + 1);
+        if (d >= 0) g_fmt(msg, sizeof msg, ev_any() ? "variation > pattern %02d" : "saved as pattern %02d", d + 1);
+        else if (d == -1) pl_strncpy(msg, "pattern empty", sizeof msg);
         else pl_strncpy(msg, "no empty pattern", sizeof msg);
         toast(msg);
         ui_mark_dirty();
