@@ -23,6 +23,9 @@
 #include "pl_port.h"
 
 #define LP_PLAY 91
+#define LP_REC 92                            /* top row, next to play: red */
+static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
+static const uint8_t DEVID[3] = {0x0D, 0x0E, 0x0C};   /* SysEx device: Mini MK3, Pro MK3, X */
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
 static uint8_t lp_prog, lp_morph_held[8], lp_amt_held[8];   /* the pad slider (column 8) for a held punch-in's amount */
 static int lp_state;
@@ -242,7 +245,10 @@ static void compose(void)
     for (i = 0; i < 8; i++)
         lp_want[pad(9, i + 1)] = i == held ? WHITE : i <= lvl && S.morph > 0.0f ? (i == lvl ? MORPH_RGB : dim(MORPH_RGB, 1, 4))
                                                                                   : rgb(2, 3, 8);
+    for (i = 0; i < NTRK; i++)                       /* the drum pads, over a punch-in's scene too */
+        lp_want[pad(6 + i % 2, 2 - i / 2)] = lp_hit[i] ? WHITE : i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 4);
     lp_want[LP_PLAY] = Q.playing ? rgb(0, 127, 20) : rgb(0, 14, 3);
+    lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
 }
 
 void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
@@ -265,6 +271,14 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
             else if (col == 6) ui_grid_mute(r);
             return;
         }
+        if (col >= 6 && col <= 7 && row <= 2) {      /* the drum pads, 2 x 2: K S over H P (REC: recorded) */
+            if (on) {
+                int ch = (2 - row) * 2 + col - 6;
+                lp_hit[ch] = 4;
+                ui_grid_pad(ch);
+            }
+            return;
+        }
         if (col <= 4 && row <= 4) ui_grid_fx((4 - row) * 4 + col - 1, on);   /* a punch-in, as on the FM-1's page */
         return;
     }
@@ -279,6 +293,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
         return;
     }
     if (d1 == LP_PLAY && on) ui_grid_play();
+    if (d1 == LP_REC && on) ui_grid_rec();
 }
 
 void grid_pump(void)
@@ -304,17 +319,23 @@ void grid_pump(void)
     }
     if (!lp_prog) {                                  /* a new connection: programmer mode, every LED unknown */
         if (plat_grid_room() < 4) return;
-        plat_grid_send(PROG, 9);
+        {
+            uint8_t pg[9];
+            pl_memcpy(pg, PROG, 9);
+            pg[5] = DEVID[plat_grid_model() % 3];   /* each Launchpad answers its own device byte */
+            plat_grid_send(pg, 9);
+        }
         pl_memset(lp_led, 0xFF, sizeof lp_led);
         pl_memset(lp_morph_held, 0, sizeof lp_morph_held);
         pl_memset(lp_amt_held, 0, sizeof lp_amt_held);
         lp_prog = 1;
         return;
     }
+    for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
     compose();
     room = plat_grid_room() - 4;
     for (;;) {
-        sx[0] = 0xF0; sx[1] = 0x00; sx[2] = 0x20; sx[3] = 0x29; sx[4] = 0x02; sx[5] = 0x0D; sx[6] = 0x03;
+        sx[0] = 0xF0; sx[1] = 0x00; sx[2] = 0x20; sx[3] = 0x29; sx[4] = 0x02; sx[5] = DEVID[plat_grid_model() % 3]; sx[6] = 0x03;
         for (i = 11, n = 0; i <= 99 && n < 12; i++) {
             uint32_t w = lp_want[i];
             if (i % 10 == 0 || w == lp_led[i]) continue;

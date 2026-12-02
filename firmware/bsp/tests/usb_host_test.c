@@ -135,7 +135,7 @@ static int answer(dev_t_ *d, const uint8_t *s)
     rsp_len = rsp_pos = 0;
     ctl_requests++;
     if (rt == 0x80 && rq == 6 && (val >> 8) == 1) {
-        d->seen_probe++;
+        if (len == 8u) d->seen_probe++;              /* the first look (the full read after SET_ADDRESS: vendor, product) */
         uint8_t dd[18] = {18, 1, 0x00, 0x02, d->cls, 0, 0, d->mps0, 0x09, 0x12, 1, 0, 0, 1, 1, 2, 0, 1};
         memcpy(rsp, dd, 18);
         n = 18;

@@ -739,12 +739,24 @@ const char *plat_grid_detail(void)
 {
     if (!host_want) return "off";
     if (!host_on) return "switching";
-    if (usb_host_connected()) return uh.hub_addr ? "on (hub)" : "connected";
+    if (usb_host_connected()) {
+        static const char *const NAME[3] = {"Mini MK3", "Pro MK3", "X"};
+        static char b[24];
+        if (uh.vid == 0x1235u && (uh.pid == 0x0113u || plat_grid_model())) return NAME[plat_grid_model()];
+        g_fmt(b, sizeof b, "pid %d", (int)uh.pid);   /* not one we know: Mini MK3's way, and the number to report */
+        return b;
+    }
     if (grid_msg == UH_MSG_LOW) return "low speed device";
     if (grid_msg == UH_MSG_NOMIDI) return uh.hub_addr ? "hub, no MIDI dev" : "device, no MIDI";
     if (grid_msg == UH_MSG_LOST) return "lost, retrying";
     if (!fm1_usb_line()) return "nothing on port";
     return uh.hub_addr ? "hub, waiting" : "line up, asking";
+}
+int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown), 1 Pro MK3, 2 Launchpad X */
+{
+    if (uh.vid == 0x1235u && uh.pid == 0x0123u) return 1;
+    if (uh.vid == 0x1235u && uh.pid == 0x0103u) return 2;
+    return 0;
 }
 const char *plat_grid_why(void)              /* the failed step, for a report: step, result, class, EP0 size, length */
 {
@@ -754,17 +766,19 @@ const char *plat_grid_why(void)              /* the failed step, for a report: s
     return b;
 }
 int plat_grid_room(void) { return host_on && usb_host_connected() ? (int)midi_out_room() : 0; }
-void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) or a whole SysEx, cable 1:
-                                              * the Launchpad's MIDI port (its DAW port, cable 0, ignores it) */
+void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) or a whole SysEx, to the port
+                                              * that takes programmer mode: the MIDI port (Mini MK3 / X: cable 1,
+                                              * after DAW; Pro MK3: cable 0, before DIN and DAW) */
 {
+    uint32_t cab = plat_grid_model() == 1 ? 0x00u : 0x10u;
     if (!host_on) return;
     if (b[0] != 0xF0u) {
-        (void)midi_out_try(0x10u | (uint32_t)(b[0] >> 4) | (uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24);
+        (void)midi_out_try(cab | (uint32_t)(b[0] >> 4) | (uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24);
         return;
     }
     while (n > 0) {                          /* SysEx: CIN 4 while more follows, then 5 / 6 / 7 with 1 / 2 / 3 bytes */
         int k = n > 3 ? 3 : n;
-        uint32_t cin = n > 3 ? 4u : (uint32_t)(4 + k), p = 0x10u | cin, i;
+        uint32_t cin = n > 3 ? 4u : (uint32_t)(4 + k), p = cab | cin, i;
         for (i = 0; i < (uint32_t)k; i++) p |= (uint32_t)b[i] << (8u * (i + 1u));
         (void)midi_out_try(p);
         b += k;

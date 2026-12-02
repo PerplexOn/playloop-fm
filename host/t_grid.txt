@@ -44,3 +44,13 @@ lp 59 0
 wait 800
 shot z
 lpshot l3
+
+lp 92 1
+lp 92 0
+lp 62 1
+lp 62 0
+lp 71 1
+lp 71 0
+wait 120
+lpshot ldrum
+stat

@@ -61,6 +61,7 @@ void plat_set_usb_only(int on) { grid_want = on == 3; if (!grid_want) lp_prog_se
 int plat_grid_state(void) { return grid_want ? 2 : 0; }
 int plat_grid_room(void) { return grid_want ? 56 : 0; }
 const char *plat_grid_why(void) { return ""; }
+int plat_grid_model(void) { return 0; }
 const char *plat_grid_detail(void) { return grid_want ? "connected" : "off"; }
 void plat_grid_send(const uint8_t *m, int n)
 {

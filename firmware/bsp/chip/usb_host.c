@@ -51,6 +51,7 @@ static struct {
     uint16_t d_len;                                     /* the configuration's length */
     uint32_t tried_ms;                                  /* a direct probe that got no answer: when (tried again, as Awake FM) */
     uint8_t retries;                                    /* such tries since the device came */
+    uint16_t vid, pid;                                  /* the MIDI device in use (which Launchpad) */
 } uh;
 #define UH_NO(step, r) do { uh.d_step = (uint8_t)(step); uh.d_err = (int16_t)(r); return 0; } while (0)
 
@@ -155,6 +156,7 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
 static int uh_probe(uint8_t depth, uh_midi_t *m)
 {
     uint8_t d8[8], mps, cls, addr = uh.next_addr++;
+    uint16_t vid = 0, pid = 0;
     uint32_t total;
     int r;
     r = uh_ctl(0, 0x80, 6, 0x0100, 0, 8, d8, 8);        /* GET_DESCRIPTOR(device), first 8 bytes */
@@ -167,6 +169,13 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     if ((r = uh_ctl(0, 0x00, 5, addr, 0, 0, 0, mps)) < 0)   /* SET_ADDRESS */
         UH_NO(2, r);
     uh_wait(10);                                        /* the device settles to its new address */
+    {
+        uint8_t dd[18];                                 /* the whole device descriptor: vendor and product */
+        if (uh_ctl(addr, 0x80, 6, 0x0100, 0, 18, dd, mps) >= 12) {
+            vid = (uint16_t)(dd[8] | dd[9] << 8);
+            pid = (uint16_t)(dd[10] | dd[11] << 8);
+        }
+    }
     r = uh_ctl(addr, 0x80, 6, 0x0200, 0, 9, uh_cfg, mps);
     if (r < 9)
         UH_NO(3, r);
@@ -189,6 +198,8 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     if (m->alt && (r = uh_ctl(addr, 0x01, 11, m->alt, m->iface, 0, 0, mps)) < 0)   /* SET_INTERFACE */
         UH_NO(10, r);
     uh.d_step = 0;
+    uh.vid = vid;
+    uh.pid = pid;
     uh.dev = addr;
     return 1;
 }
