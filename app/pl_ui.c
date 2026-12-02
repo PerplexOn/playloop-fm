@@ -99,7 +99,7 @@ const char *page_again(int p)
     case PG_MIX: return "GLO again: Setup";
     case PG_SETUP: return "GLO again: Mix";
     case PG_PATTERN: return "SEQ again: Song";
-    case PG_SONG: return "SEQ again: Patterns";
+    case PG_SONG: return "SEQ again: Patterns, hold: fill";
     case PG_LIB: return "SAVE again: save";
     case PG_STEP: return "Hold HOME: all pages";
     default: return "";
@@ -831,7 +831,7 @@ static void button_down(int b)
         else go_page(PG_SYNTH);
         break;
     case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : PG_MIX); break;
-    case B_SEQ: go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); break;
+    case B_SEQ: if (U.page != PG_SONG) { go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); btn_used[B_SEQ] = 1; } break;   /* (on SONG: on release, a hold fills) */
     case B_SAVE: break;                           /* (on release: a hold keeps the evolve variation) */
     case B_ARP:
         if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
@@ -841,6 +841,33 @@ static void button_down(int b)
     default:
         break;
     }
+}
+
+/* SEQ held on the song page: fill the song, after a question (as the Playdate's hold B). SEQ: the patterns
+ * with notes, in order; SAVE: all sixteen. One undo step. */
+static void song_fill(int all)
+{
+    int n, k = 0;
+    char msg[32];
+    undo_touch(U_SONG, 0, 0);
+    for (n = 0; n < SLOTS; n++) { S.song[n] = 0; S.rep[n] = 1; }
+    for (n = 0; n < SLOTS; n++)
+        if (all || pattern_has_notes(n)) { S.song[k] = (uint8_t)(n + 1); U.pop[k] = 0; k++; }
+    if (k == 0) { S.song[0] = (uint8_t)(Q.cur_slot + 1); U.pop[0] = 0; k = 1; }   /* nothing played yet: this one */
+    Q.song_left = 0;
+    g_fmt(msg, sizeof msg, "song: %d pattern%s", k, k == 1 ? "" : "s");
+    toast(msg);
+    ui_mark_dirty();
+}
+
+static void song_ask_fill(void)
+{
+    U.ask_kind = 2;
+    pl_strncpy(U.ask_title, "FILL SONG?", sizeof U.ask_title);
+    pl_strncpy(U.ask_a, "SEQ: patterns with notes", sizeof U.ask_a);
+    pl_strncpy(U.ask_b, "SAVE: all 16 in order", sizeof U.ask_b);
+    U.overlay = OV_ASK;
+    U.overlay_until = now_ms + 6000u;
 }
 
 static void save_press(void)
@@ -872,6 +899,7 @@ static void save_press(void)
 static void button_up(int b, uint32_t held)
 {
     if (b == B_SAVE && !btn_used[B_SAVE]) save_press();
+    if (b == B_SEQ && U.page == PG_SONG && !btn_used[B_SEQ]) go_page(PG_PATTERN);
     if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(PG_STEP);
     if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
@@ -927,6 +955,18 @@ void ui_frame(const pl_input_t *in)
         for (i = 0; i < NKEYS; i++) key_used[i] = 1;
         goto rest;
     }
+    if (U.overlay == OV_ASK && U.ask_kind == 2 && (bp || kp || now_ms > U.overlay_until)) {
+        int a = (bp >> B_SEQ) & 1u, b = (bp >> B_SAVE) & 1u;  /* the fill question: SEQ or SAVE answers */
+        U.ask_kind = 0;
+        U.overlay = OV_NONE;
+        U.full_redraw = 1;
+        if (a || b) song_fill(b);
+        else toast("song kept");
+        for (i = 0; i < NBTN; i++) if ((bp >> i) & 1u) btn_used[i] = 1;
+        for (i = 0; i < NKEYS; i++) if ((kp >> i) & 1u) key_used[i] = 1;
+        bp = 0;
+        kp = 0;
+    }
     if (U.overlay == OV_ASK && (bp & ~(1u << B_SAVE) || kp || now_ms > U.overlay_until)) {
         U.ask_kind = 0;                               /* any other key cancels */
         U.overlay = OV_NONE;
@@ -975,6 +1015,11 @@ void ui_frame(const pl_input_t *in)
         else pl_strncpy(msg, "no empty pattern", sizeof msg);
         toast(msg);
         ui_mark_dirty();
+    }
+    /* SEQ held on SONG: fill the song, after a question */
+    if (((in->buttons >> B_SEQ) & 1u) && U.page == PG_SONG && !btn_used[B_SEQ] && U.ask_kind == 0 && now_ms - btn_at[B_SEQ] >= HOLD_MS) {
+        btn_used[B_SEQ] = 1;
+        song_ask_fill();
     }
     /* ARP held on RANDOM: everything + kit */
     if (((in->buttons >> B_ARP) & 1u) && U.page == PG_RANDOM && !btn_used[B_ARP] && now_ms - btn_at[B_ARP] >= HOLD_MS) {

@@ -308,6 +308,7 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "model")) sim_model = atoi(a);
         else if (!strcmp(cmd, "pad")) grid_event((uint8_t)(atoi(b) ? 0x99 : 0x89), (uint8_t)atoi(a), (uint8_t)(atoi(b) ? (n >= 4 ? atoi(arg3) : 100) : 0));   /* pad NOTE 1|0, ch 10 */
         else if (!strcmp(cmd, "lpshot")) lpshot(outdir, a);
+        else if (!strcmp(cmd, "song")) { int k; printf("song"); for (k = 0; k < SLOTS; k++) printf(" %d", S.song[k]); printf(" | page %d\n", U.page); }
         else if (!strcmp(cmd, "fxamt")) printf("fxamt %.2f\n", (double)S.fxamt[atoi(a) % NFX]);
         else if (!strcmp(cmd, "fxlive")) { int k; printf("fxlive"); for (k = 0; k < NFX; k++) if (Q.fx_live[k]) printf(" %d", k + 1); printf("\n"); }   /* the punch-ins held now */
         else if (!strcmp(cmd, "ev")) {      /* evolve: the changes in force, per track, and the die */

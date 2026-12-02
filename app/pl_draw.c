@@ -410,7 +410,8 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[1], "Repeat"); g_fmt(k[1].value, 20, "%dX", r); k[1].frac = (r - 1) / 7.0f;
         k[2].empty = k[3].empty = 1;
         g_fmt(cap, capn, "Position %d", U.sel_slot + 1);
-        *hint = S.song_on ? "song is on" : "song is off";
+        { int n, any = 0; for (n = 0; n < SLOTS; n++) any |= S.song[n];
+          *hint = !any ? "hold SEQ: fill song" : S.song_on ? "song is on" : "song is off"; }
         break;
     }
     case PG_LIB: {

@@ -1,0 +1,22 @@
+wait 3600
+tap ARP
+tap ARP
+tap SEQ
+tap SEQ
+tap SEQ
+tap SEQ
+song
+tap SEQ 900
+shot ask
+tap SEQ
+song
+tap SEQ 900
+tap SAVE
+song
+tap SEQ 900
+tap K
+song
+tap UNDO
+song
+tap SEQ
+song
