@@ -32,16 +32,16 @@ static uint32_t undo_at;
 #define TAP_MS 450u
 
 static const char *const PAGE_NAMES[NPAGES] = {
-    "STEP", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "TRACKS", "SONG",
+    "STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
     "LIBRARY", "SETUP"};
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 
 /* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
 const int8_t NAV_SLOT[16] = {
-    PG_STEP, PG_PITCH, PG_GROOVE, NAV_EMPTY,
+    PG_STEP, PG_TRACK, PG_PITCH, PG_GROOVE,
     PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX,
     PG_MIX, NAV_TEMPO, PG_SETUP, NAV_HELP,
-    PG_PATTERN, PG_TRACK, PG_SONG, PG_LIB,
+    PG_PATTERN, PG_SONG, PG_LIB, NAV_EMPTY,
 };
 
 const char *nav_info(int slot)
@@ -71,10 +71,10 @@ const char *page_button(int p, int *twice)
 {
     *twice = 0;
     switch (p) {
-    case PG_STEP: return "HOME";
+    case PG_STEP: *twice = 2; return "HOME";
     case PG_PITCH: return "SCL";
     case PG_GROOVE: return "LFO";
-    case PG_TRACK: *twice = 2; return "SEQ";
+    case PG_TRACK: *twice = 2; return "HOME";
     case PG_SOUND: *twice = 1; return "ENV";
     case PG_SYNTH: *twice = 1; return "EDIT";
     case PG_RANDOM: *twice = 1; return "ARP";
@@ -91,16 +91,16 @@ const char *page_button(int p, int *twice)
 const char *page_again(int p)
 {
     switch (p) {
-    case PG_TRACK: return "SEQ again: Song";
+    case PG_TRACK: return "HOME again: Steps";
     case PG_SOUND: return "ENV again: roll dice";
     case PG_SYNTH: return "EDIT again: next row";
     case PG_RANDOM: return "ARP again: roll";
     case PG_MIX: return "GLO again: Setup";
     case PG_SETUP: return "GLO again: Mix";
-    case PG_PATTERN: return "SEQ again: Tracks";
+    case PG_PATTERN: return "SEQ again: Song";
     case PG_SONG: return "SEQ again: Patterns, hold: fill";
     case PG_LIB: return "SAVE again: save";
-    case PG_STEP: return "Hold HOME: all pages";
+    case PG_STEP: return "HOME again: Tracks";
     default: return "";
     }
 }
@@ -844,7 +844,7 @@ static void button_down(int b)
         else go_page(PG_SYNTH);
         break;
     case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : PG_MIX); break;
-    case B_SEQ: if (U.page != PG_SONG) { go_page(U.page == PG_PATTERN ? PG_TRACK : U.page == PG_TRACK ? PG_SONG : PG_PATTERN); btn_used[B_SEQ] = 1; } break;   /* (on SONG: on release, a hold fills) */
+    case B_SEQ: if (U.page != PG_SONG) { go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); btn_used[B_SEQ] = 1; } break;   /* (on SONG: on release, a hold fills) */
     case B_SAVE: break;                           /* (on release: a hold keeps the evolve variation) */
     case B_ARP:
         if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
@@ -913,7 +913,7 @@ static void button_up(int b, uint32_t held)
 {
     if (b == B_SAVE && !btn_used[B_SAVE]) save_press();
     if (b == B_SEQ && U.page == PG_SONG && !btn_used[B_SEQ]) go_page(PG_PATTERN);
-    if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(PG_STEP);
+    if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(U.page == PG_STEP ? PG_TRACK : PG_STEP);   /* again: TRACKS */
     if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
     if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
@@ -1180,7 +1180,7 @@ static int playhead_step(int ch)
 
 void ui_leds(void)
 {
-    static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ, B_SEQ,
+    static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ,
                                               B_SAVE, B_GLO};
     int i, w, beat;
     uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();

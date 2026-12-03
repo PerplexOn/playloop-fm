@@ -76,8 +76,8 @@ static void draw_header_h(int hh)
 {
     char b[16];
     int x, ty = (hh - 10) / 2;
-    static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                     IC_PAT, IC_CHN, IC_SNG, IC_LIB, IC_CHN};
+    static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
+                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN};
     g_fill(0, 0, GW, hh, C_INK);
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
@@ -782,8 +782,8 @@ static void draw_help(void)
 
 static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
                                        "FILTER", "SWEEP", "CRUSH", "FUZZ", "RING", "FM", "PITCH", "MORPH"};
-static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                 IC_PAT, IC_CHN, IC_SNG, IC_LIB, IC_CHN};
+static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
+                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN};
 
 static int g_cw = 44;
 
@@ -821,12 +821,8 @@ static void pips(int x, int y, int fg)
     int n = 0, at = 0, i;
     (void)x;
     switch (U.page) {
-    case PG_GROOVE: return;
-    case PG_MIX: n = 2; at = 0; break;
-    case PG_SETUP: n = 2; at = 1; break;
-    case PG_PATTERN: n = 3; at = 0; break;
-    case PG_TRACK: n = 3; at = 1; break;
-    case PG_SONG: n = 3; at = 2; break;
+    case PG_STEP: case PG_MIX: case PG_PATTERN: n = 2; at = 0; break;
+    case PG_TRACK: case PG_SETUP: case PG_SONG: n = 2; at = 1; break;
     case PG_SYNTH: n = 5; at = U.sub; break;
     default: return;
     }
@@ -1665,8 +1661,8 @@ static void draw_band(int kind)
  * letting go of HOME goes there (a white key: at once) */
 static void draw_nav(void)
 {
-    static const char *const SHORT[NPAGES] = {"STEP", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "FX",
-                                              "MIX", "PATTERN", "TRACKS", "SONG", "LIBRARY", "SETUP"};
+    static const char *const SHORT[NPAGES] = {"STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "FX",
+                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP"};
     char b[12];
     int i;
     for (i = 0; i < 16; i++) {

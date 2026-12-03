@@ -4,6 +4,7 @@ tap ARP
 tap SEQ
 tap SEQ
 tap SEQ
+tap SEQ
 song
 tap SEQ 900
 shot ask

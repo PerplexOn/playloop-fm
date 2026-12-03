@@ -1,8 +1,7 @@
 wait 3600
 fill
 tap PLAY
-tap SEQ
-tap SEQ
+tap HOME
 turn K2 -4
 turn K3 -6
 turn K4 -9
@@ -14,7 +13,6 @@ up K
 tap w5
 wait 100
 shot tr2
-tap SEQ
-tap SEQ
+tap HOME
 wait 50
 stat

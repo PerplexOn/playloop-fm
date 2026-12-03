@@ -30,11 +30,11 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 | PLAY / REC | Start/Stop, Aufnahme |
 | FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite; KNOB 4 regelt die Stärke des gehaltenen Effekts |
 
-**Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
+**Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops; nochmal HOME: Tracks – alle vier Spuren als Übersicht, KNOB 1–4 = Länge von K/S/H/P, weiße Taste = Ende der gewählten Spur, K/S/H/P halten + Knob = Tempo-Teiler) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
 Notenlänge, Swing für den ganzen Song) · ENV Sound (nochmal ENV: würfeln – erst sanft,
 dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (Stile: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage, footwork, ambient; tippen: Spur neu würfeln,
 halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 7 Paletten (NIGHT, AMBER und je eine zu den FM-1-Gehäusefarben: TEAL, BLUE, LILAC, FLAME, BONE), je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC OFF/PULSE/PHONES: Pocket-Operator-Takt links, PHONES = nur mit Kopfhörer) · SEQ Patterns (eins halten,
-anderes antippen = kopieren; nochmal: Tracks – alle vier Spuren als Übersicht, KNOB 1–4 = Länge von K/S/H/P, weiße Taste = Ende der gewählten Spur, K/S/H/P halten + Knob = Tempo-Teiler; nochmal: Song mit Pattern und Wiederholungen pro Position; auf der Song-Seite SEQ halten: Song füllen, SEQ = Patterns mit Noten, SAVE = alle 16) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
+anderes antippen = kopieren; nochmal: Song mit Pattern und Wiederholungen pro Position; auf der Song-Seite SEQ halten: Song füllen, SEQ = Patterns mit Noten, SAVE = alle 16) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
 
 **Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
 RING, FM, PITCH, MORPH. Die Knöpfe verbiegen dabei die Effekte live; mit REC werden sie in die Effekt-Spur
