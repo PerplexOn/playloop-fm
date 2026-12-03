@@ -69,3 +69,11 @@ pad 48 1 30
 wait 50
 fxamt 0
 pad 48 0
+pad 48 1 39
+wait 50
+fxamt 0
+pad 48 0
+pad 48 1 50
+wait 50
+fxamt 0
+pad 48 0
