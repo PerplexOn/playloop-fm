@@ -1,0 +1,17 @@
+wait 3600
+tap ARP
+turn K1 9
+tap ARP 900
+pat
+turn K1 1
+tap ARP 900
+pat
+turn K1 1
+tap ARP 900
+pat
+turn K1 1
+tap ARP 900
+pat
+turn K1 1
+tap ARP 900
+pat
