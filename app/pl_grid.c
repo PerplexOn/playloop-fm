@@ -272,6 +272,13 @@ const char *grid_pad_line(void)
     else g_fmt(b, sizeof b, "note %d ch %d vel %d", sp_note, sp_ch + 1, sp_vel);
     return b;
 }
+#define SP_VEL_MIN 14                               /* a pad's lightest touch reads about here: that is "almost nothing" */
+static uint8_t sp_curve(int vel)                    /* velocity -> level 0..255: from nothing, bending in (x^1.3) */
+{
+    float x = (float)(vel - SP_VEL_MIN) / (float)(127 - SP_VEL_MIN);
+    if (x < 0.0f) x = 0.0f;
+    return (uint8_t)(255.0f * pl_powf(x, 1.3f) + 0.5f);
+}
 static int sp_step(int note)                         /* a pad's punch-in 0..15, -1 not a pad */
 {
     int i = note - SP_BASE;
@@ -300,7 +307,7 @@ static void sp_event(int ty, int ch, int d1, int d2)
         ui_grid_fx(s, 1);
         if (sp_amt < 0) {
             sp_amt = (int8_t)s;
-            sp_base = sp_lvl = (uint8_t)(255.0f * pl_powf((float)d2 / 127.0f, 0.6f) + 0.5f);
+            sp_base = sp_lvl = sp_curve(d2);
             ui_grid_amount(1, (float)sp_base / 255.0f);
         }
     } else {
