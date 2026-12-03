@@ -185,6 +185,10 @@ void seq_toggle(void);
 void seq_schedule(uint32_t extra);       /* call often: schedules notes up to Q.look ahead */
 void seq_apply_fx(void);                 /* live / recorded fx to the engine, every frame */
 float seq_step_samples(void);
+/* an outside MIDI clock (Sync FOLLOW, BT FOLLOW; the platform's main loop hands in F8 FA FB FC with their time) */
+void seq_clock_in(uint8_t st, uint32_t at);
+int seq_following(void);
+float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
 void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
 void seq_audition(int ch, int snd);
 int ch_silent(int ch);

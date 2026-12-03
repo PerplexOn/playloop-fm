@@ -813,15 +813,39 @@ static void host_service(uint32_t m)
     if (midi_usb_lost) midi_usb_lost = 0;
     if (midi_in_overflow) { mi_r = mi_w; midi_in_overflow = 0; }
     while (mi_r != mi_w) {                   /* the input ring: the Launchpad's pads (else drained) */
-        uint32_t p = midi_in_q[mi_r % MQ];
+        uint32_t p = midi_in_q[mi_r % MQ], at = midi_in_ms[mi_r % MQ];
         uint8_t src = midi_in_source[mi_r % MQ];
         RING_PUBLISH();
         mi_r++;
+        if ((p & 15u) == 0xFu) {             /* clock / start / continue / stop: Sync MIDI IN (its time, in samples) */
+            seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
+            continue;
+        }
         if (host_on && src == 1u) grid_event((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));
     }
 }
 
 const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
+
+/* MIDI clock out (from the audio interrupt, the only producer of USB MIDI out in device mode): over USB while no
+ * grid is hosted, and over the Bluetooth link (the Bluetooth build) */
+#if PLAYLOOP_BLE
+#include "fm1_ble.c"
+#else
+int plat_bt_avail(void) { return 0; }        /* (the plain build: no Bluetooth) */
+void plat_bt_enable(int on) { (void)on; }
+int plat_bt_state(void) { return 0; }
+const char *plat_bt_peer(void) { return ""; }
+#endif
+void plat_midi_rt(uint8_t st)
+{
+    uint32_t p = 0x0Fu | (uint32_t)st << 8;
+#if PLAYLOOP_BLE
+    bt_out_isr(p);
+#endif
+    if (host_on || host_want) return;        /* (the grid's port: only the main loop sends there) */
+    (void)midi_out_try(p);
+}
 
 void plat_uboot(void)
 {
@@ -892,6 +916,9 @@ static void pl_fm1_main(void)
         inp.master = (uint16_t)(pot_sm / 16);
     }
     PL_DIAG_MARK(4);
+#if PLAYLOOP_BLE
+    bt_bind();                               /* the radio's trim (a flash scan; the radio stays off) */
+#endif
     pl_app_init(FS_HZ, 0);
     audio_silence();
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
@@ -923,6 +950,9 @@ static void pl_fm1_main(void)
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
         host_service(m);                         /* the Launchpad, when the port hosts it */
+#if PLAYLOOP_BLE
+        bt_service();                            /* the radio's slice, the link, MIDI clock both ways */
+#endif
         usb_retry(m);
         if (m > 30000u && bootguard.pending) {   /* it runs: the next boot is not a loop */
             bootguard.pending = 0;
@@ -978,6 +1008,10 @@ void fm1_cstart(void)
     fm1_irq_init();
     for (d = _bss_start; d < _bss_end; d++) *d = 0;
     for (d = _pool_start; d < _pool_end; d++) *d = 0;
+#if PLAYLOOP_BLE
+    for (d = _bt_lo; d < _bt_hi; d++) *d = 0;    /* the Bluetooth memory outside RAM and pool (app_ble.ld) */
+    for (d = _bt2_lo; d < _bt2_hi; d++) *d = 0;
+#endif
     for (s = _data_load, d = _data_start; d < _data_end; s++, d++) *d = *s;
     for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++) *d = *s;   /* the flash driver, run from RAM */
     fm1_mailbox_clear();

@@ -104,6 +104,26 @@ static void lpshot(const char *dir, const char *name)
 void plat_set_screen_safe(int safe) { (void)safe; }
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after_flash = 0; }
 
+/* MIDI clock out (plat_midi_rt): counted; an outside clock in (xclock BPM [bt]): ideal ticks, handed to
+ * seq_clock_in each frame with their exact time (USB: the FM-1 stamps them) or the frame's (bt: as Bluetooth
+ * bursts deliver them); xstart / xstop; xcheck: each step against the outside tick it belongs to */
+static int rt_f8, rt_fa, rt_fc;
+void plat_midi_rt(uint8_t st) { if (st == 0xF8) rt_f8++; else if (st == 0xFA) rt_fa++; else if (st == 0xFC) rt_fc++; }
+static double x_bpm, x_next;              /* samples */
+static int x_bt, x_run;
+static long x_n;
+static double x_at[1 << 15];
+static long st_n, st_chk;
+static double st_at[1 << 15];
+static int st_head = -1;
+static uint32_t st_tc;
+
+static int sim_bt, sim_bt_on;            /* bt 1: as the Bluetooth build (linked at once when on) */
+int plat_bt_avail(void) { return sim_bt; }
+void plat_bt_enable(int on) { sim_bt_on = on && sim_bt; }
+int plat_bt_state(void) { return sim_bt_on ? 4 : 0; }
+const char *plat_bt_peer(void) { return sim_bt_on ? "FM-OS FM-1" : ""; }
+
 int sim_hp = 0;
 static int stems_watch;
 static float stem_pk[4];
@@ -173,6 +193,18 @@ static void run_ms(uint32_t dt)
             }
         }
         ms += 17;
+        if (x_bpm > 0.0) {                       /* the outside clock's ticks of this frame */
+            double now = (double)eng_now();
+            while (x_next <= now) {
+                if (x_run) x_at[x_n++ & 32767] = x_next;
+                seq_clock_in(0xF8, x_bt ? (uint32_t)now : (uint32_t)x_next);
+                x_next += SR * 60.0 / x_bpm / 24.0;
+            }
+        }
+        if (Q.playing && Q.tick_count != st_tc) {   /* the steps scheduled since: their times */
+            while (st_head != Q.ring_head) { st_head = (st_head + 1) & 15; st_at[st_n++ & 32767] = (double)Q.ring_t[st_head]; }
+        }
+        st_tc = Q.tick_count;
         {
             pl_input_t v = in;
             v.keys |= mir_fingers_keys(&fingers);
@@ -274,6 +306,32 @@ int main(int argc, char **argv)
             run_ms(17);
         } else if (!strcmp(cmd, "pot")) in.master = (uint16_t)atoi(a);
         else if (!strcmp(cmd, "hp")) sim_hp = atoi(a);
+        else if (!strcmp(cmd, "bt")) sim_bt = atoi(a);
+        else if (!strcmp(cmd, "xclock")) { x_bpm = atof(a); x_bt = !strcmp(b, "bt"); if (x_next < (double)eng_now()) x_next = (double)eng_now(); }
+        else if (!strcmp(cmd, "xstart")) {        /* a leader's start: its first tick with it */
+            x_next = (double)eng_now(); x_n = 0; x_run = 1;
+            seq_clock_in(0xFA, (uint32_t)x_next);
+            st_n = 0; st_chk = 0; st_head = Q.ring_head; st_tc = Q.tick_count;
+        }
+        else if (!strcmp(cmd, "xstop")) { seq_clock_in(0xFC, eng_now()); x_run = 0; }
+        else if (!strcmp(cmd, "midiclk")) printf("clock out: FA %d F8 %d FC %d\n", rt_fa, rt_f8, rt_fc);
+        else if (!strcmp(cmd, "xcheck")) {        /* the steps since the last xcheck, after the first 3 s */
+            long k, k1 = st_n;
+            double mx = 0, sum = 0; long cnt = 0;
+            for (k = st_chk; k < k1; k++) {
+                long tk = k * 6;                  /* step k: the outside tick 6k (from 0: the start's) */
+                double e;
+                if (tk >= x_n || x_at[tk & 32767] - x_at[0] < SR * 3.0) continue;
+                e = st_at[k & 32767] - x_at[tk & 32767];
+                if (e < 0) e = -e;
+                if (e > mx) mx = e;
+                sum += e; cnt++;
+                if (getenv("XDBG")) printf("step %ld err %.1f ms\n", k, (st_at[k & 32767] - x_at[tk & 32767]) / SR * 1000.0);
+            }
+            st_chk = k1;
+            printf("xcheck: ext %.1f bpm, followed %.1f, steps off by avg %.2f ms, max %.2f ms (%ld steps)\n", x_bpm,
+                   (double)seq_ext_bpm(), cnt ? sum / cnt / SR * 1000.0 : 0.0, mx / SR * 1000.0, cnt);
+        }
         else if (!strcmp(cmd, "shot")) shot(a);
         else if (!strcmp(cmd, "wav")) { if (!strcmp(a, "off")) wav_end(); else wav_begin(a); }
         else if (!strcmp(cmd, "flash") && !strcmp(a, "save")) {

@@ -3,7 +3,7 @@
  * (felucca-bsp, MPL-2.0); the app (the app directory's .c files) is compiled as units of its own and linked with this.
  * Build options as Felucca's felucca.c. */
 #ifndef PL_VERSION
-#define PL_VERSION "1.1"
+#define PL_VERSION "1.2"
 #endif
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_970"   /* the package identity the installer sees (== the .fwsc marker): MODEL_NUMBER */
@@ -52,5 +52,8 @@
 
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
+#if PLAYLOOP_BLE
+extern uint32_t _bt_lo[], _bt_hi[], _bt2_lo[], _bt2_hi[];   /* app_ble.ld */
+#endif
 
 #include "fm1_main.c"

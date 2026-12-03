@@ -134,7 +134,75 @@ uint16_t fx_engine_mask(uint16_t bits)
 
 /* ------------------------------------------------------------ sound */
 
-float seq_step_samples(void) { return eng_sr() * 60.0f / (float)S.bpm / 4.0f; }
+/* ------------------------------------------------------------ an outside MIDI clock (2.0)
+ * Sync FOLLOW / BT FOLLOW: start, stop and the tempo come from outside (USB, or the Bluetooth link). The ticks'
+ * times (samples, as they came) are followed by a small phase-locked loop: X.p where the last tick should have been,
+ * X.t a tick's length (first the mean of the first 24, as FOMAJAM's clock.c; then each tick's error moves the
+ * place a tenth and the length a little), so the bursts Bluetooth hands them over in average out. Each step is scheduled where its tick lies on that line (the
+ * step k is tick 6k), never more than a quarter step off the plain tempo; a second without a tick: on at the last
+ * tempo. The sound is never stretched, only the steps placed. */
+static struct {
+    uint8_t live;                        /* ticks are coming */
+    uint32_t n, k, last;                 /* ticks since the start; how many were averaged; the last one's time */
+    float t, p;                          /* a tick's length (samples); where tick n lies (from base) */
+    uint32_t base;                       /* the outside start's time */
+} X;
+
+int seq_following(void) { return SET.sync == 3 || SET.sync == 5; }
+float seq_ext_bpm(void) { return seq_following() && X.live && X.k >= 2u && X.t > 0.0f ? eng_sr() * 60.0f / (X.t * 24.0f) : 0.0f; }
+
+float seq_step_samples(void)
+{
+    if (seq_following() && X.k >= 2u && X.t > 0.0f) return X.t * 6.0f;   /* (the last tempo, also when it stopped coming) */
+    return eng_sr() * 60.0f / (float)S.bpm / 4.0f;
+}
+
+void seq_clock_in(uint8_t st, uint32_t at)
+{
+    if (!seq_following()) { X.live = 0; X.k = 0; return; }
+    if (st == 0xF8u) {
+        int32_t d = (int32_t)(at - X.last);
+        float rel = (float)(int32_t)(at - X.base);
+        X.n++;
+        if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * 3.0f)) {
+            if (X.k < 24u) {             /* the first 24: their mean, the place as it came */
+                X.k++;
+                X.t += ((float)d - X.t) / (float)X.k;
+                X.p = rel;
+            } else {                     /* then the loop */
+                float pred = X.p + X.t, e = rel - pred;
+                if (e > X.t * 12.0f || e < -X.t * 12.0f) X.p = rel;   /* (half a beat off: taken as it is) */
+                else { X.p = pred + e * 0.1f; X.t += e * 0.002f; }
+            }
+        } else {
+            X.k = 0;
+            X.t = X.t > 0.0f ? X.t : 0.0f;
+            X.p = rel;
+        }
+        X.live = 1;
+        X.last = at;
+    } else if (st == 0xFAu || st == 0xFBu) {   /* start (continue: from the top too, as FM-OS) */
+        X.base = at;
+        X.n = 0;
+        X.p = -(X.t > 0.0f ? X.t : 0.0f);        /* the first tick comes with the start: tick 1 at base */
+        seq_start();
+        Q.next_sample = at;                      /* the first step at once (it is due) */
+    } else if (st == 0xFCu) {
+        if (Q.playing) seq_stop();
+    }
+}
+
+/* the time of the step after this one: on the outside clock's line while it comes */
+static uint32_t ext_step_time(uint32_t prev, float plain)
+{
+    float want, d;
+    if (!seq_following() || !X.live || X.k < 2u || X.t <= 0.0f) return 0u;
+    if ((int32_t)(eng_now() - X.last) > (int32_t)eng_sr()) { X.live = 0; X.k = 0; return 0u; }   /* gone */
+    want = X.p + ((float)(Q.tick_count * 6u + 1u) - (float)X.n) * X.t;   /* (tick_count: the step to come) */
+    d = want - (float)(int32_t)(prev - X.base);
+    d = pl_clampf(d, plain * 0.75f, plain * 1.25f);
+    return pl_f2u(d < 1.0f ? 1.0f : d);
+}
 
 void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
 {
@@ -332,7 +400,11 @@ void seq_start(void)
     Q.playing = 1;
 }
 
-void seq_stop(void) { Q.playing = 0; }
+void seq_stop(void)
+{
+    if (Q.playing) eng_midi_clock_stop();
+    Q.playing = 0;
+}
 void seq_toggle(void) { if (Q.playing) seq_stop(); else seq_start(); }
 
 static void tick(uint32_t t)
@@ -471,7 +543,12 @@ static void tick(uint32_t t)
         }
     }
     if (Q.tick_count % 4 == 0) Q.beat_at = t;
-    if (SET.sync != 0 && Q.tick_count % 2 == 0) eng_sync_pulse(t);
+    if ((SET.sync == 1 || SET.sync == 2) && Q.tick_count % 2 == 0) eng_sync_pulse(t);
+    if (!seq_following()) {             /* MIDI clock out: 6 ticks a step (start before the first) */
+        float span = seq_step_samples() / 6.0f;
+        if (Q.tick_count == 0) eng_midi_clock(t, 0xFA);
+        for (k = 0; k < 6; k++) eng_midi_clock(t + pl_f2u((float)k * span), 0xF8);
+    }
     Q.tick_count++;
 }
 
@@ -524,8 +601,11 @@ void seq_schedule(uint32_t extra)
     while ((int32_t)(Q.next_sample - horizon) < 0) {
         float acc;
         uint32_t whole;
+        float plain = seq_step_samples();
         tick(Q.next_sample);
-        acc = Q.frac + seq_step_samples();
+        whole = ext_step_time(Q.next_sample, plain);   /* following: where the outside clock puts the next step */
+        if (whole) { Q.next_sample += whole; Q.frac = 0.0f; continue; }
+        acc = Q.frac + plain;
         whole = pl_f2u(acc);
         Q.frac = acc - (float)whole;
         Q.next_sample += whole;

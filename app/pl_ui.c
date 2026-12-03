@@ -348,7 +348,7 @@ static void knob(int k, int d)
         }
         else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 3); plat_set_usb_only(SET.usb_only); }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
-        else { SET.sync = (uint8_t)pl_clampi(SET.sync + d, 0, 2); sync_apply(); }
+        else { SET.sync = (uint8_t)pl_clampi(SET.sync + d, 0, plat_bt_avail() ? 5 : 3); sync_apply(); }
         U.full_redraw = 1;
         break;
     default:

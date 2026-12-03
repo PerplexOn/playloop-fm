@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hugelton Instruments (Felucca's tools/build.py, the base)
-# PlayLoop FM changes: the app's units, the FPU flags, its own checks.
+# PlayLoop FM changes: the app's units, the FPU flags, its own checks (2.0: the Bluetooth build, as FM-OS).
 """Build PlayLoop FM for the M-VAVE FM-1: the app, the update loader and an installable .fwsc package.
 
   tools/build.py [--release X.Y] [--sdk PATH]
@@ -49,6 +49,8 @@ SDK_SHA256 = {
 PRODUCT = "FM-1_970"                # package identity, MODEL_NUMBER as the updaters parse it (== playloop.c FELUCCA_ID)
 VERSION = None
 DIAG = False                         # --diag: start-up stages drawn on the screen
+BLE = False                          # --ble: the Bluetooth MIDI build (firmware/ble, the JieLi BT libraries)
+MEASURE = False                      # --ble --measure: link with room to spare, report the sizes, no package
 # the app's units: the sound engine at -O2 (the audio interrupt), everything else -Os
 APP_UNITS = ["pl_engine.c", "pl_gfx.c", "pl_data.c", "pl_rand.c", "pl_seq.c", "pl_lab.c", "pl_undo.c",
              "pl_store.c", "pl_ui.c", "pl_draw.c", "pl_splash.c", "pl_grid.c", "pl_main.c"]
@@ -65,6 +67,12 @@ def toolchain():
     return Path(tc).resolve()
 
 
+def bt_sdk():
+    """the AC79 SDK copy with the BT libraries (tools/ble_libs.py: AC79_BT_SDK)"""
+    import ble_libs
+    return ble_libs.SDK.resolve()
+
+
 def use_docker():
     native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     return os.environ.get("JIELI_DOCKER", "0" if native else "1") == "1"
@@ -76,9 +84,12 @@ def tc(tool, *args):
     if tool == "cc":                # the toolchain's cc wrapper needs python3; call clang directly
         tool, rel = "pi32v2/bin/clang", ["-target", "pi32v2", *rel]
     if use_docker():
+        mount = ["-v", f"{bt_sdk()}:/sdk:ro"] if BLE else []
         cmd = ["docker", "run", "--rm", "--platform", "linux/amd64", "-v", f"{SRC}:/work",
-               "-v", f"{toolchain()}:/opt/jieli:ro", "-w", "/work", DOCKER_IMAGE, f"/opt/jieli/{tool}", *rel]
-    else:
+               "-v", f"{toolchain()}:/opt/jieli:ro", *mount, "-w", "/work", DOCKER_IMAGE, f"/opt/jieli/{tool}", *rel]
+    else:                           # natively: the BT SDK's /sdk paths (ble_libs.SDK_CFLAGS) point at the real copy
+        rel = [a.replace("/sdk/", f"{bt_sdk()}/").replace("/opt/jieli/", f"{toolchain()}/")
+               if BLE and isinstance(a, str) else a for a in rel]
         cmd = [str(toolchain() / tool), *rel]
     r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True)
     if r.returncode:
@@ -170,19 +181,68 @@ def hal_file(name):
     return next(d / name for d in HAL_DIRS if (d / name).exists())
 
 
+def ld_script():
+    """the linker script: app.ld, or app_ble.ld for --ble (--measure: its POOL widened, never packaged)"""
+    if not BLE:
+        return FW / "app.ld"
+    ld = FW / "app_ble.ld"
+    if MEASURE:
+        txt, n = re.subn(r"(POOL\s+\(rw\)\s*:\s*ORIGIN = )\w+, LENGTH = \w+", r"\g<1>0x01D00000, LENGTH = 0x80000",
+                         ld.read_text())       # (a place of its own, far off: only the sizes count)
+        txt, k = re.subn(r"(RAM\s+\(rwx\)\s*:\s*ORIGIN = 0x01C08000, LENGTH = )\w+", r"\g<1>192K", txt)
+        if n != 1 or k != 1:
+            raise SystemExit("build: --measure: the RAM / POOL lines of app_ble.ld were not found")
+        ld = OUT / "app_ble_measure.ld"
+        ld.write_text(txt)
+    return ld
+
+
 def ld_regions():
-    """firmware/app.ld's MEMORY regions: name -> (origin, length)"""
+    """the linker script's MEMORY regions: name -> (origin, length)"""
     regs = {}
     for m in re.finditer(r"^\s*(\w+)\s*\([rwx]+\)\s*:\s*ORIGIN\s*=\s*(\w+),\s*LENGTH\s*=\s*(\w+)",
-                         (FW / "app.ld").read_text(), re.M):
+                         ld_script().read_text(), re.M):
         n = m.group(3)
         regs[m.group(1)] = (int(m.group(2), 0), int(n[:-1], 0) * 1024 if n.endswith("K") else int(n, 0))
     return regs
 
 
 
+def build_ble(flags):
+    """the Bluetooth unit (firmware/ble: Hortator's BLE MIDI by DEADACTIVE, as ORBIT 0.10.B ports it) and the JieLi
+    BT libraries (pinned, tools/ble_libs.py); the SDK's BT config sources as bitcode, so LTO folds them in"""
+    import ble_libs
+    libdir, cfgdir = OUT / "blelibs", OUT / "blecfg"
+    libdir.mkdir(exist_ok=True)
+    cfgdir.mkdir(exist_ok=True)
+    libs = ble_libs.libs()
+    for p in libs:
+        shutil.copy(p, libdir / p.name)
+    objs = ble_libs.members(libdir)
+    cmds = [("cc", "-c", FW / "ble" / "fm1_ctx.S", "-o", OUT / "fm1_ctx.o")]
+    objs.append(OUT / "fm1_ctx.o")
+    for source in ble_libs.SDK_CONFIG_SOURCES:
+        obj = cfgdir / (Path(source).stem + ".o")
+        cmds.append(("cc", *ble_libs.SDK_CFLAGS, "-c", f"/sdk/{source}", "-o", obj))
+        objs.append(obj)
+    obj = cfgdir / "ble_lto_stubs.o"
+    cmds.append(("cc", "-mcpu=r3", "-Os", "-flto", "-Wall", "-c", SRC / ble_libs.LTO_STUBS, "-o", obj))
+    objs.append(obj)
+    bflags = [x for x in flags if x not in FPU] + ["-mcpu=r3"]
+    cmds.append(("cc", *bflags, "-c", FW / "ble" / "ble.c", "-o", OUT / "ble.o"))
+    tc_all(*cmds)
+    objs.append(OUT / "ble.o")
+    ldflags = ["--plugin", "/opt/jieli/pi32v2/bin/LLVMgold.so", "--plugin-opt=mcpu=r3",
+               "--plugin-opt=-pi32v2-large-program=true", "--plugin-opt=-pi32v2-always-use-itblock=false",
+               "--plugin-opt=-dont-used-symbol-list=" + ",".join(ble_libs.LOG_FUNCS),
+               "--orphan-handling=error", "-Map", str((OUT / "playloop.map").relative_to(SRC)), "--wrap=memcpy"]
+    return [*objs, "--start-group", *[libdir / p.name for p in libs], "--end-group"], ldflags
+
+
 def build_app():
     flags = [*CFLAGS, *FPU, *HAL_INC, "-Iapp", "-Ifirmware/playloop", "-DPL_FM1=1", f'-DFELUCCA_ID="{PRODUCT}"']
+    if BLE:                         # (large program: every unit may call the RAM-resident memcpy, --wrap=memcpy)
+        flags += ["-Ifirmware", "-Ifirmware/ble", "-DPLAYLOOP_BLE=1", "-mllvm", "-pi32v2-large-program=true"]
     if VERSION:
         flags.append(f'-DPL_VERSION="{VERSION}"')
     if DIAG:
@@ -198,7 +258,14 @@ def build_app():
         objs.append(OUT / (u[:-2] + ".o"))
     tc_all(*units)
     elf = OUT / "playloop.elf"
-    tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", FW / "app.ld", *objs, "-o", elf)
+    extra, ldflags = build_ble(flags) if BLE else ([], [])
+    tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", *ldflags, "-T", ld_script(), *objs, *extra, "-o", elf)
+    if BLE:                         # every *ram_code* input really in RAM, not swallowed by the XIP *_code wildcard
+        ram_code = re.findall(r"^\s*(\.\S*ram_code\S*)\s+(0x[0-9a-f]+)\s+(0x[0-9a-f]+)",
+                              (OUT / "playloop.map").read_text(), re.M)
+        bad = [n for n, a, size in ram_code if int(size, 16) and 0x02000000 <= int(a, 16) < 0x02100000]
+        if bad:
+            raise SystemExit(f"build: RAM-code sections in XIP: {sorted(set(bad))}")
     for sect in ("text.bin", "data.bin", "ramtext.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -241,7 +308,23 @@ def check(img, syms, dis, rt):
     if img[:4] != bytes.fromhex("04818000"):
         errors.append(f"image starts with {img[:4].hex()}, not the entry stub")
     rt_calls = [ln.strip() for ln in rt.splitlines() if LINE.match(ln) and re.search(r"\bcall\b", ln)]
-    if rt_calls:                    # RAM code runs with the flash off: no calls into XIP
+    if BLE:                         # the radio calibration calls within RAM: nothing indirect, nothing in XIP
+        bad = []
+        for ln in rt.splitlines():
+            if not LINE.match(ln):
+                continue
+            if re.search(r"\b(call|goto)\s+r\d+\b", ln):
+                bad.append(ln.strip())
+            for a in re.findall(r"<[^>]*:\s*([0-9a-f]+)\s*>", ln):
+                val = int(a, 16)
+                if 0x02000000 <= val < 0x02100000 or (
+                        re.search(r"\b(call|goto)\b", ln) and not 0x01C00000 <= val < 0x01C06000):
+                    bad.append(ln.strip())
+        if bad:
+            errors.append(f".ram_text reaches outside RAM: {bad[:3]}")
+        else:
+            notes.append(f".ram_text: {len(rt_calls)} calls, all inside RAM")
+    elif rt_calls:                  # RAM code runs with the flash off: no calls into XIP
         errors.append(f".ram_text contains calls: {rt_calls[:3]}")
     else:
         notes.append(".ram_text: no calls")
@@ -263,11 +346,17 @@ def check(img, syms, dis, rt):
     pool_len = region["POOL"][1]
     bss = symv_in(syms, "_bss_end") - ram_org
     pool = symv_in(syms, "_pool_end") - symv_in(syms, "_pool_start")
-    notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_len}; pool {pool} B of {pool_len}")
+    rt_len = symv_in(syms, "_rt_end") - symv_in(syms, "_rt_start")
+    notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_len}; pool {pool} B of {pool_len}; "
+                 f"RAM code {rt_len} B of {region['RAMTEXT'][1]}")
     if ram_len - bss < 4096:
-        errors.append(f"RAM headroom {ram_len - bss} B < 4096 B")
+        (notes if MEASURE else errors).append(f"RAM headroom {ram_len - bss} B < 4096 B")
     if pool_len - pool < 8192:
-        errors.append(f"pool headroom {pool_len - pool} B < 8192 B")
+        (notes if MEASURE else errors).append(f"pool headroom {pool_len - pool} B < 8192 B")
+    if region["RAM"][0] + ram_len > region["POOL"][0] or region["POOL"][0] + pool_len > 0x01C74000:
+        (notes if MEASURE else errors).append("RAM and POOL overlap or reach the stacks (0x01C74000)")
+    if MEASURE:
+        notes.append(f"measure: RAM + pool need {bss + pool} B of {0x01C74000 - region['RAM'][0]}")
     return errors, notes
 
 
@@ -294,19 +383,29 @@ def mmio_check():
 
 
 def main():
-    global PRODUCT, VERSION, DIAG
+    global PRODUCT, VERSION, DIAG, BLE, MEASURE, OUT, LDR
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: version string vX.Y in the package name")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--diag", action="store_true", help="diagnostic build: each start-up stage drawn on the screen")
+    ap.add_argument("--ble", action="store_true", help="the Bluetooth MIDI build: build/playloop-bt.fwsc")
+    ap.add_argument("--measure", action="store_true", help="(--ble) report the memory use only, no package")
     a = ap.parse_args()
     DIAG = a.diag
+    BLE, MEASURE = a.ble or os.environ.get("PLAYLOOP_BLE") == "1", a.measure
     name = "playloop-diag.fwsc" if a.diag else "playloop.fwsc"
+    pkg_dir = OUT
+    if BLE:
+        import ble_libs
+        ble_libs.libs()             # pinned libraries first: a wrong SDK stops before anything is built
+        name = name.replace("playloop", "playloop-bt")
+        OUT = SRC / "build" / "bt"  # its own objects: the plain build's stay as they are
+        LDR = OUT / "loader"
     if a.release:
         if not re.fullmatch(r"\d+\.\d+(\.\d+)?(-[A-Za-z0-9]+)?", a.release):
             raise SystemExit(f"--release {a.release}: use X.Y or X.Y.Z")
         VERSION = a.release
-        name = f"playloop-{a.release}.fwsc"
+        name = f"playloop{'-bt' if BLE else ''}-{a.release}.fwsc"
     if not (FW / "bsp" / "chip" / "fm1_cc.h").exists():
         raise SystemExit("firmware/bsp is empty (felucca-bsp)")
     fm1pkg_make.SDK = a.sdk
@@ -326,11 +425,14 @@ def main():
         print("  FAIL ", e)
     if errors:
         raise SystemExit("build: checks failed")
+    if MEASURE:
+        print("measure: no package (the linker script was widened)")
+        return 0
     pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY), ota, PRODUCT)
-    (OUT / name).write_bytes(pkg)
+    (pkg_dir / name).write_bytes(pkg)
     print(f"app      {OUT / 'playloop.bin'}  {len(img)} B")
     print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
-    print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}")
+    print(f"package  {pkg_dir / name}  {len(pkg)} B, identity {PRODUCT}")
     return 0
 
 

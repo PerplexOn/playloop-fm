@@ -38,6 +38,13 @@ static pl_input_t in;
 static float out_l[4096], out_r[4096];
 static uint8_t rgba[240 * 240 * 4];
 
+/* (no MIDI, no Bluetooth in the browser) */
+void plat_midi_rt(uint8_t st) { (void)st; }
+int plat_bt_avail(void) { return 0; }
+void plat_bt_enable(int on) { (void)on; }
+int plat_bt_state(void) { return 0; }
+const char *plat_bt_peer(void) { return ""; }
+
 int plat_flash_read(int s, uint32_t off, void *d, uint32_t n)
 {
     uint32_t i;

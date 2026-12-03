@@ -17,7 +17,7 @@ jobs:
           ./sim t_func.txt
           ./sim t_save0.txt > /dev/null && ./sim t_load.txt
           ./sim t_pages.txt > /dev/null
-          mkdir -p /tmp/lp && ./sim t_grid.txt /tmp/lp && ./sim t_pads.txt /tmp/sp > /dev/null && mkdir -p /tmp/sf && ./sim t_songfill.txt /tmp/sf > /dev/null && mkdir -p /tmp/st && ./sim t_styles.txt /tmp/st > /dev/null && mkdir -p /tmp/tr && ./sim t_tracks.txt /tmp/tr > /dev/null
+          mkdir -p /tmp/lp && ./sim t_grid.txt /tmp/lp && ./sim t_pads.txt /tmp/sp > /dev/null && mkdir -p /tmp/sf && ./sim t_songfill.txt /tmp/sf > /dev/null && mkdir -p /tmp/st && ./sim t_styles.txt /tmp/st > /dev/null && mkdir -p /tmp/tr && ./sim t_tracks.txt /tmp/tr > /dev/null && mkdir -p /tmp/sy && ./sim t_sync.txt /tmp/sy
           cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -o mirror_test mirror_test.c && ./mirror_test /tmp/m.bin /tmp/f.bin
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
@@ -29,11 +29,19 @@ jobs:
           sudo apt-get install -y -q libtinfo5 libncurses5 || true
           [ -e ~/.jieli/toolchain ] || tools/get_toolchain.sh
           tools/ci_fetch_sdk.sh ~/.jieli/ac79-sdk
+      - name: AC79 SDK Bluetooth parts (cached)
+        uses: actions/cache@v5
+        with:
+          path: ~/.jieli/ac79-bt-sdk
+          key: jieli-bt-${{ hashFiles('tools/ci_fetch_bt_sdk.sh') }}
+      - name: Fetch the Bluetooth SDK parts
+        run: tools/ci_fetch_bt_sdk.sh ~/.jieli/ac79-bt-sdk
       - name: Build firmware
         run: |
-          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
+          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk AC79_BT_SDK=$HOME/.jieli/ac79-bt-sdk
           ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
           ./build.sh                    # playloop.fwsc
+          python3 tools/build.py --ble  # playloop-bt.fwsc: with Bluetooth (the link to another FM-1)
           ls -la build
       - uses: actions/upload-artifact@v5
         with:

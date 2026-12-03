@@ -375,7 +375,7 @@ int store_user_encode(uint8_t *buf, int cap)
     uint32_t m = 0;
     int u, k;
     w8(&w, 'P'); w8(&w, 'L'); w8(&w, 'U'); w8(&w, '1');
-    w8(&w, (uint8_t)(SET.palette | 0x80u)); w8(&w, SET.invert); w8(&w, SET.leds); w8(&w, SET.sync);
+    w8(&w, (uint8_t)(SET.palette | 0x80u)); w8(&w, SET.invert); w8(&w, SET.leds); w8(&w, SET.sync >= 3 ? SET.sync + 3 : SET.sync);
     w8(&w, SET.rnd_style); w8(&w, SET.rnd_density); w8(&w, SET.lib_open); w8(&w, (uint8_t)((SET.usb_only == 1) | SET.screen_safe << 1 | (SET.usb_only == 2) << 2));
     for (u = 0; u < NUSER; u++) if (user_used[u]) m |= 1u << u;
     w32(&w, m);
@@ -403,9 +403,10 @@ int store_user_decode(const uint8_t *buf, int len)
         SET.palette = (uint8_t)(p % PL_NPAL); SET.invert = (uint8_t)inv;
     }
     SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
-    {   /* (the test builds stored 3 and 4 for the upside-down pulses: now the only kind) */
-        int sy = pl_clampi(r8(&r), 0, 4);
-        SET.sync = (uint8_t)(sy > 2 ? sy - 2 : sy);
+    {   /* (the test builds stored 3 and 4 for the upside-down pulses: now the only kind; 2.0's FOLLOW, BT LEAD,
+         * BT FOLLOW are stored as 6..8) */
+        int sy = pl_clampi(r8(&r), 0, 8);
+        SET.sync = (uint8_t)(sy >= 6 ? sy - 3 : sy == 5 ? 0 : sy > 2 ? sy - 2 : sy);
     }
     SET.rnd_style = (uint8_t)pl_clampi(r8(&r), 0, NSTYLES - 1);
     SET.rnd_density = (uint8_t)pl_clampi(r8(&r), 1, 8);

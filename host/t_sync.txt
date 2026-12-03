@@ -1,0 +1,42 @@
+wait 3600
+echo --- leader: the MIDI clock out (120 bpm, 2 s)
+midiclk
+wait 2000
+midiclk
+echo --- SETUP (GLO twice), Sync to FOLLOW: K4 +3
+tap GLO
+tap GLO
+turn K4 3
+shot sync_follow_wait
+midiclk
+echo --- an outside clock at 133 bpm over USB, its start
+xclock 133
+wait 1000
+xstart
+wait 6000
+xcheck
+shot sync_follow_133
+echo --- the same clock as Bluetooth hands it over (in bursts, each frame)
+xclock 133 bt
+wait 6000
+xcheck
+echo --- tempo change to 96 bpm
+xclock 96 bt
+wait 4000
+xcheck
+wait 6000
+xcheck
+echo --- the leader stops, then starts again
+xstop
+wait 500
+stat
+xstart
+wait 6000
+xcheck
+midiclk
+echo --- Bluetooth build: BT LEAD / BT FOLLOW
+bt 1
+turn K4 2
+shot sync_bt_follow
+turn K4 -1
+shot sync_bt_lead

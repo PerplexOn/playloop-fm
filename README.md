@@ -33,7 +33,7 @@ Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: D
 **Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops; nochmal HOME: Tracks – alle vier Spuren als Übersicht, KNOB 1–4 = Länge von K/S/H/P, weiße Taste = Ende der gewählten Spur, K/S/H/P halten + Knob = Tempo-Teiler) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
 Notenlänge, Swing für den ganzen Song) · ENV Sound (nochmal ENV: würfeln – erst sanft,
 dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (Stile: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage, footwork, ambient; tippen: Spur neu würfeln,
-halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 7 Paletten (NIGHT, AMBER und je eine zu den FM-1-Gehäusefarben: TEAL, BLUE, LILAC, FLAME, BONE), je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC OFF/PULSE/PHONES: Pocket-Operator-Takt links, PHONES = nur mit Kopfhörer) · SEQ Patterns (eins halten,
+halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 7 Paletten (NIGHT, AMBER und je eine zu den FM-1-Gehäusefarben: TEAL, BLUE, LILAC, FLAME, BONE), je normal und invertiert · USB BOTH/ONLY · LEDS · SYNC OFF/PULSE/PHONES: Pocket-Operator-Takt links, PHONES = nur mit Kopfhörer; MIDI IN, BT OUT, BT IN: siehe „Synchronisieren“) · SEQ Patterns (eins halten,
 anderes antippen = kopieren; nochmal: Song mit Pattern und Wiederholungen pro Position; auf der Song-Seite SEQ halten: Song füllen, SEQ = Patterns mit Noten, SAVE = alle 16) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
 
 **Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
@@ -54,6 +54,40 @@ Rechner per USB-Audio aufnimmt, wartet das Speichern ebenfalls auf den Stopp.
 USB: Der FM-1 meldet sich als USB-Audio- und MIDI-Gerät an, am Mac und an iPhone / iPad (Kamera-Adapter oder
 USB-C). Die Bausteine stehen in der Reihenfolge, die auch Felucca 1.8 und die Originalfirmware nutzen: erst
 Audio, MIDI zuletzt.
+
+## Synchronisieren (neu in 1.2)
+
+PlayLoop FM sendet jetzt **MIDI-Clock** (24 ppqn) mit Start/Stopp über USB, und kann einer fremden Clock folgen.
+Einstellung: GLO zweimal (Setup), KNOB 4 **SYNC**:
+
+| SYNC | was passiert |
+| --- | --- |
+| OFF / PULSE / PHONES | wie bisher (Pocket-Operator-Takt); MIDI-Clock geht über USB raus |
+| **MIDI IN** | folgt einer Clock über USB: Start, Stopp und Tempo kommen von außen |
+| **BT OUT** | (Bluetooth-Build) verbindet sich mit dem anderen FM-1 und schickt ihm die Clock: PlayLoop führt |
+| **BT IN** | (Bluetooth-Build) verbindet sich mit dem anderen FM-1 und folgt seiner Clock |
+
+- Bei MIDI IN / BT IN wird nur die Lage der Steps nachgeführt, der Klang nie gedehnt. Das Tempo misst PlayLoop
+  über etwa einen Schlag (wie FOMAJAMs `clock.c`), ein kleiner Regelkreis hält die Steps auf der fremden Clock;
+  so stört das stoßweise Eintreffen über Bluetooth nicht. Kommt 1 s keine Clock, läuft er im letzten Tempo weiter.
+  Kopfzeile und Setup zeigen dann das fremde Tempo. Continue startet von vorn.
+- Bei MIDI IN / BT IN sendet PlayLoop selbst keine Clock (keine Schleifen).
+- Mit **FM-OS** (ab 0.13): FM-OS bleibt das Bluetooth-MIDI-Gerät, PlayLoop verbindet sich von selbst mit dem
+  nächsten Gerät namens „FM-OS…“ (oder „FOMAJAM…“) und verbindet sich nach einem Abbruch neu. PlayLoop führt:
+  PlayLoop BT OUT, FM-OS SYNC EXT (HOME + weiß 14). FM-OS führt: PlayLoop BT IN, FM-OS SYNC INT.
+  Bluetooth an FM-OS muss an sein (HOME + weiß 16). Solange PlayLoop verbunden ist, belegt es den Bluetooth-Platz
+  von FM-OS (ein iPad kann dann nicht gleichzeitig verbinden).
+- Per USB-Kabel: FM-OS im Hub-Modus (GRID hub) mit PlayLoop als MIDI-Gerät am Hub, PlayLoop auf MIDI IN.
+
+**Bluetooth-Build** (`playloop-bt.fwsc`): alles wie im normalen Build, kein Klang und keine Funktion fehlt. Der
+Bluetooth-Teil (`firmware/ble/`) ist Hortators BLE-MIDI von **DEADACTIVE** ([Hortator](https://github.com/DeadActive/hortator)),
+wie [ORBIT](https://github.com/dspaudio/orbit) 0.10.B (dspaudio) ihn portiert hat und FM-OS ihn nutzt, hier mit
+Hortators Central-Rolle (PlayLoop verbindet sich selbst). Sein Speicher liegt dort, wo PlayLoop keinen braucht
+(`firmware/app_ble.ld`: hinter dem RAM-Code und im NOINIT-Bereich); RAM und Pool sind gleich groß wie im normalen
+Build. Die Funk-Kalibrierung sucht er bei jedem Start im Flash, sonst nimmt er Ersatzwerte. Bauen:
+`tools/ci_fetch_bt_sdk.sh ~/.jieli/ac79-bt-sdk`, `export AC79_BT_SDK=~/.jieli/ac79-bt-sdk`, `python3 tools/build.py --ble`.
+
+Simulator: `xclock BPM [bt]`, `xstart`, `xstop`, `xcheck`, `midiclk`, `bt 1`; Test `t_sync.txt`.
 
 ## Neu in 1.1 (aus PlayLoop 1.1 für das Playdate)
 

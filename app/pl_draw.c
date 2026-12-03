@@ -13,6 +13,9 @@
 #include "pl_icons.h"
 #include "pl_port.h"
 
+/* the tempo shown: the outside clock's while one is followed */
+static int shown_bpm(void) { float b = seq_ext_bpm(); return b > 0.0f ? (int)(b + 0.5f) : S.bpm; }
+
 #define HDR_H 18
 #define LANE_X 16
 #define STEP_W 14
@@ -90,7 +93,7 @@ static void draw_header_h(int hh)
     if (ui_rec_armed() && (frame / 12) % 2 == 0) g_disc(x - 15, ty + 4, 3, C_PAPER);
     else if (ui_rec_armed()) g_circle(x - 15, ty + 4, 3, C_PAPER);
     x -= 24;
-    g_itoa(S.bpm, b);
+    g_itoa(shown_bpm(), b);
     g_caps_r(b, x, ty, 2, C_PAPER);
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
@@ -447,8 +450,24 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         k[1].frac = SET.usb_only / 3.0f;
         slot_label(&k[2], "LEDs"); pl_strncpy(k[2].value, SET.leds == 0 ? "OFF" : SET.leds == 1 ? "DIM" : "BRIGHT", 20);
         k[2].frac = SET.leds / 2.0f;
-        slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SET.sync == 2 ? "PHONES" : SET.sync ? "PULSE" : "OFF", 20); k[3].frac = SET.sync / 2.0f;
-        pl_strncpy(cap, plat_version(), (size_t)capn);
+        {   /* Sync: the pulse (OFF PULSE PHONES), or an outside MIDI clock (FOLLOW; Bluetooth: BT LEAD, BT FOLLOW) */
+            static const char *const SY[6] = {"OFF", "PULSE", "PHONES", "MIDI IN", "BT OUT", "BT IN"};
+            int top = plat_bt_avail() ? 5 : 3;
+            float b = seq_ext_bpm();
+            slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SY[SET.sync % 6], 20); k[3].frac = (float)SET.sync / (float)top;
+            if (SET.sync >= 4) {
+                static const char *const BS[6] = {"off", "starting", "looking", "connecting", "", "failed"};
+                int bs = plat_bt_state();
+                if (bs == 4 && SET.sync == 5 && b > 0.0f) g_fmt(cap, capn, "%s, %d bpm", plat_bt_peer(), (int)(b + 0.5f));
+                else if (bs == 4) g_fmt(cap, capn, "Linked: %s", plat_bt_peer());
+                else g_fmt(cap, capn, "Bluetooth %s", BS[bs % 6]);
+            } else if (SET.sync == 3) {
+                if (b > 0.0f) g_fmt(cap, capn, "USB clock, %d bpm", (int)(b + 0.5f));
+                else pl_strncpy(cap, "No USB clock yet", (size_t)capn);
+            } else {
+                pl_strncpy(cap, plat_version(), (size_t)capn);
+            }
+        }
         break;
     }
     {   /* an effect held: KNOB 4 is its amount, on every page */
@@ -648,7 +667,7 @@ static void draw_layer(int kind)
         int on = Q.playing && now - Q.beat_at < sp / 4u;
         g_caps("TEMPO", 12, off + 14, 3, C_PAPER);
         g_caps_r("BPM", GW - 12, off + 14, 3, C_PAPER);
-        g_itoa(S.bpm, b);
+        g_itoa(shown_bpm(), b);
         g_caps_c(b, GW / 2, off + 52, g_caps_w(b, 14) <= GW - 24 ? 14 : 11, C_PAPER);
         g_fill(12, off + 150, GW - 24, 1, C_PAPER);
         if (S.swing <= 50) pl_strncpy(b, "Swing off", sizeof b); else g_fmt(b, sizeof b, "Swing %d%%", S.swing);
@@ -851,7 +870,7 @@ static void draw_top(const char *title, int with_pips)
     if (ui_rec_armed() && (frame / 12) % 2 == 0) g_disc(x - 15, 7, 3, C_PAPER);
     else if (ui_rec_armed()) g_circle(x - 15, 7, 3, C_PAPER);
     x -= 24;
-    g_itoa(S.bpm, b);
+    g_itoa(shown_bpm(), b);
     g_caps_r(b, x, 3, 2, C_PAPER);
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
@@ -1331,7 +1350,7 @@ static void draw_knob_rows(const char *const info[4], int meters)
         g_rect(x, y, w, h, C_INK);
         g_notch(x, y, w, 8, C_INK);
         g_caps(lab, x + 6, y + 5, 2, C_INK);
-        if (info) g_text(info[r], x + 6, y + 17, C_INK);
+        if (info) g_text(r == 3 && U.page == PG_SETUP && SET.sync >= 3 ? cap : info[r], x + 6, y + 17, C_INK);   /* (the clock's state) */
         fit_value(k[r].value, x + w - 6 - (g_caps_w(k[r].value, 3) <= 90 ? g_caps_w(k[r].value, 3) : 90), y + 5, y + 3, 90, 3, C_INK);
         g_fill(x + 4, y + h - 5, w - 8, 1, C_INK);    /* the setting, as a bar along the bottom */
         bw = (int)(pl_clampf(k[r].frac, 0, 1) * (w - 8) + 0.5f);
@@ -1674,7 +1693,7 @@ static void draw_nav(void)
             g_icon(ICONS[p], 12, x + CW / 2 - 12, y + 5, 2, fg);
             g_caps_c(SHORT[p], x + CW / 2, y + CHT - 10, 1, fg);
         } else if (p == NAV_TEMPO) {
-            g_itoa(S.bpm, b);
+            g_itoa(shown_bpm(), b);
             g_caps_c(b, x + CW / 2, y + 9, 3, fg);
             g_caps_c("TEMPO", x + CW / 2, y + CHT - 10, 1, fg);
         } else {

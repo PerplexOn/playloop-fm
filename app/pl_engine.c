@@ -462,6 +462,15 @@ const float *eng_stem(int c) { return stem_m[c & (ENG_NCH - 1)]; }
 static uint32_t ck_time[CKQ];
 static volatile uint32_t ck_write, ck_read;
 static int clk_at = -1, clk_left;
+
+/* MIDI clock out (2.0): start and the 24 ticks a beat, scheduled ahead like the notes, sent from here when their
+ * block comes (plat_midi_rt: USB and Bluetooth); a stop drops what is still queued and sends stop at once */
+#define MRQ 32
+static uint32_t mr_time[MRQ] PL_POOL;
+static uint8_t mr_st[MRQ] PL_POOL;
+static volatile uint32_t mr_write, mr_read;
+static volatile uint8_t mr_stop;
+void plat_midi_rt(uint8_t st);
 #define CLKLEN_S 0.010f                            /* 10 ms: survives the jack's coupling caps */
 
 /* ---- echo: one mono line, ping-pong taps at d (left) and 2d (right) */
@@ -682,6 +691,18 @@ static void render_block(float *outl, float *outr, int n)
     float pk_out = 0.0f, pk_gr = 0.0f, pk_heat = 0.0f, pk_verb = 0.0f;
     const float filt_k = 0.0542582f * (float)n / 64.0f * 44100.0f * INV_SR;
 
+    if (mr_stop) {                                 /* stop: what is queued goes, stop goes out */
+        mr_stop = 0;
+        mr_read = mr_write;
+        plat_midi_rt(0xFC);
+    }
+    while (mr_read != mr_write) {                  /* the clock's due messages (block-accurate: 2.9 ms) */
+        int32_t dt = (int32_t)(mr_time[mr_read] - g_clock);
+        if (dt >= n) break;
+        plat_midi_rt(mr_st[mr_read]);
+        PL_BARRIER();
+        mr_read = (mr_read + 1u) & (MRQ - 1u);
+    }
     clk_at = -1;
     while (ck_read != ck_write) {                  /* the next pulse: in this block, or long due */
         int32_t dt = (int32_t)(ck_time[ck_read] - g_clock);
@@ -1202,6 +1223,17 @@ void eng_sync_pulse(uint32_t when)
     PL_BARRIER();
     ck_write = next;
 }
+
+void eng_midi_clock(uint32_t when, uint8_t st)
+{
+    uint32_t w = mr_write, next = (w + 1u) & (MRQ - 1u);
+    if (next == mr_read) return;
+    mr_time[w] = when;
+    mr_st[w] = st;
+    PL_BARRIER();
+    mr_write = next;
+}
+void eng_midi_clock_stop(void) { mr_stop = 1; }
 
 void eng_set_fx(int mask) { fx_mask = mask; }
 void eng_set_filter(float f) { fx_filter = f; }

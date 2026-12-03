@@ -25,10 +25,14 @@ static void demo_pattern(void)
     for (i = 0; i < 4; i++) S.pat[0].t[2].s[H[i]] = step_default(2);
 }
 
-/* Sync: 0 off, 1 always, 2 only while headphones are plugged in (the left jack channel is the click then) */
+/* Sync: 0 off, 1 always, 2 only while headphones are plugged in (the left jack channel is the click then);
+ * 3 FOLLOW an outside MIDI clock (USB); 4 BT LEAD, 5 BT FOLLOW: Bluetooth on, linked to another FM-1, this one
+ * sends the clock / follows its clock (the Bluetooth build) */
 void sync_apply(void)
 {
+    if (SET.sync > 3 && !plat_bt_avail()) SET.sync = 3;   /* (a save from the Bluetooth build) */
     eng_set_sync_out(SET.sync == 1 || (SET.sync == 2 && plat_headphones()));
+    plat_bt_enable(SET.sync >= 4);
 }
 
 void pl_app_init(float sample_rate, uint32_t ms)
@@ -125,6 +129,11 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         static char lastw[32];
         const char *d = plat_grid_detail(), *w = plat_grid_why();
         if (d != last || !pl_streq(w, lastw)) { last = d; pl_strncpy(lastw, w, sizeof lastw); ui_mark_dirty(); }
+    }
+    if (U.page == PG_SETUP && SET.sync >= 3) {       /* the clock's tempo, Bluetooth's state: shown as they change */
+        static int last_b = -1, last_s = -1;
+        int b = (int)(seq_ext_bpm() + 0.5f), st = plat_bt_state();
+        if (b != last_b || st != last_s) { last_b = b; last_s = st; U.full_redraw = 1; }
     }
 }
 

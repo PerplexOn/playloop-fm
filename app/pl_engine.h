@@ -37,6 +37,8 @@ void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float d
  * at offset; read when a note fires (NULL: the factory kit) */
 void eng_set_kit_source(const void *base, int stride, int offset);
 void eng_sync_pulse(uint32_t when);
+void eng_midi_clock(uint32_t when, uint8_t st);    /* MIDI clock out: F8 / FA at that sample (plat_midi_rt) */
+void eng_midi_clock_stop(void);                    /* drop the queued ones, send FC */
 
 /* master: mask, crank filter -1..1, tempo, per-effect values */
 void eng_set_fx(int mask);
