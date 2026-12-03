@@ -627,6 +627,13 @@ void ui_grid_pad(int ch, int vel)
     track_pad(ch);
     seq_hit_vol(0);
 }
+void ui_grid_padmode(void)               /* the pad controller: punch-ins <-> finger drumming */
+{
+    if (SET.usb_only < 3) return;
+    SET.usb_only = SET.usb_only == 4 ? 3 : 4;
+    toast(SET.usb_only == 4 ? "pads: drum" : "pads: punch-ins");
+    U.full_redraw = 1;
+}
 void ui_grid_rec(void)
 {
     rec = !rec;

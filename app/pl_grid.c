@@ -256,7 +256,7 @@ static void compose(void)
 /* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
  * Any MIDI device that is not a Launchpad: 16 pads, assumed notes 36..51, 36 bottom left, rows upwards (the
  * usual drum layout). The pads always fire the 16 punch-ins, held (top left = punch-in 1, as the FM-1's FX grid).
- * (SETUP > USB out > DRUM: instead the four middle pads play the tracks, K S over H P, finger drumming with velocity.)
+ * (Both bottom corner pads together swap the two. SETUP > USB out > DRUM: instead the four middle pads play the tracks, K S over H P, finger drumming with velocity.)
  * The velocity of a pad sets how strong its punch-in is while held (the first pad held; back to the crank on release).
  * Aftertouch (poly or channel pressure) on that pad pushes it further, up to full; easing off goes back to the
  * velocity's level.
@@ -286,9 +286,24 @@ static int sp_step(int note)                         /* a pad's punch-in 0..15, 
     if (i < 0 || i > 15) return -1;
     return (3 - i / 4) * 4 + i % 4;
 }
+static uint8_t sp_corner, sp_swap;                  /* bottom corners held (bit 0 left, 1 right); the swap done */
 static void sp_event(int ty, int ch, int d1, int d2)
 {
     int on = ty == 0x90 && d2 > 0, s;
+    if ((ty == 0x90 || ty == 0x80) && (d1 == SP_BASE || d1 == SP_BASE + 3)) {   /* both bottom corners at once: swap modes */
+        uint8_t bit = (uint8_t)(d1 == SP_BASE ? 1 : 2);
+        if (on) sp_corner |= bit; else sp_corner &= (uint8_t)~bit;
+        if (sp_corner == 3 && !sp_swap) {
+            int i;
+            sp_swap = 1;
+            for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
+            if (sp_amt >= 0) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
+            ui_grid_padmode();
+            return;
+        }
+        if (sp_corner == 0) sp_swap = 0;
+        if (sp_swap) return;                         /* (the chord's own pads stay quiet until both are up) */
+    }
     if (ty == 0xA0 || ty == 0xD0) {                 /* pressure: poly (note, value) or channel (value) */
         int pr = ty == 0xD0 ? d1 : d2, lv;
         if (ty == 0xA0 && sp_step(d1) != sp_amt) return;
@@ -305,10 +320,10 @@ static void sp_event(int ty, int ch, int d1, int d2)
     s = sp_step(d1);
     if (s < 0 || U.page == PG_SETUP) return;        /* (on SETUP the pads are only read) */
     if (SET.usb_only == 4) {                        /* DRUM: the four middle pads play the tracks, K S over H P */
-        int ch = s == 5 ? 0 : s == 6 ? 1 : s == 9 ? 2 : s == 10 ? 3 : -1;
-        if (on && ch >= 0) {
+        int tr = s == 5 ? 0 : s == 6 ? 1 : s == 9 ? 2 : s == 10 ? 3 : -1;
+        if (on && tr >= 0) {
             int vol = 1 + (int)(7.0f * pl_powf((float)d2 / 127.0f, 0.7f) + 0.5f);   /* the Pro MK3's curve: 1..8 */
-            ui_grid_pad(ch, vol);
+            ui_grid_pad(tr, vol);
         }
         return;
     }
