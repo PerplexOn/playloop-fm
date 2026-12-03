@@ -43,3 +43,21 @@ pad 37 0
 pad 48 0
 wait 50
 fxamt 0
+pad 48 1 40
+wait 50
+fxamt 0
+padat 48 127
+wait 50
+fxamt 0
+padat 48 0
+wait 50
+fxamt 0
+padat 37 127
+wait 50
+fxamt 0
+chanat 64
+wait 50
+fxamt 0
+pad 48 0
+wait 50
+fxamt 0

@@ -257,15 +257,19 @@ static void compose(void)
  * Any MIDI device that is not a Launchpad: 16 pads, assumed notes 36..51, 36 bottom left, rows upwards (the
  * usual drum layout). The pads always fire the 16 punch-ins, held (top left = punch-in 1, as the FM-1's FX grid).
  * The velocity of a pad sets how strong its punch-in is while held (the first pad held; back to the crank on release).
+ * Aftertouch (poly or channel pressure) on that pad pushes it further, up to full; easing off goes back to the
+ * velocity's level.
  * No LEDs: the SMC-PAD does not take lighting commands over MIDI, so there is no running light to show steps. */
 #define SP_BASE 36
 static uint8_t sp_note = 255, sp_ch = 9, sp_vel, sp_live;
-static int8_t sp_amt = -1;                           /* the pad whose velocity sets its punch-in's amount (held) */
+static int8_t sp_amt = -1;
+static uint8_t sp_base, sp_at = 255, sp_lvl;              /* velocity level 0..255, last pressure, level shown */                           /* the pad whose velocity sets its punch-in's amount (held) */
 const char *grid_pad_line(void)
 {
     static char b[32];
     if (sp_note == 255) return "press a pad";
-    g_fmt(b, sizeof b, "note %d ch %d vel %d", sp_note, sp_ch + 1, sp_vel);
+    if (sp_at != 255) g_fmt(b, sizeof b, "note %d vel %d at %d", sp_note, sp_vel, sp_at);
+    else g_fmt(b, sizeof b, "note %d ch %d vel %d", sp_note, sp_ch + 1, sp_vel);
     return b;
 }
 static int sp_step(int note)                         /* a pad's punch-in 0..15, -1 not a pad */
@@ -277,13 +281,28 @@ static int sp_step(int note)                         /* a pad's punch-in 0..15, 
 static void sp_event(int ty, int ch, int d1, int d2)
 {
     int on = ty == 0x90 && d2 > 0, s;
+    if (ty == 0xA0 || ty == 0xD0) {                 /* pressure: poly (note, value) or channel (value) */
+        int pr = ty == 0xD0 ? d1 : d2, lv;
+        if (ty == 0xA0 && sp_step(d1) != sp_amt) return;
+        if (sp_at != (uint8_t)pr) { sp_at = (uint8_t)pr; if (U.page == PG_SETUP) ui_mark_dirty(); }
+        if (sp_amt < 0 || U.page == PG_SETUP) return;
+        lv = sp_base + (255 - sp_base) * pr / 127;
+        if (lv - sp_lvl < 3 && sp_lvl - lv < 3 && lv != 255 && lv != sp_base) return;   /* (no redraw for a twitch) */
+        sp_lvl = (uint8_t)lv;
+        ui_grid_amount(1, (float)lv / 255.0f);
+        return;
+    }
     if (ty != 0x90 && ty != 0x80) return;
     if (on) { sp_note = (uint8_t)d1; sp_ch = (uint8_t)ch; sp_vel = (uint8_t)d2; if (U.page == PG_SETUP) ui_mark_dirty(); }
     s = sp_step(d1);
     if (s < 0 || U.page == PG_SETUP) return;        /* (on SETUP the pads are only read) */
     if (on) {
         ui_grid_fx(s, 1);
-        if (sp_amt < 0) { sp_amt = (int8_t)s; ui_grid_amount(1, pl_powf((float)d2 / 127.0f, 0.6f)); }
+        if (sp_amt < 0) {
+            sp_amt = (int8_t)s;
+            sp_base = sp_lvl = (uint8_t)(255.0f * pl_powf((float)d2 / 127.0f, 0.6f) + 0.5f);
+            ui_grid_amount(1, (float)sp_base / 255.0f);
+        }
     } else {
         ui_grid_fx(s, 0);
         if (sp_amt == s) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
