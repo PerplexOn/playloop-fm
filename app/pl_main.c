@@ -131,9 +131,10 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         if (d != last || !pl_streq(w, lastw)) { last = d; pl_strncpy(lastw, w, sizeof lastw); ui_mark_dirty(); }
     }
     if (U.page == PG_SETUP && SET.sync >= 3) {       /* the clock's tempo, Bluetooth's state: shown as they change */
-        static int last_b = -1, last_s = -1;
+        static int16_t last_b = -1;
+        static int8_t last_s = -1;
         int b = (int)(seq_ext_bpm() + 0.5f), st = plat_bt_state();
-        if (b != last_b || st != last_s) { last_b = b; last_s = st; U.full_redraw = 1; }
+        if (b != last_b || st != last_s) { last_b = (int16_t)b; last_s = (int8_t)st; U.full_redraw = 1; }
     }
 }
 

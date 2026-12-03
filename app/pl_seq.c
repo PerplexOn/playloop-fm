@@ -146,7 +146,7 @@ static struct {
     uint32_t n, k, last;                 /* ticks since the start; how many were averaged; the last one's time */
     float t, p;                          /* a tick's length (samples); where tick n lies (from base) */
     uint32_t base;                       /* the outside start's time */
-} X;
+} X PL_POOL;                             /* (main loop only: the pool, RAM is short) */
 
 int seq_following(void) { return SET.sync == 3 || SET.sync == 5; }
 float seq_ext_bpm(void) { return seq_following() && X.live && X.k >= 2u && X.t > 0.0f ? eng_sr() * 60.0f / (X.t * 24.0f) : 0.0f; }

@@ -468,8 +468,8 @@ static int clk_at = -1, clk_left;
 #define MRQ 32
 static uint32_t mr_time[MRQ] PL_POOL;
 static uint8_t mr_st[MRQ] PL_POOL;
-static volatile uint32_t mr_write, mr_read;
-static volatile uint8_t mr_stop;
+static volatile uint32_t mr_write PL_POOL, mr_read PL_POOL;   /* (RAM is short: the pool, the same SRAM) */
+static volatile uint8_t mr_stop PL_POOL;
 void plat_midi_rt(uint8_t st);
 #define CLKLEN_S 0.010f                            /* 10 ms: survives the jack's coupling caps */
 

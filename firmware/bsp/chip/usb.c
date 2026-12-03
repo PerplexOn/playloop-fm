@@ -281,7 +281,10 @@ static uint8_t tx_mid;                                  /* 0 between messages, 2
 /* MIDI rings: 4-byte USB-MIDI event packets */
 #define MQ 64u
 static uint32_t midi_in_q[MQ], midi_out_q[MQ];
-static uint32_t midi_in_ms[MQ];
+#ifndef FELUCCA_MIDI_IN_MS_ATTR
+#define FELUCCA_MIDI_IN_MS_ATTR
+#endif
+static uint32_t midi_in_ms[MQ] FELUCCA_MIDI_IN_MS_ATTR;   /* (a firmware short of RAM may put it in its pool) */
 static uint8_t midi_in_source[MQ];                    /* 1 USB, 2 TRS */
 static volatile uint32_t fm1_ms;                    /* also declared by core.h; parser-only host tests */
 static volatile uint32_t mi_w, mi_r, mo_w, mo_r;
