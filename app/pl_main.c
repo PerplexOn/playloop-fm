@@ -54,7 +54,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     PL_DIAG_MARK(8);
     plat_set_palette(SET.palette, SET.invert);
     plat_set_leds_level(SET.leds);
-    plat_set_usb_only(SET.usb_only);
+    plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only);
     plat_set_screen_safe(SET.screen_safe);
     ui_init();
     now_ms = ms;
@@ -124,7 +124,7 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     }
     ui_frame(&in);
     grid_pump();                                 /* the Launchpad's lights */
-    if (U.page == PG_SETUP && SET.usb_only == 3) {   /* SETUP shows what the port sees: redraw when it changes */
+    if (U.page == PG_SETUP && SET.usb_only >= 3) {   /* SETUP shows what the port sees: redraw when it changes */
         static const char *last;
         static char lastw[32];
         const char *d = plat_grid_detail(), *w = plat_grid_why();

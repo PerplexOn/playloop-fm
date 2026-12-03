@@ -256,6 +256,7 @@ static void compose(void)
 /* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
  * Any MIDI device that is not a Launchpad: 16 pads, assumed notes 36..51, 36 bottom left, rows upwards (the
  * usual drum layout). The pads always fire the 16 punch-ins, held (top left = punch-in 1, as the FM-1's FX grid).
+ * (SETUP > USB out > DRUM: instead the four middle pads play the tracks, K S over H P, finger drumming with velocity.)
  * The velocity of a pad sets how strong its punch-in is while held (the first pad held; back to the crank on release).
  * Aftertouch (poly or channel pressure) on that pad pushes it further, up to full; easing off goes back to the
  * velocity's level.
@@ -303,6 +304,14 @@ static void sp_event(int ty, int ch, int d1, int d2)
     if (on) { sp_note = (uint8_t)d1; sp_ch = (uint8_t)ch; sp_vel = (uint8_t)d2; if (U.page == PG_SETUP) ui_mark_dirty(); }
     s = sp_step(d1);
     if (s < 0 || U.page == PG_SETUP) return;        /* (on SETUP the pads are only read) */
+    if (SET.usb_only == 4) {                        /* DRUM: the four middle pads play the tracks, K S over H P */
+        int ch = s == 5 ? 0 : s == 6 ? 1 : s == 9 ? 2 : s == 10 ? 3 : -1;
+        if (on && ch >= 0) {
+            int vol = 1 + (int)(7.0f * pl_powf((float)d2 / 127.0f, 0.7f) + 0.5f);   /* the Pro MK3's curve: 1..8 */
+            ui_grid_pad(ch, vol);
+        }
+        return;
+    }
     if (on) {
         ui_grid_fx(s, 1);
         if (sp_amt < 0) {
