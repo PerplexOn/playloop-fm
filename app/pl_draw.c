@@ -76,8 +76,8 @@ static void draw_header_h(int hh)
 {
     char b[16];
     int x, ty = (hh - 10) / 2;
-    static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_CHN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN};
+    static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
+                                                     IC_PAT, IC_CHN, IC_SNG, IC_LIB, IC_CHN};
     g_fill(0, 0, GW, hh, C_INK);
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
@@ -317,10 +317,24 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         fill_step_slots(k, cap, capn);
         *hint = U.held_steps ? "" : "hold a step, turn";
         break;
-    case PG_TRACK:
-        fill_step_slots(k, cap, capn);
-        *hint = "M: mute, solo";
+    case PG_TRACK: {                                  /* TRACKS: a knob per track, its length; a pad held: its speed */
+        static const char NM[4] = {'K', 'S', 'H', 'P'};
+        int held = tracks_held();
+        for (i = 0; i < 4; i++) {
+            const track_t *t = &S.pat[Q.cur_slot].t[i];
+            k[i].label[0] = NM[i]; k[i].label[1] = 0;
+            if (held == i) {
+                g_fmt(k[i].label, 20, "%c speed", NM[i]);
+                g_fmt(k[i].value, 20, "1/%d", 16 / (t->div ? t->div : 1));
+                k[i].frac = t->div == 4 ? 1.0f : t->div == 2 ? 0.5f : 0.0f;
+            } else {
+                g_itoa(t->len, k[i].value);
+                k[i].frac = (t->len - 1) / 15.0f;
+            }
+        }
+        *hint = held >= 0 ? "turn: speed" : "key: last step, hold K S H P: speed";
         break;
+    }
     case PG_SOUND: {
         static const char *const L[4] = {"Tune", "Decay", "Tone", "Target"};
         const shape_t *sh = &SHAPE(Q.cur, snd);
@@ -768,8 +782,8 @@ static void draw_help(void)
 
 static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
                                        "FILTER", "SWEEP", "CRUSH", "FUZZ", "RING", "FM", "PITCH", "MORPH"};
-static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_CHN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN};
+static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
+                                                 IC_PAT, IC_CHN, IC_SNG, IC_LIB, IC_CHN};
 
 static int g_cw = 44;
 
@@ -777,7 +791,7 @@ static int g_cw = 44;
 static int rail_page(void)
 {
     switch (U.page) {
-    case PG_STEP: case PG_PITCH: case PG_GROOVE: case PG_TRACK: case PG_SOUND: case PG_RANDOM: return !U.nav;
+    case PG_STEP: case PG_PITCH: case PG_GROOVE: case PG_SOUND: case PG_RANDOM: return !U.nav;
     default: return 0;
     }
 }
@@ -807,8 +821,12 @@ static void pips(int x, int y, int fg)
     int n = 0, at = 0, i;
     (void)x;
     switch (U.page) {
-    case PG_GROOVE: case PG_MIX: case PG_PATTERN: n = 2; at = 0; break;
-    case PG_TRACK: case PG_SETUP: case PG_SONG: n = 2; at = 1; break;
+    case PG_GROOVE: return;
+    case PG_MIX: n = 2; at = 0; break;
+    case PG_SETUP: n = 2; at = 1; break;
+    case PG_PATTERN: n = 3; at = 0; break;
+    case PG_TRACK: n = 3; at = 1; break;
+    case PG_SONG: n = 3; at = 2; break;
     case PG_SYNTH: n = 5; at = U.sub; break;
     default: return;
     }
@@ -1221,6 +1239,34 @@ static void draw_fx_grid(void)
     if (ui_rec_armed() && (frame / 15) % 3 != 0) g_frame(GX - 2, GY - 2, ROW_W + 4, 4 * CHT + 3 * GP + 4, 1, C_INK);
 }
 
+/* ---- TRACKS: all four at once, each a little 4 x 4 of its steps; past its length a dot, so tracks of
+ * different lengths drift apart and meet again (polymeter at a glance). The selected one: its letter inverted. */
+static void draw_tracks(void)
+{
+    static const char NM[4] = {'K', 'S', 'H', 'P'};
+    int r, i;
+    for (r = 0; r < NTRK; r++) {
+        const track_t *t = &S.pat[Q.cur_slot].t[r];
+        int qx = GX + (r % 2) * 118, qy = GY + 4 + (r / 2) * 92, gx = qx + 32, head = Q.playing ? CH[r].shown : -1;
+        int sil = ch_silent(r);
+        char b[8];
+        b[0] = NM[r]; b[1] = 0;
+        if (r == Q.cur) { g_fill(qx, qy, 26, 26, C_INK); g_caps_c(b, qx + 13, qy + 6, 3, C_PAPER); }
+        else { g_rect(qx, qy, 26, 26, C_INK); g_caps_c(b, qx + 13, qy + 6, 3, C_INK); }
+        g_itoa(t->len, b);
+        g_caps_c(b, qx + 13, qy + 32, 2, C_INK);
+        if (t->div > 1) { g_fmt(b, sizeof b, "/%d", 16 / t->div); g_caps_c(b, qx + 13, qy + 48, 1, C_INK); }
+        if (sil) g_caps_c(r == Q.solo ? "SOLO" : "MUTE", qx + 13, qy + 62, 1, C_INK);
+        for (i = 0; i < STEPS; i++) {
+            int x = gx + (i % 4) * 20, y = qy + (i / 4) * 20;
+            if (i >= t->len) { g_fill(x + 8, y + 8, 2, 2, C_INK); continue; }
+            if (t->s[i].on) { g_fill(x, y, 18, 18, C_INK); if (sil) g_dither(x + 2, y + 2, 14, 14); }
+            else g_rect(x, y, 18, 18, C_INK);
+            if (i == head) { g_frame(x - 2, y - 2, 22, 22, 2, C_INK); if (t->s[i].on) g_fill(x + 6, y + 6, 6, 6, C_PAPER); }
+        }
+    }
+}
+
 /* ---- patterns, songs, the library: one numbered cell per slot */
 static void draw_slots(void)
 {
@@ -1619,8 +1665,8 @@ static void draw_band(int kind)
  * letting go of HOME goes there (a white key: at once) */
 static void draw_nav(void)
 {
-    static const char *const SHORT[NPAGES] = {"STEP", "PITCH", "GROOVE", "TRACK", "SOUND", "SYNTH", "RANDOM", "FX",
-                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP"};
+    static const char *const SHORT[NPAGES] = {"STEP", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "FX",
+                                              "MIX", "PATTERN", "TRACKS", "SONG", "LIBRARY", "SETUP"};
     char b[12];
     int i;
     for (i = 0; i < 16; i++) {
@@ -1675,6 +1721,7 @@ void ui_draw(void)
     case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
+    case PG_TRACK: draw_tracks(); break;
     default: if (ui_fx_held()) draw_fx_grid(); else draw_steps();
     }
     if (rail_page()) draw_rail();

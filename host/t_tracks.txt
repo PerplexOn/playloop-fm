@@ -1,0 +1,20 @@
+wait 3600
+fill
+tap PLAY
+tap SEQ
+tap SEQ
+turn K2 -4
+turn K3 -6
+turn K4 -9
+wait 400
+shot tr
+down K
+turn K1 1
+up K
+tap w5
+wait 100
+shot tr2
+tap SEQ
+tap SEQ
+wait 50
+stat
