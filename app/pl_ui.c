@@ -1191,12 +1191,14 @@ void ui_leds(void)
                                               B_SAVE, B_GLO};
     int i, w, beat;
     uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();
-    for (i = 0; i < NLEDS; i++) pl_leds[i] = LED_GLOW;
+    uint8_t back = SET.leds ? LED_MID : LED_OFF;        /* the buttons' backlight: the printing reads on the black case (the glow is too faint) */
+    for (i = 0; i < NBTN; i++) pl_leds[i] = back;
+    for (; i < NLEDS; i++) pl_leds[i] = LED_GLOW;
     pl_leds[PAGE_BTN[U.page]] = LED_ON;
     beat = Q.playing && (int32_t)(now - Q.beat_at) >= 0 && now - Q.beat_at < sp;
-    pl_leds[B_PLAY] = Q.playing ? (beat ? LED_ON : LED_MID) : LED_GLOW;
-    pl_leds[B_REC] = rec ? (Q.rec_arm ? LED_ON : LED_BREATH) : LED_GLOW;
-    pl_leds[B_FX] = Q.live_bits ? LED_ON : (Q.shown_bits ? LED_MID : LED_GLOW);
+    if (Q.playing) pl_leds[B_PLAY] = beat ? LED_MID : LED_ON;   /* playing: lit, a dip on each beat (the backlight is the mid level) */
+    if (rec) pl_leds[B_REC] = Q.rec_arm ? LED_ON : LED_BREATH;
+    pl_leds[B_FX] = Q.live_bits ? LED_ON : (Q.shown_bits ? LED_BREATH : back);
 
     /* white keys */
     for (w = 0; w < 16; w++) {
