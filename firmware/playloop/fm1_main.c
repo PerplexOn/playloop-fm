@@ -477,7 +477,7 @@ static void mir_pump(uint32_t m)             /* a few changed rows per pass */
 /* Diagnostic build: each start-up stage draws one square (6 per row, stage 1 at the top left), so a photo
  * of the screen says where the start stops. Squares come from a RAM row (as felucca-bsp's hwtest draws);
  * square 2 alone comes from the pool, the buffer the app's screen uses. */
-static uint16_t diag_row[GW];
+static uint16_t diag_row[40];                    /* (the squares are 33 wide) */
 static void diag_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c, int from_pool)
 {
     uint32_t i;
