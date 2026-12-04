@@ -16,7 +16,7 @@
 #pragma GCC diagnostic pop
 
 /* ------------------------------------------------------- the devices --- */
-enum { KBD, HUB, STICK, NDEV };
+enum { KBD, HUB, STICK, FTG, CDG, NDEV };   /* (monome) FTDI and CDC grids */
 typedef struct {
     uint8_t addr, cfg, alt, present, in_default;
     uint8_t cls, mps0;
@@ -25,6 +25,8 @@ typedef struct {
     uint8_t ports;                      /* hub: downstream devices by port (1-based), 0 = empty */
     uint8_t port_dev[8], port_pow[8], port_en[8], port_chg[8];
     uint32_t seen_set_cfg, seen_set_if, seen_probe;
+    uint8_t ser;                        /* (monome) a serial grid: its IN / OUT bytes on EP1 */
+    uint16_t vid;
 } dev_t_;
 static dev_t_ dev[NDEV];
 static uint8_t kbd_cfg[128], stick_cfg[64], hub_cfg[32];
@@ -73,6 +75,17 @@ static void devices_init(void)
     dev[KBD] = (dev_t_){.present = 1, .cls = 0, .mps0 = 64, .cfgd = kbd_cfg, .cfglen = kbd_cfg_len};
     dev[HUB] = (dev_t_){.present = 1, .cls = 9, .mps0 = 64, .cfgd = hub_cfg, .cfglen = 25, .ports = 4};
     dev[STICK] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = stick_cfg, .cfglen = 32};
+    dev[KBD].vid = dev[HUB].vid = dev[STICK].vid = 0x1209;
+    {   /* (monome) FT232R: one vendor interface; RP2040: CDC-ACM with an association */
+        static const uint8_t ft[] = {9,2,32,0,1,1,0,0x80,45, 9,4,0,0,2,0xFF,0xFF,0xFF,2,
+                                     7,5,0x81,2,64,0,0, 7,5,0x02,2,64,0,0};
+        static const uint8_t cdc[] = {9,2,75,0,2,1,0,0x80,50, 8,11,0,2,2,2,0,0,
+                                      9,4,0,0,1,2,2,0,0, 5,0x24,0,0x20,1, 5,0x24,1,0,1, 4,0x24,2,2, 5,0x24,6,0,1,
+                                      7,5,0x83,3,8,0,16,
+                                      9,4,1,0,2,0x0A,0,0,0, 7,5,0x02,2,64,0,0, 7,5,0x81,2,64,0,0};
+        dev[FTG] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = ft, .cfglen = sizeof ft, .vid = 0x0403, .ser = 1};
+        dev[CDG] = (dev_t_){.present = 1, .cls = 0xEF, .mps0 = 64, .cfgd = cdc, .cfglen = sizeof cdc, .vid = 0xCAFE, .ser = 2};
+    }
     root = -1;
     dflt = 0;
 }
@@ -127,6 +140,8 @@ static int hub_port_dev(dev_t_ *h, uint32_t port)
 }
 
 /* a SETUP packet to `d`: fill rsp, return 1 if answered, 0 if stalled */
+static uint8_t ven_log[16][3], ven_n;   /* (monome) vendor / class requests: request, value, index */
+static uint8_t lc_got[8], lc_n;
 static int answer(dev_t_ *d, const uint8_t *s)
 {
     uint8_t rt = s[0], rq = s[1];
@@ -136,7 +151,7 @@ static int answer(dev_t_ *d, const uint8_t *s)
     ctl_requests++;
     if (rt == 0x80 && rq == 6 && (val >> 8) == 1) {
         if (len == 8u) d->seen_probe++;              /* the first look (the full read after SET_ADDRESS: vendor, product) */
-        uint8_t dd[18] = {18, 1, 0x00, 0x02, d->cls, 0, 0, d->mps0, 0x09, 0x12, 1, 0, 0, 1, 1, 2, 0, 1};
+        uint8_t dd[18] = {18, 1, 0x00, 0x02, d->cls, 0, 0, d->mps0, (uint8_t)d->vid, (uint8_t)(d->vid >> 8), 1, 0, 0, 1, 1, 2, 0, 1};
         memcpy(rsp, dd, 18);
         n = 18;
     } else if (rt == 0x80 && rq == 6 && (val >> 8) == 2) {
@@ -152,6 +167,8 @@ static int answer(dev_t_ *d, const uint8_t *s)
     } else if (rt == 0x00 && rq == 9) {
         d->cfg = (uint8_t)val;
         d->seen_set_cfg++;
+    } else if ((rt == 0x40 && d->ser == 1) || (rt == 0x21 && (rq == 0x22 || rq == 0x20) && d->ser == 2)) {
+        if (ven_n < 16) { ven_log[ven_n][0] = rq; ven_log[ven_n][1] = (uint8_t)val; ven_log[ven_n][2] = (uint8_t)idx; ven_n++; }
     } else if (rt == 0x01 && rq == 11) {
         d->alt = (uint8_t)val;
         d->seen_set_if++;
@@ -199,7 +216,7 @@ static void deliver_rx(void)            /* an IN request is pending on EP1 and t
         return;
     }
     d = by_addr(common[0]);
-    if (!d || d != &dev[KBD] || rx_head == rx_tail)
+    if (!d || (d != &dev[KBD] && !d->ser) || rx_head == rx_tail)
         return;
     memcpy(ep_radr[1], rx_q[rx_tail % 8], rx_n[rx_tail % 8]);
     regs[1][22] = rx_n[rx_tail % 8];
@@ -247,6 +264,10 @@ static void mock_write(uint32_t r, uint32_t v)
                     dflt = 0;
                 pend_dev = 0;
             }
+        } else if (v == 0x02) {                         /* (monome) an OUT data stage */
+            lc_n = (uint8_t)(ep_cnt[0] > 8 ? 8 : ep_cnt[0]);
+            memcpy(lc_got, ep_radr[0], lc_n);
+            regs[0][17] = bus_dead || !d ? 0x10 : 0;
         } else if (v == 0x42) {
             regs[0][17] = bus_dead || !d ? 0x10 : 0;
         } else {
@@ -805,6 +826,66 @@ static void test_mode_lifecycle(void)
     puts("USB host: mode API, audio/CDC stop, link generation, retry exclusion and detach: OK");
 }
 
+/* (monome) bytes as one IN packet */
+static void push_bytes(const uint8_t *b, uint32_t n)
+{
+    memcpy(rx_q[rx_head % 8], b, n);
+    rx_n[rx_head % 8] = (uint8_t)n;
+    rx_head++;
+}
+static void test_monome(int which)
+{
+    uint32_t w, h, k;
+    int ft = which == FTG;
+    connect(which);
+    ven_n = lc_n = 0;
+    host_on(); assert(enumerate());
+    assert(uh.ser == (ft ? 1u : 2u) && uh.in_ep == 1 && uh.out_mps == 64 && dev[which].cfg == 1);
+    assert(usb_host_mono(&w, &h) == uh.ser && w == 0 && h == 0 && uh.msg == UH_MSG_MIDI);
+    if (ft) {                                           /* reset, 115200 (divisor 26), 8N1, no flow, latency 1, DTR+RTS */
+        static const uint8_t want[6][2] = {{0, 0}, {3, 26}, {4, 8}, {2, 0}, {9, 1}, {1, 3}};
+        assert(ven_n == 6);
+        for (k = 0; k < 6; k++) assert(ven_log[k][0] == want[k][0] && ven_log[k][1] == want[k][1]);
+    } else {                                            /* DTR+RTS and the line coding, to the communication interface */
+        assert(ven_n == 2 && ven_log[0][0] == 0x22 && ven_log[0][1] == 3 && ven_log[0][2] == 0);
+        assert(ven_log[1][0] == 0x20 && lc_n == 7 && lc_got[0] == 0x00 && lc_got[1] == 0xC2 && lc_got[2] == 0x01 && lc_got[6] == 8);
+    }
+    {   /* in: status-only packets say nothing; keys, one split over two packets; the size */
+        uint8_t st[2] = {0x01, 0x60}, b[16];
+        uint32_t o = ft ? 2 : 0;
+        if (ft) { push_bytes(st, 2); poll_n(4); assert(mi_w == 0); }
+        memcpy(b, st, 2); b[o] = 0x21; b[o+1] = 3; b[o+2] = 2; b[o+3] = 0x20; b[o+4] = 3; b[o+5] = 2; b[o+6] = 0x21; b[o+7] = 15;
+        push_bytes(b, o + 8);
+        memcpy(b, st, 2); b[o] = 7; b[o+1] = 0x03; b[o+2] = 16; b[o+3] = 8;
+        push_bytes(b, o + 4);
+        poll_n(8);
+        assert(mi_w == 3);
+        assert(midi_in_q[0] == (0x9009u | 3u << 16 | (2u | 0x80u) << 24) && midi_in_source[0] == 5);
+        assert(midi_in_q[1] == (0x9009u | 3u << 16 | 2u << 24));
+        assert(midi_in_q[2] == (0x9009u | 15u << 16 | (7u | 0x80u) << 24));
+        assert(usb_host_mono(&w, &h) && w == 16 && h == 8);
+        mi_r = mi_w;
+    }
+    {   /* out: level set (4 bytes), level all (2), size query (1): one packet, bytes as they are */
+        const uint8_t *p;
+        assert(midi_out_try(0x18u | 5u << 8 | 2u << 16 | 15u << 24));
+        assert(midi_out_try(0x19u));
+        assert(midi_out_try(0x05u));
+        usb_poll();
+        assert(uh.tx_count == 3 && ep_cnt[1] == 7);
+        p = ep_tadr[1];
+        assert(p[0] == 0x18 && p[1] == 5 && p[2] == 2 && p[3] == 15 && p[4] == 0x19 && p[5] == 0 && p[6] == 0x05);
+        regs[1][17] = 0; usb_poll();
+        assert(mo_r == mo_w && !uh.tx_count);
+        for (k = 0; k < MQ; k++) assert(midi_out_try(0x18u | (k & 15u) << 8 | 1u << 16 | 9u << 24));
+        usb_poll(); assert(uh.tx_count == 16 && ep_cnt[1] == 64);   /* 16 level sets fill a packet */
+        while (mo_r != mo_w) { regs[1][17] = 0; usb_poll(); }
+    }
+    usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
+    assert(!usb_host_mono(&w, &h));
+    printf("USB host: monome grid (%s): setup, keys, size, LEDs: OK\n", ft ? "FTDI" : "CDC");
+}
+
 int main(void)
 {
     devices_init();
@@ -820,6 +901,8 @@ int main(void)
     test_host_output(0);
     test_host_output(1);
     test_endpoint_selection();
+    test_monome(FTG);
+    test_monome(CDG);
     test_mode_lifecycle();
     puts("USB host: all OK");
     return 0;

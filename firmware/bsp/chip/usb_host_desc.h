@@ -21,6 +21,8 @@ typedef struct {
     uint8_t out_ep;              /* the OUT endpoint of the same interface, 0 = none */
     uint8_t out_type, out_interval;
     uint16_t out_mps;
+    uint8_t ser;                 /* (FM-OS) not MIDI but a serial line (a monome grid): 1 FTDI, 2 CDC-ACM */
+    uint8_t ctl_if;              /* (CDC) the communication interface, 0xFF none */
 } uh_midi_t;
 
 /* d / len: the configuration descriptor as read (possibly cut short: a descriptor that does not fit is ignored) */
@@ -82,4 +84,41 @@ static uint32_t uh_midi_ok(uint32_t pkt)
         ((cin == 0xCu || cin == 0xDu) || !(pkt & 0x80000000u)))
         return pkt;
     return 0u;
+}
+
+/* (FM-OS) a serial line, as a monome grid has: an FTDI FT232R (vendor 0x0403, grids up to 2021) or a CDC-ACM
+ * data interface (RP2040 grids from 2022). The data interface's bulk IN and OUT (at most 64 bytes); for CDC also
+ * the communication interface (control line state). Returns m->ser: 0 none, 1 FTDI, 2 CDC. */
+static int uh_parse_serial(const uint8_t *d, uint32_t len, uint16_t vid, uh_midi_t *m)
+{
+    uint32_t i = 0;
+    uint8_t cfg = 0, want = 0, comm = 0xFF;
+    *m = (uh_midi_t){0};
+    m->ctl_if = 0xFF;
+    while (i + 2u <= len) {
+        uint32_t l = d[i];
+        if (l < 2u || i + l > len)
+            break;
+        if (d[i + 1] == 2u && l >= 9u) {
+            cfg = d[i + 5];
+        } else if (d[i + 1] == 4u && l >= 9u) {
+            if (m->in_ep && m->out_ep) break;
+            if (d[i + 5] == 2u && d[i + 6] == 2u) comm = d[i + 2];   /* CDC: abstract control model */
+            want = (vid == 0x0403u && d[i + 5] == 0xFFu) ? 1u : d[i + 5] == 0x0Au ? 2u : 0u;
+            if (want) { m->cfg = cfg; m->iface = d[i + 2]; m->alt = d[i + 3]; m->in_ep = m->out_ep = 0; }
+        } else if (d[i + 1] == 5u && l >= 7u && want) {
+            uint8_t ea = d[i + 2], type = d[i + 3] & 3u;
+            uint16_t mps = (uint16_t)(d[i + 4] | d[i + 5] << 8);
+            if (type == 2u && (ea & 15u) && mps >= 8u && mps <= 64u) {
+                if ((ea & 0x80u) && !m->in_ep) { m->in_ep = ea & 15u; m->in_type = 2; m->in_mps = mps; }
+                else if (!(ea & 0x80u) && !m->out_ep) { m->out_ep = ea & 15u; m->out_type = 2; m->out_mps = mps; }
+            }
+            if (m->in_ep && m->out_ep) m->ser = want;
+        }
+        i += l;
+    }
+    if (!m->ser) { *m = (uh_midi_t){0}; return 0; }
+    m->found = 1;
+    m->ctl_if = m->ser == 2u ? comm : 0xFFu;
+    return m->ser;
 }

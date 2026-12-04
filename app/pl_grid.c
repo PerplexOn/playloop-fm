@@ -17,11 +17,13 @@
  * while one is held, its scene plays over all 8 x 8 pads in hard white pixels, with the screen's clock (the held
  * pads stay marked). The right column is morph, held: the
  * button's height is the amount while it is down, and morph goes back where it was when it is let go.
- * The LEDs: what changed, as RGB SysEx (up to 12 a message), as far as the output ring has room. */
+ * The LEDs: what changed, as RGB SysEx (up to 12 a message), as far as the output ring has room.
+ * A monome grid (plat_grid_model() 4) plays the same, its pads as the left 8 x 8 (pl_mono.h). */
 #include "pl_app.h"
 #include "pl_ui.h"
 #include "pl_port.h"
 #include "pl_gfx.h"
+#include "pl_mono.h"
 
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
@@ -351,6 +353,14 @@ static void sp_pump(int st)
     sp_live = 1;
 }
 
+void grid_mono_key(int x, int y, int down)           /* a monome key: the Launchpad's pad or button it stands for */
+{
+    int i = mono_idx(x, y, plat_grid_cols());
+    if (!i) return;
+    if (i % 10 == 9 || i > 90) grid_event(0xB0, (uint8_t)i, down ? 127u : 0u);          /* the morph column, play, REC: buttons */
+    else grid_event(down ? 0x90 : 0x80, (uint8_t)i, down ? 127u : 0u);
+}
+
 void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
 {
     if (plat_grid_model() == 3) { sp_event(status & 0xF0, status & 0x0F, d1, d2); return; }
@@ -419,9 +429,10 @@ void grid_pump(void)
         if (plat_grid_model() == 3) return;
     }
     if (st != lp_state) {
-        if (st == 2) toast("launchpad on");
-        else if (st == 1) toast(lp_state == 2 ? "launchpad gone" : "looking for a launchpad");
-        else if (lp_state) toast("launchpad off");
+        int mn = plat_grid_model() == 4;
+        if (st == 2) toast(mn ? "monome on" : "launchpad on");
+        else if (st == 1) toast(lp_state == 2 ? (mn ? "monome gone" : "launchpad gone") : "looking for a grid");
+        else if (lp_state) toast(mn ? "monome off" : "launchpad off");
         lp_state = st;
     }
     if (st != 2) {
@@ -432,6 +443,30 @@ void grid_pump(void)
             ui_grid_amount(0, 0.0f);
         }
         lp_prog = 0;
+        return;
+    }
+    if (plat_grid_model() == 4) {                    /* a monome grid: levels as mext words, once its size is known */
+        static int cols;
+        int cc = plat_grid_cols(), sent = 0;
+        if (!lp_prog) { pl_memset(lp_led, 0xFF, sizeof lp_led); pl_memset(lp_morph_held, 0, sizeof lp_morph_held); pl_memset(lp_amt_held, 0, sizeof lp_amt_held); lp_prog = 1; }
+        if (!cc) return;
+        if (cc != cols) { cols = cc; pl_memset(lp_led, 0xFF, sizeof lp_led); }
+        for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
+        compose();
+        room = plat_grid_room() - 4;
+        for (i = 11; i <= 99 && room > 0 && sent < 24; i++) {
+            uint32_t w = lp_want[i];
+            int x, y;
+            if (i % 10 == 0 || w == lp_led[i]) continue;
+            if (!mono_xy(i, cc, &x, &y)) { lp_led[i] = w; continue; }
+            {
+                uint8_t m[4];
+                m[0] = 0x18; m[1] = (uint8_t)x; m[2] = (uint8_t)y; m[3] = (uint8_t)mono_level(w);
+                plat_grid_send(m, 4);
+            }
+            lp_led[i] = w;
+            room--; sent++;
+        }
         return;
     }
     if (!lp_prog) {                                  /* a new connection: programmer mode, every LED unknown */

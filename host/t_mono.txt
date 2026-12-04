@@ -1,0 +1,41 @@
+wait 3600
+mono 16
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 3
+wait 600
+echo size-known-lights-out
+mdump
+tap HOME
+wait 300
+echo punch-in-1-top-left-of-the-lower-left-quarter
+mkey 0 4 1
+wait 100
+fxlive
+mkey 0 4 0
+wait 100
+fxlive
+echo drum-pad-K-and-play
+mkey 5 6 1
+wait 100
+mkey 5 6 0
+cur
+mkey 9 0 1
+wait 100
+mkey 9 0 0
+stat
+echo morph-column-bottom
+mkey 8 7 1
+wait 100
+mkey 8 7 0
+echo dead-pads-do-nothing
+mkey 12 3 1
+mkey 12 3 0
+mdump
+mono 8
+wait 300
+mkey 8 4 1
+mkey 8 4 0
+mdump

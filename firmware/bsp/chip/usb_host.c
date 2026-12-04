@@ -52,6 +52,9 @@ static struct {
     uint32_t tried_ms;                                  /* a direct probe that got no answer: when (tried again, as Awake FM) */
     uint8_t retries;                                    /* such tries since the device came */
     uint16_t vid, pid;                                  /* the MIDI device in use (which Launchpad) */
+    uint8_t ser;                                        /* (monome) 0 MIDI, 1 FTDI, 2 CDC: see usb_host_mono */
+    uint8_t mono_w, mono_h;                             /* (monome) its size, 0 until it answered */
+    uint8_t sp[4], spn;                                 /* (monome) a message being read */
 } uh;
 #define UH_NO(step, r) do { uh.d_step = (uint8_t)(step); uh.d_err = (int16_t)(r); return 0; } while (0)
 
@@ -67,6 +70,34 @@ static uint32_t usb_host_message(void)
 }
 
 /* ------------------------------------------------ main loop: control --- */
+/* (monome) A monome grid is not MIDI but a serial line: an FTDI FT232R (vendor 0x0403, grids up to 2021) or a CDC-ACM
+ * data interface (RP2040 grids from 2022), speaking monome's mext. Set up at 115200 8N1; then the out ring holds serial
+ * messages, one a word, byte 0 the opcode (uh_ser_len), and the IN bytes (FTDI: after two status bytes a packet) are
+ * parsed: a key up / down -> source 5, packet 0x09 | 0x90 << 8 | x << 16 | (y | 0x80 down) << 24; the size answer
+ * -> usb_host_mono. (As in FM-OS.) */
+static uint32_t usb_host_mono(uint32_t *w, uint32_t *h)   /* 1 FTDI, 2 CDC, 0 not a monome; its size (0 x 0 until it answered) */
+{
+    if (!uh.run || !uh.ser) return 0;
+    *w = uh.mono_w; *h = uh.mono_h;
+    return uh.ser;
+}
+static uint32_t uh_ser_len(uint32_t op) { return op == 0x18u ? 4u : op == 0x19u || op == 0x17u ? 2u : 1u; }
+/* (TIMER5) one byte from the grid: key up / down (0x20 / 0x21 x y), the size (0x03 x y); the query answer (0x00 s n)
+ * and anything else are read past */
+static void uh_ser_byte(uint8_t b)
+{
+    if (!uh.spn && b != 0x20u && b != 0x21u && b != 0x03u && b != 0x00u) return;
+    uh.sp[uh.spn++] = b;
+    if (uh.spn < 3u) return;
+    uh.spn = 0;
+    if (uh.sp[0] == 0x03u) { uh.mono_w = uh.sp[1]; uh.mono_h = uh.sp[2]; return; }
+    if (uh.sp[0] == 0x00u) return;
+    if (uh.sp[1] < 16u && uh.sp[2] < 16u) {
+        midi_enqueue(0x9009u | (uint32_t)uh.sp[1] << 16 | (uint32_t)(uh.sp[2] | (uh.sp[0] == 0x21u ? 0x80u : 0u)) << 24, 5u);
+        uh.events++;
+    }
+}
+
 static void uh_wait(uint32_t ms)                        /* main loop only */
 {
     uint32_t t = fm1_ms;
@@ -97,7 +128,7 @@ static int uh_csr0(uint32_t want_set, uint32_t want_clr)
 }
 
 /* One control transfer to `addr`: SETUP, the IN data stage if any, the status stage. Bytes read, or < 0.
- * Only requests without an OUT data stage (every one used here). */
+ * An OUT data stage (len, out, rt without the IN bit) only up to one packet: CDC SET_LINE_CODING (monome). */
 static int uh_ctl(uint8_t addr, uint8_t rt, uint8_t rq, uint16_t val, uint16_t idx, uint16_t len, uint8_t *out,
                   uint8_t mps)
 {
@@ -140,6 +171,14 @@ static int uh_ctl(uint8_t addr, uint8_t rt, uint8_t rq, uint16_t val, uint16_t i
         sie_wr(S_CSR0, 0x42u);                          /* status: StatusPkt | TxPktRdy (zero-length OUT) */
         r = uh_csr0(0, 0x02u);
     } else {
+        if (len && out) {                               /* an OUT data stage, one packet */
+            for (i = 0; i < len && i < 64u; i++) ep0buf[i] = out[i];
+            fm1_usb_ep0_send(ep0buf, len);
+            sie_wr(S_CSR0, 0x02u);                      /* TxPktRdy */
+            r = uh_csr0(0, 0x02u);
+            if (r < 0)
+                return r;
+        }
         sie_wr(S_CSR0, 0x60u);                          /* status: StatusPkt | ReqPkt (zero-length IN) */
         r = uh_csr0(0x01u, 0);
         if (r >= 0)
@@ -191,10 +230,22 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     }
     if (cls == 9u)                                      /* a hub */
         return depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : 0;
-    if (!uh_parse_midi(uh_cfg, total, m))
+    if (!uh_parse_midi(uh_cfg, total, m) && !uh_parse_serial(uh_cfg, total, vid, m))   /* (a monome grid: serial) */
         UH_NO(8, total);
     if ((r = uh_ctl(addr, 0x00, 9, m->cfg, 0, 0, 0, mps)) < 0)   /* SET_CONFIGURATION */
         UH_NO(9, r);
+    if (m->ser == 1u) {                                 /* (monome, FTDI) reset, 115200 8N1, no flow control, latency 1 ms */
+        static const uint16_t FT[6][2] = {{0, 0}, {3, 26}, {4, 8}, {2, 0}, {9, 1}, {1, 0x0303}};
+        uint32_t k;
+        for (k = 0; k < 6u; k++)
+            if ((r = uh_ctl(addr, 0x40, (uint8_t)FT[k][0], FT[k][1], 0, 0, 0, mps)) < 0)
+                UH_NO(11, r);
+    } else if (m->ser == 2u && m->ctl_if != 0xFFu) {    /* (monome, CDC) DTR + RTS, then 115200 8N1 (not every device wants it) */
+        static uint8_t LC[7] = {0x00, 0xC2, 0x01, 0x00, 0, 0, 8};
+        if ((r = uh_ctl(addr, 0x21, 0x22, 3, m->ctl_if, 0, 0, mps)) < 0)
+            UH_NO(11, r);
+        (void)uh_ctl(addr, 0x21, 0x20, 0, m->ctl_if, 7, LC, mps);
+    }
     if (m->alt && (r = uh_ctl(addr, 0x01, 11, m->alt, m->iface, 0, 0, mps)) < 0)   /* SET_INTERFACE */
         UH_NO(10, r);
     uh.d_step = 0;
@@ -279,6 +330,9 @@ static void uh_start_ep(const uh_midi_t *m)
     sie_wr(S_INDEX, 1);
     uh.in_ep = m->in_ep;
     uh.out_mps = (uint8_t)m->out_mps;
+    uh.ser = m->ser;
+    uh.mono_w = uh.mono_h = 0;
+    uh.spn = 0;
     uh.tx_count = uh.tx_errors = 0;
     uh.line_idle = 0;
     if (m->in_ep) {
@@ -502,6 +556,22 @@ static void uh_tx_poll(void)
         mo_r += uh.tx_count;
         uh.tx_count = uh.tx_errors = 0;
     }
+    if (uh.ser) {                                       /* (monome) serial messages, a word each */
+        uint32_t w = 0;
+        while (mo_r + w != mo_w) {
+            uint32_t p = midi_out_q[(mo_r + w) % MQ], l = uh_ser_len(p & 0xFFu), j;
+            if (n + l > uh.out_mps) break;
+            for (j = 0; j < l; j++) ep1tx[n + j] = (uint8_t)(p >> (8u * j));
+            n += l;
+            w++;
+        }
+        if (!w) return;
+        uh.tx_count = (uint8_t)w;
+        uh.tx_ms = fm1_ms;
+        fm1_usb_ep_send(1, ep1tx, n);
+        sie_wr(S_TXCSR1, 0x01u);
+        return;
+    }
     while (mo_r + n / 4u != mo_w && n + 4u <= uh.out_mps) {
         uint32_t p = midi_out_q[(mo_r + n / 4u) % MQ];
         ep1tx[n] = (uint8_t)p;
@@ -549,9 +619,12 @@ static void uh_poll(void)
             n = 64u;
         fm1_usb_rx_sync();
 #ifndef FELUCCA_LOADER
-        if (MQ - (mi_w - mi_r) < EP1_ROOM)
+        if (MQ - (mi_w - mi_r) < (uh.ser ? 22u : EP1_ROOM))
             return;                                     /* ring too full: the packet stays, retried next poll */
 #endif
+        if (uh.ser)                                     /* (monome) bytes; FTDI: two status bytes first */
+            for (i = uh.ser == 1u ? 2u : 0u; i < n; i++) uh_ser_byte(uh_rx[i]);
+        else
         for (i = 0; i + 3u < n; i += 4u) {
             uint32_t p = uh_midi_ok((uint32_t)uh_rx[i] | (uint32_t)uh_rx[i + 1] << 8 |
                                     (uint32_t)uh_rx[i + 2] << 16 | (uint32_t)uh_rx[i + 3] << 24);

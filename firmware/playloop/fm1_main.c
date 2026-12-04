@@ -735,6 +735,7 @@ static void ota_commit(const uint8_t *parm)
 /* SETUP > USB GRID asks, the main loop switches (after 20 ms). The pads come in through the MIDI input ring. */
 int plat_grid_state(void) { return !host_on ? 0 : usb_host_connected() ? 2 : 1; }
 static uint8_t grid_msg;                     /* the driver's last word: UH_MSG_* */
+static uint8_t mono_k, mono_w;               /* a monome grid on the port (pl_mono.h): 1 FTDI, 2 CDC; 8 / 16 columns, 0 until it answers */
 const char *plat_grid_detail(void)
 {
     if (!host_want) return "off";
@@ -742,6 +743,7 @@ const char *plat_grid_detail(void)
     if (usb_host_connected()) {
         static const char *const NAME[3] = {"Mini MK3", "Pro MK3", "X"};
         static char b[24];
+        if (mono_k) return mono_w >= 16 ? "monome 128" : mono_w ? "monome 64" : "monome";
         if (plat_grid_model() == 3) {            /* not a Launchpad: a pad controller (SMC-PAD and the like) */
             g_fmt(b, sizeof b, "pads %d:%d", (int)uh.vid, (int)uh.pid);
             return b;
@@ -759,6 +761,7 @@ const char *plat_grid_detail(void)
 int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown Novation), 1 Pro MK3, 2 Launchpad X,
                                               * 3 any other MIDI device: a pad controller (M-VAVE SMC-PAD) */
 {
+    if (mono_k) return 4;                    /* a monome grid: serial, whatever its vendor */
     if (uh.vid && uh.vid != 0x1235u) return 3;
     if (uh.vid == 0x1235u && uh.pid == 0x0123u) return 1;
     if (uh.vid == 0x1235u && uh.pid == 0x0103u) return 2;
@@ -771,6 +774,7 @@ const char *plat_grid_why(void)              /* the failed step, for a report: s
     g_fmt(b, sizeof b, "step %d r%d c%d m%d l%d", uh.d_step, uh.d_err, uh.d_cls, uh.d_mps0, uh.d_len);
     return b;
 }
+int plat_grid_cols(void) { return mono_k ? mono_w : 0; }
 int plat_grid_room(void) { return host_on && usb_host_connected() ? (int)midi_out_room() : 0; }
 void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) or a whole SysEx, to the port
                                               * that takes programmer mode: the MIDI port (Mini MK3 / X: cable 1,
@@ -778,6 +782,10 @@ void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) o
 {
     uint32_t cab = plat_grid_model() == 1 || plat_grid_model() == 3 ? 0x00u : 0x10u;
     if (!host_on) return;
+    if (mono_k) {                            /* a monome grid: a level set (0x18 x y level) as one serial word */
+        if (n == 4 && b[0] == 0x18u) (void)midi_out_try(0x18u | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24);
+        return;
+    }
     if (b[0] != 0xF0u) {
         (void)midi_out_try(cab | (uint32_t)(b[0] >> 4) | (uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24);
         return;
@@ -805,6 +813,15 @@ static void host_service(uint32_t m)
         }
     }
     usb_host_task(m);
+    {   /* a monome grid came or went: all dark, and ask its size */
+        uint32_t mw = 0, mh = 0, mk = host_on ? usb_host_mono(&mw, &mh) : 0;
+        if (mk != mono_k) {
+            mono_k = (uint8_t)mk;
+            mono_w = 0;
+            if (mk) { (void)midi_out_try(0x19u); (void)midi_out_try(0x05u); }
+        }
+        if (mono_k && !mono_w && mw) mono_w = (uint8_t)(mw >= 16u ? 16u : 8u);
+    }
     {
         uint32_t msg = usb_host_message();
         if (msg == UH_MSG_ON || msg == UH_MSG_OFF) grid_msg = 0;
@@ -822,6 +839,8 @@ static void host_service(uint32_t m)
             continue;
         }
         if (host_on && src == 1u) grid_event((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));
+        else if (host_on && src == 5u && mono_k)          /* a monome key: x, y (bit 7 down) */
+            grid_mono_key((int)((p >> 16) & 0xFFu), (int)((p >> 24) & 0x7Fu), (int)((p >> 31) & 1u));
     }
 }
 

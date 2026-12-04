@@ -1642,9 +1642,10 @@ static void draw_band_content(int kind, int y)
             g_text(b, BAND_X, y + 18, C_INK);
         } else if (U.page == PG_SETUP) {               /* SETUP at rest: who made it */
             if (SET.usb_only >= 3) {                   /* GRID: what the port sees, all the time */
-                g_fmt(b, sizeof b, "Launchpad: %s", plat_grid_detail());
+                g_fmt(b, sizeof b, "%s: %s", plat_grid_model() == 4 ? "Grid" : "Launchpad", plat_grid_detail());
                 g_text(b, BAND_X, y + 2, C_INK);
-                g_text(plat_grid_why()[0] ? plat_grid_why() : plat_grid_model() == 3 ? grid_pad_line() : "needs a powered hub", BAND_X, y + 18, C_INK);
+                g_text(plat_grid_why()[0] ? plat_grid_why() : plat_grid_model() == 3 ? grid_pad_line()
+                       : plat_grid_model() == 4 ? (plat_grid_cols() >= 16 ? "right half: morph, play, rec" : "play, rec: FM-1 keys") : "needs a powered hub", BAND_X, y + 18, C_INK);
             } else {
                 g_text("PlayLoop by Perplex On", BAND_X, y + 2, C_INK);
                 g_text("OCT- + OCT+: help, about", BAND_X, y + 18, C_INK);
