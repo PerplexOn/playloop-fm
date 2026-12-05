@@ -120,6 +120,12 @@ Keyboard: `1`–`8` and `Q`–`I` steps, `A S D F` tracks, `G H J K` sounds, `L`
 space PLAY, Enter REC, Shift = FX, `Z X C V B N M , .` pages, `9`/`0` OCT−/OCT+, arrows KNOB 1 / SELECT.
 (On a German keyboard the `Y` key replaces `Z`, and `Ö` / `Ä` replace `;` / `'`.)
 
+## Releases
+
+Signed releases are built by GitHub Actions from this repository (push a tag such as `v1.2.0`) and are
+listed on [The Firmware Hub](https://thefirmwarehub.com/), where they install in one click from Chrome or
+Edge over USB. The package identity carries the version (1.2.0 = `FM-1_97010200`), so players update in place.
+
 ## Building and installing the firmware
 
 See [BUILDING.md](BUILDING.md). Short version:

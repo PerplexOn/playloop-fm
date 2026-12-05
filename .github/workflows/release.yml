@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Signed release build for The Firmware Hub: push a tag like v1.2.0 and the signed .fwsc lands on the release.
+# Do not add or replace files on the release by hand afterwards (the hub checks the SHA-256 and the signature).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    with:
+      build: ./build.sh --release "${GITHUB_REF_NAME#v}"
+      packages: build/*.fwsc
