@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -63,39 +63,39 @@ kbd{font:600 12px/1 Inter,sans-serif;background:#26292d;border:1px solid #3a3e44
 </head>
 <body>
 <main>
-<header><h1>PlayLoop FM</h1><p>Die FM-1-Firmware im Browser: derselbe C-Code, nach WebAssembly übersetzt.</p></header>
+<header><h1>PlayLoop FM</h1><p>The FM-1 firmware in your browser: the same C code, compiled to WebAssembly.</p></header>
 <canvas id="big" width="240" height="240"></canvas>
 <div class="dev" id="dev">
-  <div id="power"><div><b>Einschalten</b><span>klicken zum Starten (mit Ton)</span></div></div>
+  <div id="power"><div><b>Power on</b><span>click to start (with sound)</span></div></div>
 </div>
-<div class="tools"><button id="reset" type="button">Neu starten</button><button id="wipe" type="button">Gespeicherte Songs löschen</button></div>
+<div class="tools"><button id="reset" type="button">Restart</button><button id="wipe" type="button">Delete saved songs</button></div>
 <section class="info">
   <div>
-    <h2>Am Gerät</h2>
+    <h2>On the device</h2>
     <dl>
-      <dt>Weiße Tasten</dt><dd>die 16 Steps: tippen setzt oder löscht eine Note, halten + Knopf drehen bearbeitet sie</dd>
-      <dt>K S H P</dt><dd>erste vier schwarze Tasten: Spur wählen und anhören; mit REC live einspielen</dd>
-      <dt>1 2 3 4</dt><dd>die vier Sounds der Spur (bei gehaltenen Steps: diesen Sound zuweisen)</dd>
-      <dt>M C U</dt><dd>Mute (M + Spur: diese Spur), C halten löscht, U rückgängig (halten: wiederholen)</dd>
-      <dt>KNOB 1–4</dt><dd>die vier Werte unten im Display</dd>
-      <dt>FX halten</dt><dd>weiße Tasten werden zu 16 Punch-in-Effekten</dd>
-      <dt>SELECT</dt><dd>Tempo · ALGORITHM: alle Sounds morphen · PRESETS: Sounds durchblättern</dd>
-      <dt>Seiten</dt><dd>HOME Steps, SCL Tonhöhe, LFO Groove, ENV Sound (nochmal: Würfeln), EDIT Synth, ARP Zufall, GLO Mix/Setup, SEQ Patterns/Song, SAVE Bibliothek (nochmal: speichern)</dd>
-      <dt>OCT− OCT+</dt><dd>Seite zurück / vor; beide zusammen: Hilfe</dd>
+      <dt>White keys</dt><dd>the 16 steps: tap to set or clear a note, hold + turn a knob to edit it</dd>
+      <dt>K S H P</dt><dd>first four black keys: select and audition a track; with REC, play live</dd>
+      <dt>1 2 3 4</dt><dd>the track's four sounds (with steps held: assign this sound to them)</dd>
+      <dt>M C U</dt><dd>Mute (M + track: that track), hold C to clear, U undo (hold: redo)</dd>
+      <dt>KNOB 1–4</dt><dd>the four values at the bottom of the display</dd>
+      <dt>Hold FX</dt><dd>white keys become 16 punch-in effects</dd>
+      <dt>SELECT</dt><dd>Tempo · ALGORITHM: morph all sounds · PRESETS: browse sounds</dd>
+      <dt>Pages</dt><dd>HOME steps, SCL pitch, LFO groove, ENV sound (again: dice), EDIT synth, ARP random, GLO mix/setup, SEQ patterns/song, SAVE library (again: save)</dd>
+      <dt>OCT− OCT+</dt><dd>previous / next page; both together: help</dd>
     </dl>
   </div>
   <div>
-    <h2>Computertastatur</h2>
+    <h2>Computer keyboard</h2>
     <dl>
-      <dt><kbd>1</kbd>…<kbd>8</kbd> <kbd>Q</kbd>…<kbd>I</kbd></dt><dd>Steps 1–8 und 9–16</dd>
-      <dt><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd></dt><dd>Spuren K S H P</dd>
-      <dt><kbd>G</kbd><kbd>H</kbd><kbd>J</kbd><kbd>K</kbd></dt><dd>Sounds 1–4 · <kbd>L</kbd> Mute · <kbd>Ö</kbd> Clear · <kbd>Ä</kbd> Undo</dd>
-      <dt><kbd>Space</kbd> <kbd>Enter</kbd></dt><dd>PLAY, REC · <kbd>Shift</kbd> gehalten: FX</dd>
+      <dt><kbd>1</kbd>…<kbd>8</kbd> <kbd>Q</kbd>…<kbd>I</kbd></dt><dd>steps 1–8 and 9–16</dd>
+      <dt><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd></dt><dd>tracks K S H P</dd>
+      <dt><kbd>G</kbd><kbd>H</kbd><kbd>J</kbd><kbd>K</kbd></dt><dd>sounds 1–4 · <kbd>L</kbd> Mute · <kbd>;</kbd> Clear · <kbd>'</kbd> Undo</dd>
+      <dt><kbd>Space</kbd> <kbd>Enter</kbd></dt><dd>PLAY, REC · hold <kbd>Shift</kbd>: FX</dd>
       <dt><kbd>Y</kbd>…<kbd>.</kbd></dt><dd>HOME SCL LFO ENV EDIT ARP SEQ GLO SAVE</dd>
       <dt><kbd>9</kbd> <kbd>0</kbd></dt><dd>OCT− OCT+</dd>
-      <dt>Knöpfe</dt><dd>Mausrad oder hoch/runter ziehen; Pfeile: KNOB 1 (↑↓) und SELECT (←→)</dd>
+      <dt>Knobs</dt><dd>mouse wheel or drag up/down; arrows: KNOB 1 (↑↓) and SELECT (←→)</dd>
     </dl>
-    <p style="margin-top:10px">Songs und eigene Sounds bleiben in diesem Browser gespeichert. Der Ton läuft mit 44,1 kHz über Web Audio; das echte FM-1 spielt dieselben Samples.</p>
+    <p style="margin-top:10px">Songs and custom sounds are stored in this browser. Audio runs at 44.1 kHz through Web Audio; the real FM-1 plays the same samples.</p>
   </div>
 </section>
 </main>
@@ -261,14 +261,14 @@ window.addEventListener('blur', () => { buttons = 0; keysDown = 0; document.quer
 
 document.getElementById('power').addEventListener('click', async (e) => {
   const p = e.currentTarget;
-  p.querySelector('b').textContent = 'Startet …';
-  try { await boot(); p.remove(); } catch (err) { p.querySelector('b').textContent = 'Start fehlgeschlagen'; p.querySelector('span').textContent = String(err); }
+  p.querySelector('b').textContent = 'Starting …';
+  try { await boot(); p.remove(); } catch (err) { p.querySelector('b').textContent = 'Start failed'; p.querySelector('span').textContent = String(err); }
 });
 document.getElementById('reset').addEventListener('click', () => { if (!W) return; saveFlash(); W.emu_init(ctx.sampleRate, now()); });
 document.getElementById('wipe').addEventListener('click', (e) => {
   try { localStorage.removeItem('playloop-fm-flash'); } catch (err) {}
   if (W) { W.emu_flash_blank(); W.emu_init(ctx.sampleRate, now()); }
-  e.currentTarget.textContent = 'Gelöscht';
+  e.currentTarget.textContent = 'Deleted';
 });
 }
 </script>

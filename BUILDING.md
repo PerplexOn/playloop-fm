@@ -1,59 +1,59 @@
-# PlayLoop FM bauen
+# Building PlayLoop FM
 
-## Was gebraucht wird
+## Requirements
 
-- Linux x86-64 (auf macOS laufen die Werkzeuge automatisch in einem `linux/amd64`-Docker-Container,
-  oder erzwingen mit `JIELI_DOCKER=1`)
-- Python 3.9+; für die USB-Installation zusätzlich `pip install mido python-rtmidi`
-- die JieLi-Toolchain (clang 4.0.1 für pi32v2): `tools/get_toolchain.sh` lädt sie nach `~/.jieli/toolchain`
-- das JieLi AC79 SDK (AC79NN_SDK_V1.2.1). Daraus kommen drei Dateien ins Paket: `uboot.boot`,
-  `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`. `firmware/bsp/tools/get_sdk.sh` holt es und prüft die Hashes.
+- Linux x86-64 (on macOS the tools run automatically in a `linux/amd64` Docker container,
+  or force it with `JIELI_DOCKER=1`)
+- Python 3.9+; for USB installation also `pip install mido python-rtmidi`
+- the JieLi toolchain (clang 4.0.1 for pi32v2): `tools/get_toolchain.sh` downloads it to `~/.jieli/toolchain`
+- the JieLi AC79 SDK (AC79NN_SDK_V1.2.1). Three files from it go into the package: `uboot.boot`,
+  `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`. `firmware/bsp/tools/get_sdk.sh` fetches it and checks the hashes.
 
-## Bauen
+## Build
 
 ```sh
 export JIELI_TOOLCHAIN=~/.jieli/toolchain
-export AC79_SDK=/pfad/zum/AC79NN_SDK_V1.2.1
-./build.sh                 # oder: python3 tools/build.py --release 1.0
+export AC79_SDK=/path/to/AC79NN_SDK_V1.2.1
+./build.sh                 # or: python3 tools/build.py --release 1.0
 ```
 
-Ergebnis in `build/`: `playloop.bin` (App), `loader/ota.bin` (Update-Loader aus Felucca) und
-`playloop.fwsc` (installierbares Paket, Kennung `FM-1_970`).
+Output in `build/`: `playloop.bin` (app), `loader/ota.bin` (update loader from Felucca) and
+`playloop.fwsc` (installable package, ID `FM-1_970`).
 
-Der Build prüft selbst: keine offenen Symbole (keine libm/compiler-rt), RAM- und Pool-Reserve,
-keine direkten Registerzugriffe im `app/`-Code. Compiler-Flags wie bei Felucca: `-mcpu=r3 -mfprev1
--ffp-contract=off`, nur einfache Genauigkeit.
+The build checks itself: no unresolved symbols (no libm/compiler-rt), RAM and pool headroom,
+no direct register access in the `app/` code. Compiler flags as in Felucca: `-mcpu=r3 -mfprev1
+-ffp-contract=off`, single precision only.
 
-## Installieren
+## Install
 
-FM-1 per USB anschließen, dann:
+Connect the FM-1 via USB, then:
 
 ```sh
 python3 tools/fm1_install.py build/playloop.fwsc
 ```
 
-Zurück zur Originalfirmware: `python3 tools/fm1_install.py FM-1.fwsc` mit der offiziellen V15/V16-Datei
-von M-VAVE. Wenn gar nichts mehr startet: `firmware/bsp/tools/fm1_rescue.sh`.
+Back to the original firmware: `python3 tools/fm1_install.py FM-1.fwsc` with the official V15/V16 file
+from M-VAVE. If nothing starts at all: `firmware/bsp/tools/fm1_rescue.sh`.
 
-## Ohne Gerät testen
+## Test without the device
 
 ```sh
-cd host && ./build.sh              # baut ./sim (clang, strenge Warnungen)
-./sim t_pages.txt                  # Screenshots aller Seiten nach out/
-./sim t_func.txt                   # Funktionstest: Steps, Undo, Pattern kopieren, Speichern
-cd ../web && ./build.sh            # WebAssembly-Kern für den Browser-Emulator
+cd host && ./build.sh              # builds ./sim (clang, strict warnings)
+./sim t_pages.txt                  # screenshots of all pages to out/
+./sim t_func.txt                   # functional test: steps, undo, copy pattern, save
+cd ../web && ./build.sh            # WebAssembly core for the browser emulator
 ```
 
-Simulator-Skripte: `wait MS`, `down/up/tap NAME`, `turn ENC N`, `pot 0..1023`, `shot NAME`,
+Simulator script commands: `wait MS`, `down/up/tap NAME`, `turn ENC N`, `pot 0..1023`, `shot NAME`,
 `wav NAME|off`, `flash save NAME`, `steps`, `stat`, `echo TEXT`.
 
-## Erste Tests auf dem Gerät
+## First tests on the device
 
-Dieser Stand wurde im Simulator und im Browser vollständig durchgespielt, aber noch nicht auf echter
-Hardware kompiliert. Beim ersten Flashen bitte prüfen:
+This version was played through completely in the simulator and in the browser, but has not yet been
+compiled for real hardware. When flashing it for the first time, please check:
 
-1. Intro läuft, Display-Farben stimmen (sonst unter GLO → Setup die Palette/Invertierung wechseln)
-2. Tasten und LEDs liegen richtig: weiße Taste 1 = Step 1, schwarze Taste ganz links = K
-3. Ton auf dem Kopfhörer und am USB-Audio, keine Aussetzer bei laufendem Hall und Echo
-4. Speichern (SAVE, SAVE) und nach dem Aus-/Einschalten wieder laden
-5. Encoder-Richtung von SELECT, ALGORITHM, PRESETS und KNOB 1–4
+1. The intro runs and the display colours are right (otherwise switch the palette/inversion under GLO → Setup)
+2. Keys and LEDs are in the right place: white key 1 = step 1, leftmost black key = K
+3. Sound on the headphones and over USB audio, no dropouts with reverb and echo running
+4. Saving (SAVE, SAVE) and loading again after power-cycling
+5. Encoder direction of SELECT, ALGORITHM, PRESETS and KNOB 1–4

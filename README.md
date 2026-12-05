@@ -1,162 +1,163 @@
 # PlayLoop FM
 
-PlayLoop, die Drum Machine für das Playdate, als eigenständige Firmware für den **M-VAVE FM-1** – gebaut auf
-der Basis von [Felucca](https://github.com/hugelton/Felucca) (Boot, Treiber, Flash, USB, OTA-Update-Einstieg).
-Vier Spuren × 16 Steps, 48 Factory-Sounds plus eigener Synth, 16 Punch-in-Effekte, Patterns, Song-Modus,
-Zufallsgenerator und eine Bibliothek mit 16 Songs im internen Flash.
+PlayLoop, the drum machine for the Playdate, as a standalone firmware for the **M-VAVE FM-1**, built on
+top of [Felucca](https://github.com/hugelton/Felucca) (boot, drivers, flash, USB, OTA update entry point).
+Four tracks × 16 steps, 48 factory sounds plus your own synth, 16 punch-in effects, patterns, song mode,
+a random generator and a library of 16 songs in the internal flash.
 
-Grafik: 1-Bit wie auf dem Playdate, neu gesetzt für das 240 × 240-Display des FM-1, mit wählbarer Farbpalette
-(Playdate, Paper, Night, Amber, Mint, Blueprint). Beim Einschalten läuft ein animiertes Intro: 16 Würfel fallen
-ins Raster, die Tasten-LEDs leuchten mit, der Playhead spielt die Melodie und die Sequenz startet von selbst.
+Graphics: 1-bit like on the Playdate, redrawn for the FM-1's 240 × 240 display, with a selectable colour palette
+(Playdate, Paper, Night, Amber, Mint, Blueprint). On power-up an animated intro plays: 16 dice fall into the
+grid, the key LEDs light up with them, the playhead plays the melody and the sequence starts by itself.
 
-## Bedienung
+## Operation
 
-Das Display ist so aufgeteilt, dass jede Spalte genau über ihrer Taste liegt: Die 16 Steps einer Spur stehen
-über den 16 weißen Tasten, die Knopf-Leiste unten zeigt, was KNOB 1–4 gerade tun.
+The display is laid out so that every column sits exactly above its key: the 16 steps of a track are above
+the 16 white keys, and the knob bar at the bottom shows what KNOB 1–4 currently do.
 
-| Bedienelement | Funktion |
+| Control | Function |
 |---|---|
-| Weiße Tasten | die 16 Steps: tippen = Note an/aus, halten + KNOB 1–4 = Lautstärke, Ratchet, Chance, Loops … bearbeiten |
-| Schwarze Tasten K S H P | Spur wählen und anhören; mit REC live einspielen (landet auf dem nächsten Step, eine Aufnahme = ein Undo) |
-| Schwarze Tasten 1 2 3 4 | Sound der Spur wählen (bei gehaltenen Steps: nur diesen Steps zuweisen) |
-| M (leuchtet schwach) | tippen: spielt → stumm → solo → spielt (M + Spurtaste: diese Spur stumm); leuchtet voll bei stumm oder solo |
-| C (leuchtet voll) | halten: aktuelle Seite löschen (Spur, Pattern, Effekt-Spur …); blinkt beim Löschen |
-| U (atmet) | Undo, halten = Redo |
-| SELECT | Tempo |
-| ALGORITHM | alle Sounds in Richtung ihrer Morph-Ziele überblenden |
-| PRESETS | durch die Sound-Bank blättern (Factory, dann eigene) |
-| OCT− / OCT+ | Seite zurück / vor; beide zusammen: Hilfe (4 Seiten) |
-| HOME halten | Seitenübersicht (4×4): SELECT wählt, HOME loslassen springt hin (oder eine weiße Taste) |
-| PLAY / REC | Start/Stop, Aufnahme |
-| FX gedrückt halten | weiße Tasten werden zu 16 Effekten – auf jeder Seite; KNOB 4 regelt die Stärke des gehaltenen Effekts |
+| White keys | the 16 steps: tap = note on/off, hold + KNOB 1–4 = edit volume, ratchet, chance, loops … |
+| Black keys K S H P | select and audition a track; with REC play live (lands on the next step, one recording = one undo) |
+| Black keys 1 2 3 4 | select the track's sound (with steps held: assign to those steps only) |
+| M (dimly lit) | tap: plays → mute → solo → plays (M + track key: mute that track); fully lit when muted or soloed |
+| C (fully lit) | hold: clear the current page (track, pattern, effect track …); blinks while clearing |
+| U (breathing) | undo, hold = redo |
+| SELECT | tempo |
+| ALGORITHM | blend all sounds towards their morph targets |
+| PRESETS | browse the sound bank (factory, then your own) |
+| OCT− / OCT+ | previous / next page; both together: help (4 pages) |
+| HOME held | page overview (4×4): SELECT chooses, releasing HOME jumps there (or press a white key) |
+| PLAY / REC | start/stop, record |
+| FX held | white keys become 16 effects, on any page; KNOB 4 sets the strength of the held effect |
 
-**Seiten:** HOME Steps (Lautstärke, Ratchet, Chance, Loops; nochmal HOME: Tracks – alle vier Spuren als Übersicht, KNOB 1–4 = Länge von K/S/H/P, weiße Taste = Ende der gewählten Spur, K/S/H/P halten + Knob = Tempo-Teiler) · SCL Tonhöhe · LFO Groove (Verzögerung, Pan,
-Notenlänge, Swing für den ganzen Song) · ENV Sound (nochmal ENV: würfeln – erst sanft,
-dann stärker) · EDIT Synth-Parameter (nochmal: nächste Spalte) · ARP Zufall (Stile: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage, footwork, ambient; tippen: Spur neu würfeln,
-halten: alles inklusive Kit) · FX Punch-in-Effekte · GLO Mix (nochmal: Setup: COLORS 7 Paletten (NIGHT, AMBER und je eine zu den FM-1-Gehäusefarben: TEAL, BLUE, LILAC, FLAME, BONE), je normal und invertiert · USB BOTH/ONLY/STEMS/GRID/DRUM (GRID: Pad-Controller spielt die Punch-ins; DRUM: die vier mittleren Pads spielen die Tracks K S / H P, mit Velocity; beide unteren Eck-Pads zusammen drücken wechselt live); monome grid (FTDI- und CDC-Modelle, 64 oder 128) direkt am FM-1-Port: GRID einstellen, es ist das linke 8×8 wie beim Launchpad, beim 128er in der rechten Hälfte Morph (Spalte 9) sowie Play und REC (oben) · LEDS · SYNC OFF/PULSE/PHONES: Pocket-Operator-Takt links, PHONES = nur mit Kopfhörer; MIDI IN, BT OUT, BT IN: siehe „Synchronisieren“) · SEQ Patterns (eins halten,
-anderes antippen = kopieren; nochmal: Song mit Pattern und Wiederholungen pro Position; auf der Song-Seite SEQ halten: Song füllen, SEQ = Patterns mit Noten, SAVE = alle 16) · SAVE Bibliothek (nochmal SAVE: speichern, Taste halten: laden).
+**Pages:** HOME steps (volume, ratchet, chance, loops; HOME again: Tracks, an overview of all four tracks, KNOB 1–4 = length of K/S/H/P, white key = end of the selected track, hold K/S/H/P + knob = tempo divider) · SCL pitch · LFO groove (delay, pan,
+note length, swing for the whole song) · ENV sound (ENV again: dice, gentle at first,
+then stronger) · EDIT synth parameters (again: next column) · ARP random (styles: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage, footwork, ambient; tap: re-roll the track,
+hold: everything including the kit) · FX punch-in effects · GLO mix (again: Setup: COLORS 7 palettes (NIGHT, AMBER and one for each FM-1 case colour: TEAL, BLUE, LILAC, FLAME, BONE), each normal and inverted · USB BOTH/ONLY/STEMS/GRID/DRUM (GRID: a pad controller plays the punch-ins; DRUM: the four middle pads play the tracks K S / H P, with velocity; pressing both lower corner pads together switches live); monome grid (FTDI and CDC models, 64 or 128) directly on the FM-1 port: set GRID, it is the left 8×8 as with the Launchpad, on the 128 the right half holds morph (column 9) plus play and REC (top) · LEDS · SYNC OFF/PULSE/PHONES: Pocket Operator clock on the left, PHONES = only with headphones; MIDI IN, BT OUT, BT IN: see “Syncing”) · SEQ patterns (hold one,
+tap another = copy; again: song with pattern and repeats per position; on the song page hold SEQ: fill song, SEQ = patterns with notes, SAVE = all 16) · SAVE library (SAVE again: save, hold a key: load).
 
-**Effekte (FX + weiße Taste):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
-RING, FM, PITCH, MORPH. Die Knöpfe verbiegen dabei die Effekte live; mit REC werden sie in die Effekt-Spur
-aufgenommen.
+**Effects (FX + white key):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
+RING, FM, PITCH, MORPH. The knobs bend the effects live; with REC they are recorded
+into the effect track.
 
-Jedes Pattern hat sein eigenes Kit: Würfelt man ein neues Pattern, bleiben die anderen, wie sie sind. Ein leeres
-Pattern übernimmt beim ersten Aufruf das Kit, das gerade spielt. Songs aus Version 1.0 werden beim Laden
-umgestellt (jedes Pattern bekommt eine Kopie des alten Kits).
+Every pattern has its own kit: rolling the dice on a new pattern leaves the others as they are. An empty
+pattern takes over the kit that is currently playing the first time you open it. Songs from version 1.0 are
+converted on load (every pattern gets a copy of the old kit).
 
-Gespeichert wird automatisch: 4 Sekunden nach der letzten Änderung landet der aktuelle Song im Autosave und
-wird beim nächsten Einschalten wieder geladen. Das gilt auch während der Song läuft: Dann schreibt der FM-1
-in kleinen Stücken zwischen zwei Audio-Blöcken und löscht nichts, der Ton läuft ungestört weiter (ein Song
-braucht dafür bis zu 1 Sekunde). Den Platz dafür bereitet er vor, während alles steht und 4 Sekunden lang
-nichts gedrückt wurde. Ist der vorbereitete Platz verbraucht, speichert er beim nächsten Stopp. Solange ein
-Rechner per USB-Audio aufnimmt, wartet das Speichern ebenfalls auf den Stopp.
+Saving is automatic: 4 seconds after the last change the current song lands in the autosave and
+is loaded again the next time you power on. This also works while the song is playing: the FM-1
+writes in small pieces between two audio blocks and erases nothing, so the sound keeps running undisturbed (a song
+needs up to 1 second for this). It prepares the space for it while everything is stopped and nothing has been
+pressed for 4 seconds. If the prepared space is used up, it saves at the next stop. While a
+computer is recording over USB audio, saving likewise waits for the stop.
 
-USB: Der FM-1 meldet sich als USB-Audio- und MIDI-Gerät an, am Mac und an iPhone / iPad (Kamera-Adapter oder
-USB-C). Die Bausteine stehen in der Reihenfolge, die auch Felucca 1.8 und die Originalfirmware nutzen: erst
-Audio, MIDI zuletzt.
+USB: the FM-1 shows up as a USB audio and MIDI device, on the Mac and on iPhone / iPad (camera adapter or
+USB-C). The building blocks are in the same order that Felucca 1.8 and the original firmware use: audio
+first, MIDI last.
 
-## Synchronisieren (neu in 1.2)
+## Syncing (new in 1.2)
 
-PlayLoop FM sendet jetzt **MIDI-Clock** (24 ppqn) mit Start/Stopp über USB, und kann einer fremden Clock folgen.
-Einstellung: GLO zweimal (Setup), KNOB 4 **SYNC**:
+PlayLoop FM now sends **MIDI clock** (24 ppqn) with start/stop over USB, and can follow an external clock.
+Setting: GLO twice (Setup), KNOB 4 **SYNC**:
 
-| SYNC | was passiert |
+| SYNC | what happens |
 | --- | --- |
-| OFF / PULSE / PHONES | wie bisher (Pocket-Operator-Takt); MIDI-Clock geht über USB raus |
-| **MIDI IN** | folgt einer Clock über USB: Start, Stopp und Tempo kommen von außen |
-| **BT OUT** | (Bluetooth-Build) verbindet sich mit dem anderen FM-1 und schickt ihm die Clock: PlayLoop führt |
-| **BT IN** | (Bluetooth-Build) verbindet sich mit dem anderen FM-1 und folgt seiner Clock |
+| OFF / PULSE / PHONES | as before (Pocket Operator clock); MIDI clock goes out over USB |
+| **MIDI IN** | follows a clock over USB: start, stop and tempo come from outside |
+| **BT OUT** | (Bluetooth build) connects to the other FM-1 and sends it the clock: PlayLoop leads |
+| **BT IN** | (Bluetooth build) connects to the other FM-1 and follows its clock |
 
-- Bei MIDI IN / BT IN wird nur die Lage der Steps nachgeführt, der Klang nie gedehnt. Das Tempo misst PlayLoop
-  über etwa einen Schlag (wie FOMAJAMs `clock.c`), ein kleiner Regelkreis hält die Steps auf der fremden Clock;
-  so stört das stoßweise Eintreffen über Bluetooth nicht. Kommt 1 s keine Clock, läuft er im letzten Tempo weiter.
-  Kopfzeile und Setup zeigen dann das fremde Tempo. Continue startet von vorn.
-- Bei MIDI IN / BT IN sendet PlayLoop selbst keine Clock (keine Schleifen).
-- Mit **FM-OS** (ab 0.13): FM-OS bleibt das Bluetooth-MIDI-Gerät, PlayLoop verbindet sich von selbst mit dem
-  nächsten Gerät namens „FM-OS…“ (oder „FOMAJAM…“) und verbindet sich nach einem Abbruch neu. PlayLoop führt:
-  PlayLoop BT OUT, FM-OS SYNC EXT (HOME + weiß 14). FM-OS führt: PlayLoop BT IN, FM-OS SYNC INT.
-  Bluetooth an FM-OS muss an sein (HOME + weiß 16). Solange PlayLoop verbunden ist, belegt es den Bluetooth-Platz
-  von FM-OS (ein iPad kann dann nicht gleichzeitig verbinden).
-- Per USB-Kabel: FM-OS im Hub-Modus (GRID hub) mit PlayLoop als MIDI-Gerät am Hub, PlayLoop auf MIDI IN.
+- With MIDI IN / BT IN only the position of the steps is tracked; the sound is never stretched. PlayLoop measures
+  the tempo over about one beat (like FOMAJAM's `clock.c`), and a small control loop keeps the steps on the external clock,
+  so bursty arrival over Bluetooth does no harm. If no clock arrives for 1 s, it keeps running at the last tempo.
+  The header and Setup then show the external tempo. Continue starts from the beginning.
+- With MIDI IN / BT IN, PlayLoop does not send a clock itself (no loops).
+- With **FM-OS** (0.13 and later): FM-OS stays the Bluetooth MIDI device, PlayLoop connects by itself to the
+  nearest device named “FM-OS…” (or “FOMAJAM…”) and reconnects after a drop. PlayLoop leads:
+  PlayLoop BT OUT, FM-OS SYNC EXT (HOME + white 14). FM-OS leads: PlayLoop BT IN, FM-OS SYNC INT.
+  Bluetooth on FM-OS must be on (HOME + white 16). While PlayLoop is connected it occupies FM-OS's Bluetooth slot
+  (an iPad cannot connect at the same time then).
+- Over a USB cable: FM-OS in hub mode (GRID hub) with PlayLoop as a MIDI device on the hub, PlayLoop on MIDI IN.
 
-**Bluetooth-Build** (`playloop-bt.fwsc`): alles wie im normalen Build, kein Klang und keine Funktion fehlt. Der
-Bluetooth-Teil (`firmware/ble/`) ist Hortators BLE-MIDI von **DEADACTIVE** ([Hortator](https://github.com/DeadActive/hortator)),
-wie [ORBIT](https://github.com/dspaudio/orbit) 0.10.B (dspaudio) ihn portiert hat und FM-OS ihn nutzt, hier mit
-Hortators Central-Rolle (PlayLoop verbindet sich selbst). Sein Speicher liegt dort, wo PlayLoop keinen braucht
-(`firmware/app_ble.ld`: hinter dem RAM-Code und im NOINIT-Bereich); RAM und Pool sind gleich groß wie im normalen
-Build. Die Funk-Kalibrierung sucht er bei jedem Start im Flash, sonst nimmt er Ersatzwerte. Bauen:
+**Bluetooth build** (`playloop-bt.fwsc`): everything as in the normal build, no sound and no feature is missing. The
+Bluetooth part (`firmware/ble/`) is Hortator's BLE MIDI by **DEADACTIVE** ([Hortator](https://github.com/DeadActive/hortator)),
+as ported by [ORBIT](https://github.com/dspaudio/orbit) 0.10.B (dspaudio) and used by FM-OS, here with
+Hortator's central role (PlayLoop connects by itself). Its memory sits where PlayLoop needs none
+(`firmware/app_ble.ld`: behind the RAM code and in the NOINIT area); RAM and pool are the same size as in the normal
+build. It looks for the radio calibration in the flash on every start, otherwise it uses fallback values. To build:
 `tools/ci_fetch_bt_sdk.sh ~/.jieli/ac79-bt-sdk`, `export AC79_BT_SDK=~/.jieli/ac79-bt-sdk`, `python3 tools/build.py --ble`.
 
-Simulator: `xclock BPM [bt]`, `xstart`, `xstop`, `xcheck`, `midiclk`, `bt 1`; Test `t_sync.txt`.
+Simulator: `xclock BPM [bt]`, `xstart`, `xstop`, `xcheck`, `midiclk`, `bt 1`; test `t_sync.txt`.
 
-## Neu in 1.1 (aus PlayLoop 1.1 für das Playdate)
+## New in 1.1 (from PlayLoop 1.1 for the Playdate)
 
-- **Spew** ersetzt Gate: ein kurzes Feedback-Delay im Stil von Dedalus, jeder Schlag würfelt eine neue
-  Schleifenlänge (5–15 ms); der Knopf stellt das Feedback (0–125 %)
-- **Ratchets** pro Step (1, 2, 3, 4 oder 6 Schläge), **Swing** für den ganzen Groove (50–75 %)
-- **Solo**, **Wiederholungen** pro Song-Position (bis 8), **Kit pro Pattern**
-- neuer Zufalls-Stil **Clicks** (Clicks & Cuts), Ratchets in Break, Glitch, IDM, Trap und Clicks; Kick-Ausklang
-  passt in Hip-Hop, Trap und Clicks in die Lücke bis zum nächsten Kick
-- Sicherheitsnetz in der Engine: ungültige Werte (NaN) setzen den Klang in einem Block zurück statt ihn stumm
-  zu lassen
-- Oberfläche überarbeitet: Beschriftungen in normaler Schreibweise, Werte passen in ihre Felder, keine Texte
-  mehr übereinander (z. B. im Morph-Fenster), Tempo-Fenster zeigt den Swing
+- **Spew** replaces Gate: a short feedback delay in the style of Dedalus, every beat rolls a new
+  loop length (5–15 ms); the knob sets the feedback (0–125 %)
+- **Ratchets** per step (1, 2, 3, 4 or 6 hits), **swing** for the whole groove (50–75 %)
+- **Solo**, **repeats** per song position (up to 8), **kit per pattern**
+- new random style **Clicks** (clicks & cuts), ratchets in Break, Glitch, IDM, Trap and Clicks; the kick tail
+  in Hip-Hop, Trap and Clicks fits into the gap before the next kick
+- safety net in the engine: invalid values (NaN) reset the sound within one block instead of leaving it
+  silent
+- reworked interface: labels in normal capitalisation, values fit their fields, no more overlapping
+  text (e.g. in the morph window), the tempo window shows the swing
 
-## Klang – was gegenüber dem Playdate besser ist
+## Sound: what is better than on the Playdate
 
-- alle Stimmen laufen mit voller Abtastrate (44,1 kHz), Sägezahn bandbegrenzt (PolyBLEP), weiche 3-ms-Übergänge
-  beim Neuanschlag statt Klicks
-- neuer Stereo-Hall: 4-Linien-FDN mit Diffusion und Low-Cut, dichter und ohne metallisches Flattern
-- Echo als Ping-Pong aus einer Delay-Line, Tape-Effekt mit Hermite-Interpolation (kein Zipper)
-- Stereo-Capture für REP/ROLL/REV, Rauschpegel an die volle Rate angeglichen
-- Ausgabe 24 Bit über I²S, zusätzlich als USB-Audio-Interface (UAC) am Rechner; Setup > USB ONLY schaltet
-  Lautsprecher und Kopfhörer stumm, solange der Rechner über USB aufnimmt
+- all voices run at the full sample rate (44.1 kHz), band-limited sawtooth (PolyBLEP), soft 3 ms transitions
+  on retrigger instead of clicks
+- new stereo reverb: 4-line FDN with diffusion and low-cut, denser and without metallic flutter
+- ping-pong echo from a single delay line, tape effect with Hermite interpolation (no zipper noise)
+- stereo capture for REP/ROLL/REV, noise level matched to the full rate
+- 24-bit output over I²S, plus USB audio interface (UAC) to the computer; Setup > USB ONLY mutes
+  speaker and headphones while the computer is recording over USB
 
-## Browser-Emulator
+## Browser emulator
 
-`web/` enthält denselben App-Code als WebAssembly mit nachgebautem FM-1-Panel (Maus, Touch, Tastatur,
-LEDs, Web Audio, Speicher im Browser). Starten:
+`web/` contains the same app code as WebAssembly with a rebuilt FM-1 panel (mouse, touch, keyboard,
+LEDs, Web Audio, storage in the browser). To start it:
 
 ```sh
 cd web && python3 -m http.server 8000
-# dann http://localhost:8000 öffnen und auf „Einschalten“ klicken
+# then open http://localhost:8000 and click "Power on"
 ```
 
-Tastatur: `1`–`8` und `Q`–`I` Steps, `A S D F` Spuren, `G H J K` Sounds, `L` Mute, `Ö` Clear, `Ä` Undo,
-Leertaste PLAY, Enter REC, Shift = FX, `Y X C V B N M , .` Seiten, `9`/`0` OCT−/OCT+, Pfeile KNOB 1 / SELECT.
+Keyboard: `1`–`8` and `Q`–`I` steps, `A S D F` tracks, `G H J K` sounds, `L` mute, `;` clear, `'` undo,
+space PLAY, Enter REC, Shift = FX, `Z X C V B N M , .` pages, `9`/`0` OCT−/OCT+, arrows KNOB 1 / SELECT.
+(On a German keyboard the `Y` key replaces `Z`, and `Ö` / `Ä` replace `;` / `'`.)
 
-## Firmware bauen und installieren
+## Building and installing the firmware
 
-Siehe [BUILDING.md](BUILDING.md). Kurzfassung:
+See [BUILDING.md](BUILDING.md). Short version:
 
 ```sh
-tools/get_toolchain.sh                  # JieLi-Toolchain nach ~/.jieli
+tools/get_toolchain.sh                  # JieLi toolchain to ~/.jieli
 export JIELI_TOOLCHAIN=~/.jieli/toolchain
-export AC79_SDK=/pfad/zum/AC79NN_SDK_V1.2.1
+export AC79_SDK=/path/to/AC79NN_SDK_V1.2.1
 ./build.sh                              # → build/playloop.fwsc
 python3 tools/fm1_install.py build/playloop.fwsc
 ```
 
-Zurück zur Original-Firmware: das offizielle `FM-1.fwsc` (V15/V16) von M-VAVE mit demselben Installer
-oder über den Felucca-Web-Installer aufspielen. Notfall: OCT− und OCT+ beim Einschalten 5 Sekunden halten
-startet den Update-Modus (UBOOT); nach zwei fehlgeschlagenen Starts geht das Gerät dort von selbst hin.
+Back to the original firmware: flash the official `FM-1.fwsc` (V15/V16) from M-VAVE with the same installer
+or through the Felucca web installer. Emergency: holding OCT− and OCT+ for 5 seconds while powering on
+starts update mode (UBOOT); after two failed starts the device goes there by itself.
 
-## Aufbau
+## Layout
 
-| Ordner | Inhalt |
+| Folder | Contents |
 |---|---|
-| `app/` | plattformunabhängiger C-Code: Audio-Engine, Sequencer, UI, Grafik, Speicher, Intro |
-| `firmware/playloop/` | FM-1-Plattform: Audio-/Timer-Interrupts, Display-Treiber, LEDs, Tasten, Flash, OTA |
-| `firmware/bsp/`, `firmware/loader/` | aus Felucca/felucca-bsp übernommen |
-| `host/` | Simulator für den Rechner (Skripte, Screenshots, WAV-Ausgabe), Engine-Vergleich mit dem Original |
-| `web/` | Browser-Emulator (WebAssembly) |
-| `tools/` | Build, Paketierung, USB-Installer, Font-Generator |
+| `app/` | platform-independent C code: audio engine, sequencer, UI, graphics, storage, intro |
+| `firmware/playloop/` | FM-1 platform: audio/timer interrupts, display driver, LEDs, keys, flash, OTA |
+| `firmware/bsp/`, `firmware/loader/` | taken over from Felucca/felucca-bsp |
+| `host/` | simulator for the computer (scripts, screenshots, WAV output), engine comparison with the original |
+| `web/` | browser emulator (WebAssembly) |
+| `tools/` | build, packaging, USB installer, font generator |
 
-## Lizenz und Credits
+## License and credits
 
-GPL-3.0-only (siehe `LICENSE`).
+GPL-3.0-only (see `LICENSE`).
 
-- PlayLoop für Playdate: Perplex On – Original-Sounds, Sequencer-Konzept und Gestaltung
-- Felucca und felucca-bsp: Leo Kuroshita (@kurogedelic), Hügelton Instruments – Boot, Treiber, Build- und
-  Installationswerkzeuge; Lizenzhinweise in `firmware/bsp/LICENSING.md` und `NOTICE`
-- Schrift Roobert (Playdate-Version): Panic Inc., CC BY 4.0
+- PlayLoop for Playdate: Perplex On – original sounds, sequencer concept and design
+- Felucca and felucca-bsp: Leo Kuroshita (@kurogedelic), Hügelton Instruments – boot, drivers, build and
+  installation tools; licence notes in `firmware/bsp/LICENSING.md` and `NOTICE`
+- Roobert font (Playdate version): Panic Inc., CC BY 4.0
