@@ -1,6 +1,6 @@
 {
   "verify": "hub-1b6a7446",
-  "displayname": "PlayLoop FM",
+  "display name": "PlayLoop FM",
   "author": "Perplex On",
   "what": "A drum machine with 4 tracks of 16 steps, 48 built-in sounds, 16 punch-in effects, patterns, song mode and a random pattern generator. Ported from the Playdate. USB audio and MIDI, MIDI clock sync, Launchpad and monome grid support.",
   "kinds": "drums",
