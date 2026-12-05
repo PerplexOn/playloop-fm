@@ -11,6 +11,8 @@ grid, the key LEDs light up with them, the playhead plays the melody and the seq
 
 ## Operation
 
+The short manual (HTML and PDF) lives on the mirror page: [PerplexOn/fm1-mirror](https://github.com/PerplexOn/fm1-mirror).
+
 The display is laid out so that every column sits exactly above its key: the 16 steps of a track are above
 the 16 white keys, and the knob bar at the bottom shows what KNOB 1–4 currently do.
 
