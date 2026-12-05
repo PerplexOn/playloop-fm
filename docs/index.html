@@ -38,7 +38,7 @@
   #act { place-self: center; display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 3vmin, 28px);
     max-width: 100%; }
   #hinttext { margin: 0; min-height: 30px; }
-  #more { display: flex; gap: 12px; }
+  #more { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   a.slab { display: inline-block; padding: 11px 14px; color: var(--k); box-shadow: inset 0 0 0 4px var(--k); line-height: 0;
     clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
   a.slab:hover, a.slab:focus-visible { background: var(--k); color: var(--y); outline: none; }
@@ -107,6 +107,9 @@
   .fx li small { display: block; font-weight: 400; font-size: 12px; letter-spacing: 0; }
   .note { font-size: 15px; }
   #manual footer { border-top: 8px solid var(--k); padding-top: 14px; font-size: 14px; }
+  #manual .pdfend { margin: 28px 0 0; }
+  #manual a.slab { text-decoration: none; }
+  #manual a.slab:hover, #manual a.slab:focus-visible { color: var(--y); }
   #manual a { color: var(--k); text-underline-offset: 3px; text-decoration-thickness: 2px; }
   #manual a:focus-visible { outline: 3px solid var(--k); outline-offset: 3px; }
   .printhead { display: none; }
@@ -131,7 +134,7 @@
     #panel { margin-bottom: 10px; }
     .printhead { display: block; margin: 0 0 10px; line-height: 0; }
     .printhead svg { height: 30px; width: auto; }
-    .pdf { display: none; }
+    .pdf, .pdfend { display: none; }
     #m-title { display: none; }
   }
 </style>
@@ -148,7 +151,8 @@
     <p id="hinttext" aria-live="polite"></p>
     <nav id="more" aria-label="Manual">
       <a class="slab" href="#manual" data-caps="MANUAL">Manual</a>
-      <a class="slab" href="playloop-fm-manual.pdf" data-caps="PDF" download>PDF</a>
+      <a class="slab" href="https://thefirmwarehub.com/firmware/playloopfm/" data-caps="FIRMWARE HUB">Firmware Hub</a>
+      <a class="slab" href="https://github.com/PerplexOn/playloop-fm" data-caps="GITHUB">GitHub</a>
     </nav>
   </div>
   <p id="credit" aria-label="Font Roobert by Panic, CC BY 4.0"></p>
@@ -307,6 +311,7 @@
       CC BY 4.0. Free software under GPL-3.0.
       <a href="http://playloop.perplexon.com/">playloop.perplexon.com</a></p>
   </footer>
+  <p class="pdfend"><a class="slab" href="playloop-fm-manual.pdf" data-caps="PDF" download>PDF</a></p>
 </article>
 <div id="bar">
   <div id="status" aria-live="polite"></div>
@@ -601,7 +606,7 @@ if (typeof document !== "undefined") {
     else el.innerHTML = svg + `<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${el.textContent}</span>`;
   }
   document.querySelectorAll("#manual h2[data-caps], #manual .printhead").forEach((el) => capsInto(el, 6, false));
-  document.querySelectorAll("#more a[data-caps]").forEach((el) => capsInto(el, 3, true));
+  document.querySelectorAll("a.slab[data-caps]").forEach((el) => capsInto(el, 3, true));
 
   (function panel() {
     const Y = "#FFC500", K = "#000";
