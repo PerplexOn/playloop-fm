@@ -1,9 +1,8 @@
 {
-  "verify": "hub-1b6a7446",
   "author": "Perplex On",
   "what": "A drum machine with 4 tracks of 16 steps, 48 built-in sounds, 16 punch-in effects, patterns, song mode and a random pattern generator. Ported from the Playdate. USB audio and MIDI, MIDI clock sync, Launchpad and monome grid support.",
   "kinds": "drums",
   "image": "assets/hub-image.png",
   "color": "#FFC833",
-  "cheat": "http://playloop.perplexon.com/"
+  "verify": "hub-1b6a7446"
 }
