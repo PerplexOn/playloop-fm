@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Signed release build for The Firmware Hub: push a tag like v1.2.0 and the signed .fwsc lands on the release.
-# Do not add or replace files on the release by hand afterwards (the hub checks the SHA-256 and the signature).
+# Release: push a tag like v1.2.0 and the installable playloop-1.2.0.fwsc is built here and attached to a GitHub release
+# (The Firmware Hub picks up the newest release with a .fwsc). The build is attested (GitHub build provenance).
 name: Release
 on:
   push:
@@ -11,7 +11,34 @@ permissions:
   attestations: write
 jobs:
   release:
-    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
-    with:
-      build: ./build.sh --release "${GITHUB_REF_NAME#v}"
-      packages: build/*.fwsc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Host simulator tests
+        run: |
+          cd host && ./build.sh
+          for t in t_func t_save0 t_load t_pages t_grid t_pads t_evsave t_songfill t_styles t_tracks t_drum t_sync t_mono; do ./sim $t.txt /tmp/o_$t > /dev/null; done
+      - name: JieLi toolchain and AC79 SDK (cached)
+        uses: actions/cache@v5
+        with:
+          path: ~/.jieli
+          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'tools/ci_fetch_sdk.sh') }}
+      - name: Fetch toolchain and SDK
+        run: |
+          sudo apt-get install -y -q libtinfo5 libncurses5 || true
+          [ -e ~/.jieli/toolchain ] || tools/get_toolchain.sh
+          tools/ci_fetch_sdk.sh ~/.jieli/ac79-sdk
+      - name: Build the release
+        run: |
+          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
+          ./build.sh --release "${GITHUB_REF_NAME#v}"
+          ls -la build
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: build/playloop-*.fwsc
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/playloop-"${GITHUB_REF_NAME#v}".fwsc \
+            --title "PlayLoop FM ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
