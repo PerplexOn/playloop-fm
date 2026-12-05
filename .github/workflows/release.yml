@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Release: push a tag like v1.2.0 and the installable playloop-1.2.0.fwsc is built here and attached to a GitHub release
+# Release: run this workflow by hand (Actions > Release > Run workflow, version 1.2.0) or push a tag like v1.2.0; the installable playloop-1.2.0.fwsc is built here and attached to a GitHub release
 # (The Firmware Hub picks up the newest release with a .fwsc). The build is attested (GitHub build provenance).
 name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 1.2.0 (the tag v1.2.0 is created on this commit)"
+        required: true
 permissions:
   contents: write
   id-token: write
   attestations: write
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -31,7 +38,7 @@ jobs:
       - name: Build the release
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
-          ./build.sh --release "${GITHUB_REF_NAME#v}"
+          ./build.sh --release "${VERSION#v}"
           ls -la build
       - uses: actions/attest-build-provenance@v2
         with:
@@ -40,5 +47,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/playloop-"${GITHUB_REF_NAME#v}".fwsc \
-            --title "PlayLoop FM ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+          V="${VERSION#v}"
+          gh release create "v$V" build/playloop-"$V".fwsc --target "$GITHUB_SHA" \
+            --title "PlayLoop FM $V" --generate-notes
