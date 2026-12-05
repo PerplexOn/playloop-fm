@@ -12,7 +12,7 @@ grid, the key LEDs light up with them, the playhead plays the melody and the seq
 ## Operation
 
 The short manual and the mirror page (the FM-1's screen big on an iPad or computer, over USB) are in
-[`docs/`](docs/index.html), published with GitHub Pages; the manual is also a PDF:
+[`docs/`](docs/index.html), online at [playloop.perplexon.com](http://playloop.perplexon.com/); the manual is also a PDF:
 [`docs/playloop-fm-manual.pdf`](docs/playloop-fm-manual.pdf).
 
 The display is laid out so that every column sits exactly above its key: the 16 steps of a track are above
