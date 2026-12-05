@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#FFC500">
+<title>PlayLoop FM: mirror and manual</title>
+<meta name="description" content="Mirror the M-VAVE FM-1 screen over USB, and the PlayLoop FM manual.">
+<style>
+  /* PlayLoop FM: one bit, two inks. Playdate yellow paper, black ink, nothing in between but a dither.
+   * Every letter is the FM-1's own: its block caps for the big words, Roobert (Panic, from the Playdate SDK)
+   * for the small ones, drawn pixel by pixel. */
+  :root { --y: #FFC500; --k: #000; --pad: clamp(18px, 4.5vmin, 48px); color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--y); color: var(--k); }
+  body { overflow-x: hidden; -webkit-tap-highlight-color: transparent;
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  body.live { background: var(--k); overflow: hidden; height: 100%; }
+  #intro, #bar { -webkit-user-select: none; user-select: none; }
+  ::selection { background: var(--k); color: var(--y); }
+  svg.px { display: block; shape-rendering: crispEdges; fill: currentColor; overflow: visible; }
+  .dither { background: var(--y) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='2' height='2'/%3E%3Crect x='2' y='2' width='2' height='2'/%3E%3C/svg%3E") 0 0 / 4px 4px; }
+
+  /* ---- the start: the name, as big as the screen allows; the step row; one button */
+  #intro { position: relative; min-height: 100svh; display: grid; gap: var(--pad);
+    padding: max(var(--pad), env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right))
+             max(var(--pad), env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left));
+    grid-template-rows: auto 1fr; align-items: start; }
+  body.live #intro { display: none; }
+  .mark { width: min(100%, calc(56svh * 15 / 17)); display: flex; flex-direction: column;
+    gap: calc(min(100vw, 56svh * 15 / 17) / 15 * .9); }
+  h1 { margin: 0; }
+  h1 svg { width: 100%; height: auto; }
+  #steps { display: grid; grid-template-columns: repeat(16, 1fr); column-gap: 1.6%; padding: 0; margin: 0; list-style: none; }
+  #steps li { aspect-ratio: 1; border: clamp(2px, .55vmin, 5px) solid var(--k); }
+  #steps li.on { background: var(--k); }
+  #act { place-self: center; display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 3vmin, 28px);
+    max-width: 100%; }
+  #hinttext { margin: 0; min-height: 30px; }
+  #more { display: flex; gap: 12px; }
+  a.slab { display: inline-block; padding: 11px 14px; color: var(--k); box-shadow: inset 0 0 0 4px var(--k); line-height: 0;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+  a.slab:hover, a.slab:focus-visible { background: var(--k); color: var(--y); outline: none; }
+  #credit { position: absolute; right: max(var(--pad), env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); margin: 0; opacity: 1; }
+  @media (min-aspect-ratio: 5/4) {
+    #intro { grid-template-columns: auto 1fr; grid-template-rows: 1fr; align-items: center; }
+    .mark { width: min(56vw, calc((100svh - 2 * var(--pad)) * .86 * 15 / 17));
+      gap: calc(min(56vw, (100svh - 2 * var(--pad)) * .86 * 15 / 17) / 15 * .9); }
+  }
+
+  /* ---- buttons: black slabs with the FM-1's notched corner */
+  button { font: inherit; color: var(--y); background: var(--k); border: 0; margin: 0; cursor: pointer;
+    clip-path: polygon(0 0, calc(100% - var(--n)) 0, 100% var(--n), 100% 100%, 0 100%); --n: 14px;
+    touch-action: manipulation; }
+  button:focus-visible { outline: 4px solid var(--k); outline-offset: 5px; clip-path: none; }
+  #connect { --n: clamp(16px, 3.4vmin, 28px); padding: clamp(20px, 3.6vmin, 30px) clamp(30px, 5.4vmin, 48px); }
+  #connect:active, #connect.busy { color: var(--k); }
+  #connect:active { background: var(--y); box-shadow: inset 0 0 0 5px var(--k); }
+  #connect.busy { background: var(--y); box-shadow: inset 0 0 0 5px var(--k); cursor: progress; }
+  @media (hover: hover) { #connect:hover { color: var(--k); background: var(--y); box-shadow: inset 0 0 0 5px var(--k); } }
+
+  /* ---- live: the FM-1's screen, and a bar under it */
+  #screen { position: fixed; inset: 0; margin: auto; width: min(100vw, 100svh); height: min(100vw, 100svh);
+    image-rendering: pixelated; image-rendering: crisp-edges; display: none; touch-action: manipulation; }
+  body.live #screen { display: block; }
+  body.touch #screen { touch-action: none; -webkit-touch-callout: none; }
+  body.soft #screen { image-rendering: auto; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
+    padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: var(--k); color: var(--y); box-shadow: 0 -2px 0 var(--y); transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+  body.live #bar { display: flex; }
+  body.hide #bar { transform: translateY(calc(100% + 4px)); pointer-events: none; }
+  #status { flex: 1; min-width: 0; overflow: hidden; }
+  #bar button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
+  #bar button:active { background: var(--k); color: var(--y); box-shadow: inset 0 0 0 3px var(--y); }
+  #bar button[aria-pressed="false"] { box-shadow: inset 0 0 0 3px var(--y); background: var(--k); color: var(--y); }
+  @media (prefers-reduced-motion: reduce) { #bar { transition: none; } }
+
+  /* ---- the manual: the same two inks; titles in the FM-1's block caps, the rest plain and short */
+  body.live #manual { display: none; }
+  #manual { max-width: 1080px; margin: 0 auto; padding: 0 var(--pad) calc(var(--pad) * 2); }
+  #manual section { border-top: 8px solid var(--k); padding: 22px 0 30px; }
+  #manual h2 { margin: 0 0 18px; line-height: 0; }
+  #manual h2 svg { height: 30px; width: auto; }
+  #manual h3 { font-size: 17px; margin: 18px 0 6px; }
+  #manual p { margin: 0 0 10px; max-width: 68ch; }
+  #manual .lead { font-size: 20px; line-height: 1.4; max-width: 60ch; }
+  #manual .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 40px; align-items: start; }
+  #manual table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  #manual th { text-align: left; font-size: 12px; letter-spacing: .08em; padding: 0 10px 6px 0; }
+  #manual td { border-top: 2px solid var(--k); padding: 7px 10px 7px 0; vertical-align: top; }
+  #manual td:first-child { white-space: nowrap; width: 1%; }
+  #manual ol { margin: 0; padding: 0; list-style: none; counter-reset: n; max-width: 68ch; }
+  #manual ol li { counter-increment: n; position: relative; padding: 1px 0 10px 44px; }
+  #manual ol li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 30px; height: 26px;
+    background: var(--k); color: var(--y); font-weight: 700; text-align: center; line-height: 26px;
+    clip-path: polygon(0 0, 22px 0, 100% 8px, 100% 100%, 0 100%); }
+  kbd { font: inherit; font-weight: 700; font-size: .78em; letter-spacing: .05em; line-height: 1; color: var(--y);
+    background: var(--k); padding: .28em .5em .3em .45em; display: inline-block; white-space: nowrap;
+    clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%); }
+  #panel { margin: 0 0 22px; }
+  #panel svg { width: 100%; height: auto; display: block; }
+  .fx { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-width: 560px; margin: 4px 0 16px; padding: 0; list-style: none; }
+  .fx li { background: var(--k); color: var(--y); padding: 8px 9px 9px; font-weight: 700; font-size: 15px; letter-spacing: .04em;
+    clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); }
+  .fx li small { display: block; font-weight: 400; font-size: 12px; letter-spacing: 0; }
+  .note { font-size: 15px; }
+  #manual footer { border-top: 8px solid var(--k); padding-top: 14px; font-size: 14px; }
+  #manual a { color: var(--k); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+  #manual a:focus-visible { outline: 3px solid var(--k); outline-offset: 3px; }
+  .printhead { display: none; }
+
+  @media print {
+    @page { size: A4; margin: 0; }
+    html, body { background: var(--y) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-size: 10pt; line-height: 1.4; overflow: visible !important; height: auto !important; }
+    #intro, #bar, #screen { display: none !important; }
+    #manual { padding: 12mm 13mm 6mm; max-width: none; }
+    #manual section { padding: 9px 0 12px; break-inside: avoid; }
+    #manual section, #manual footer { box-decoration-break: clone; }
+    #manual h2 { margin-bottom: 10px; }
+    #manual h2 svg { height: 20px; }
+    #manual h3 { font-size: 10.5pt; margin: 8px 0 4px; }
+    #manual table { font-size: 9pt; }
+    #manual td { padding: 4px 8px 4px 0; }
+    #manual .lead { font-size: 12pt; }
+    #manual ol li { padding-bottom: 5px; }
+    #manual .cols { grid-template-columns: 1fr 1fr; gap: 4px 26px; }
+    .fx li { font-size: 9.5pt; padding: 5px 7px 6px; }
+    #panel { margin-bottom: 10px; }
+    .printhead { display: block; margin: 0 0 10px; line-height: 0; }
+    .printhead svg { height: 30px; width: auto; }
+    .pdf { display: none; }
+    #m-title { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="240" height="240" aria-label="FM-1 screen"></canvas>
+<main id="intro">
+  <div class="mark">
+    <h1 id="title" aria-label="PlayLoop FM"></h1>
+    <ol id="steps" aria-hidden="true"></ol>
+  </div>
+  <div id="act">
+    <button id="connect" aria-label="Connect"></button>
+    <p id="hinttext" aria-live="polite"></p>
+    <nav id="more" aria-label="Manual">
+      <a class="slab" href="#manual" data-caps="MANUAL">Manual</a>
+      <a class="slab" href="playloop-fm-manual.pdf" data-caps="PDF" download>PDF</a>
+    </nav>
+  </div>
+  <p id="credit" aria-label="Font Roobert by Panic, CC BY 4.0"></p>
+</main>
+<article id="manual" aria-labelledby="m-title">
+  <p class="printhead" data-caps="PLAYLOOP FM MANUAL" data-unit="6">PlayLoop FM manual</p>
+
+  <section>
+    <h2 id="m-title" data-caps="MANUAL">Manual</h2>
+    <p class="lead"><b>PlayLoop FM</b> turns the M-VAVE FM-1 into a drum machine. Four tracks, sixteen steps,
+      sixteen punch-in effects. Every sound is synthesized live. It is PlayLoop from the Playdate, rebuilt for the
+      FM-1's keys and knobs.</p>
+    <p>The four tracks are <kbd>K</kbd> kick, <kbd>S</kbd> snare, <kbd>H</kbd> hat and <kbd>P</kbd> perc. Each
+      track has four sounds. The screen sits right above the keys: every column of steps lines up with its white
+      key, and the bar at the bottom shows what <kbd>KNOB 1–4</kbd> do on this page.</p>
+    <p class="note">For PlayLoop FM 1.2.0.<span class="pdf"> <a href="playloop-fm-manual.pdf" download>Download this manual as a PDF</a>.</span></p>
+  </section>
+
+  <section>
+    <h2 data-caps="THE PANEL">The panel</h2>
+    <figure class="panel" id="panel" role="img" aria-label="The FM-1 panel: encoders and screen at the top, the page buttons on the right, the 16 white step keys and 11 black keys at the bottom"></figure>
+    <div class="cols">
+      <table>
+        <tr><td><kbd>WHITE 1–16</kbd></td><td>The 16 steps. Tap: note on or off. Hold + knob: edit the step.</td></tr>
+        <tr><td><kbd>K S H P</kbd></td><td>Pick a track and hear it. With <kbd>REC</kbd>: play it in live.</td></tr>
+        <tr><td><kbd>1 2 3 4</kbd></td><td>The track's sound. With steps held: only those steps.</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Play, mute, solo, play. <kbd>M</kbd> + track key: mute that track.</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Hold: clear the page (track, pattern, effect lane).</td></tr>
+        <tr><td><kbd>U</kbd></td><td>Undo. Hold: redo.</td></tr>
+      </table>
+      <table>
+        <tr><td><kbd>KNOB 1–4</kbd></td><td>The four values at the bottom of the screen.</td></tr>
+        <tr><td><kbd>SELECT</kbd></td><td>Tempo.</td></tr>
+        <tr><td><kbd>ALGORITHM</kbd></td><td>Morph: blend all sounds towards their targets.</td></tr>
+        <tr><td><kbd>PRESETS</kbd></td><td>Browse sounds: factory first, then your own.</td></tr>
+        <tr><td><kbd>MASTER</kbd></td><td>Volume.</td></tr>
+        <tr><td><kbd>OCT− OCT+</kbd></td><td>Page back and on. Both together: help.</td></tr>
+        <tr><td><kbd>PLAY REC</kbd></td><td>Start and stop. Record.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-caps="FIRST BEAT">First beat</h2>
+    <ol>
+      <li>Press <kbd>PLAY</kbd>. The playhead runs along the steps.</li>
+      <li>Press <kbd>K</kbd> and tap white keys <kbd>1</kbd> <kbd>5</kbd> <kbd>9</kbd> <kbd>13</kbd>. Four on the floor.</li>
+      <li>Press <kbd>S</kbd> and tap <kbd>5</kbd> and <kbd>13</kbd>. Press <kbd>H</kbd> and tap every other key.</li>
+      <li>Hold a step and turn <kbd>KNOB 1</kbd> to make it softer, <kbd>KNOB 2</kbd> for a ratchet.</li>
+      <li>Hold <kbd>FX</kbd> and press white keys: punch-in effects over the beat.</li>
+      <li>Out of ideas? Press <kbd>ARP</kbd>, then <kbd>ARP</kbd> again: the dice write a new pattern.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2 data-caps="PAGES">Pages</h2>
+    <p>Each button opens a page. Press it again for its second page. Hold <kbd>HOME</kbd> for a map of all pages:
+      <kbd>SELECT</kbd> picks one, let go to jump there. With no step held, the knobs set the next note you place.</p>
+    <table>
+      <tr><th>BUTTON</th><th>PAGE</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
+      <tr><td><kbd>HOME</kbd></td><td>Step</td><td>Level · Ratchet (1–6 hits) · Chance · Loops (play only on loop n of m)</td></tr>
+      <tr><td><kbd>HOME</kbd> again</td><td>Tracks</td><td>Length of K · S · H · P. A white key ends the picked track there. Hold a track key + knob: its speed.</td></tr>
+      <tr><td><kbd>SCL</kbd></td><td>Pitch</td><td>Note · Octave · Bend · Bend rate</td></tr>
+      <tr><td><kbd>LFO</kbd></td><td>Groove</td><td>Delay · Pan · Note length · Swing (whole song)</td></tr>
+      <tr><td><kbd>ENV</kbd></td><td>Sound</td><td>Tune · Decay · Tone · Morph target. <kbd>ENV</kbd> again: roll the dice on the sound, gently first, then harder.</td></tr>
+      <tr><td><kbd>EDIT</kbd></td><td>Synth</td><td>The synth's parameters, in five columns. <kbd>EDIT</kbd> again: next column.</td></tr>
+      <tr><td><kbd>ARP</kbd></td><td>Random</td><td>Style · Density · Evolve · Every. <kbd>ARP</kbd> again: roll the track. Hold: roll everything, kit included.</td></tr>
+      <tr><td><kbd>FX</kbd></td><td>Punch-in</td><td>The knobs bend the effects. <kbd>KNOB 4</kbd>: amount of the held effect.</td></tr>
+      <tr><td><kbd>GLO</kbd></td><td>Mix</td><td>Level · Compressor · Drive · Reverb</td></tr>
+      <tr><td><kbd>GLO</kbd> again</td><td>Setup</td><td>Colors · USB out · LEDs · Sync (see Connect)</td></tr>
+      <tr><td><kbd>SEQ</kbd></td><td>Pattern</td><td>16 patterns on the white keys. Hold one and tap another: copy.</td></tr>
+      <tr><td><kbd>SEQ</kbd> again</td><td>Song</td><td>Pattern · Repeats per position. Hold <kbd>SEQ</kbd>: fill the song with every pattern that has notes.</td></tr>
+      <tr><td><kbd>SAVE</kbd></td><td>Library</td><td>16 songs. <kbd>SAVE</kbd> again: save. Hold a white key: load.</td></tr>
+    </table>
+    <p class="note">Random styles: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage,
+      footwork, ambient.</p>
+  </section>
+
+  <section>
+    <h2 data-caps="EFFECTS">Effects</h2>
+    <p>Hold <kbd>FX</kbd> on any page and the white keys become sixteen effects. They last as long as you hold
+      the key. While you hold one, <kbd>KNOB 4</kbd> sets its amount (the small word).</p>
+    <ul class="fx" aria-label="The 16 punch-in effects on white keys 1 to 16, with what KNOB 4 sets">
+      <li>REP<small>length</small></li><li>ROLL<small>ratchet</small></li><li>HALF<small>tape</small></li><li>SKIP<small>chance</small></li><li>REV<small>length</small></li><li>TAPE<small>brake</small></li><li>ECHO<small>time</small></li><li>SPEW<small>feedback</small></li><li>FILTER<small>cutoff</small></li><li>SWEEP<small>rate</small></li><li>CRUSH<small>grit</small></li><li>FUZZ<small>gain</small></li><li>RING<small>pitch</small></li><li>FM<small>amount</small></li><li>PITCH<small>shift</small></li><li>MORPH<small>depth</small></li>
+    </ul>
+    <p><b>Record them:</b> press <kbd>REC</kbd>, then hold effects. They land in the effect lane and play back with
+      the pattern. <kbd>REC</kbd> + hold <kbd>C</kbd> erases the lane as it passes.</p>
+  </section>
+
+  <section>
+    <h2 data-caps="SONGS">Songs</h2>
+    <div class="cols">
+      <div>
+        <h3>Patterns and song</h3>
+        <p>A song holds 16 patterns. Each pattern has its own kit, so rolling new sounds in one leaves the others
+          alone. An empty pattern takes the kit that is playing. On the Song page, each position plays a pattern up
+          to 8 times.</p>
+      </div>
+      <div>
+        <h3>Saving</h3>
+        <p>PlayLoop saves by itself: 4 seconds after your last change, the song goes to the autosave and comes back
+          at the next power-on. This works while playing too, without a click. The library keeps 16 more songs.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-caps="CONNECT">Connect</h2>
+    <div class="cols">
+      <div>
+        <h3>USB</h3>
+        <p>The FM-1 is a USB audio and MIDI device for Mac, PC, iPhone and iPad. It sends MIDI clock with start
+          and stop. <b>Setup › USB out</b> sets where the sound goes:</p>
+        <table>
+          <tr><td><kbd>BOTH</kbd></td><td>Speaker, headphones and USB.</td></tr>
+          <tr><td><kbd>ONLY</kbd></td><td>Silent on the device while a computer records.</td></tr>
+          <tr><td><kbd>STEMS</kbd></td><td>Six channels to the computer: K S H P and the mix.</td></tr>
+          <tr><td><kbd>GRID</kbd></td><td>A controller on the FM-1's USB port plays along.</td></tr>
+          <tr><td><kbd>DRUM</kbd></td><td>A pad controller plays the tracks.</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>Sync</h3>
+        <table>
+          <tr><td><kbd>PULSE</kbd></td><td>Pocket Operator clock on the left channel.</td></tr>
+          <tr><td><kbd>PHONES</kbd></td><td>The same, only while headphones are in.</td></tr>
+          <tr><td><kbd>MIDI IN</kbd></td><td>Follow a USB clock: start, stop and tempo come from outside.</td></tr>
+          <tr><td><kbd>BT OUT</kbd> <kbd>BT IN</kbd></td><td>Bluetooth build: lead or follow another FM-1.</td></tr>
+        </table>
+        <h3>Controllers</h3>
+        <p><b>Launchpad</b> Mini MK3, Pro MK3 or X, and <b>monome grid</b> (64 or 128), in <kbd>GRID</kbd>: steps on
+          top, punch-ins below, mute and morph beside them. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
+          middle pads play K S H P in <kbd>DRUM</kbd>; press both lower corner pads to switch. The FM-1 gives no
+          power: use a powered USB-C hub with PD passthrough. GRID and DRUM reset at power-on.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-caps="MIRROR">Mirror</h2>
+    <p>This page shows the FM-1's screen big, on an iPad, phone or computer, over the USB cable. On iPad and
+      iPhone open it in the <b>MIDIWeb Browser</b> app; on a computer use Chrome or Edge. Plug in the FM-1, press
+      <b>Connect</b> and allow MIDI with SysEx. The mirrored screen is a touchscreen: touch a cell to press its
+      key, slide up or down on a held punch-in to set its amount. Tap beside the picture to hide the bar.</p>
+  </section>
+
+  <section>
+    <h2 data-caps="RESCUE">Rescue</h2>
+    <p>Hold <kbd>OCT−</kbd> and <kbd>OCT+</kbd> for 5 seconds while powering on: update mode. The FM-1 also goes
+      there by itself after two failed starts. From there you can install PlayLoop FM again, another firmware, or
+      M-VAVE's original.</p>
+  </section>
+
+  <footer>
+    <p>PlayLoop by Perplex On. Built on Felucca by Leo Kuroshita, Hügelton Instruments. Font Roobert by Panic,
+      CC BY 4.0. Free software under GPL-3.0.</p>
+  </footer>
+</article>
+<div id="bar">
+  <div id="status" aria-live="polite"></div>
+  <button id="tint" aria-pressed="true" aria-label="Yellow or white"></button>
+  <button id="soft" aria-pressed="true" aria-label="Sharp or soft pixels"></button>
+  <button id="full" aria-label="Fullscreen"></button>
+  <button id="connect2" aria-label="Reconnect"></button>
+</div>
+<script>
+"use strict";
+/* FM-1 Mirror viewer: shows the FM-1's screen, sent as SysEx over USB-MIDI (the format of pfkellogg's FM-1
+ * Mirror, which PlayLoop FM and the "Big Screen" firmwares speak).
+ *   hello      F0 7D 'F' 'S' 00 F7  about once a second (01: the whole screen again)
+ *   a row      F0 7D 'F' 'S' 01 y_lo y_hi x_lo x_hi {count, RGB565 as 7+7+2 bits} F7
+ *   firmware   F0 7D 'F' 'L' 01 F7 -> F0 7D 'F' 'L' 01 name 00 .. F7
+ *   touch      F0 7D 'F' 'T' n {id x_lo x_hi y_lo y_hi} x n F7   PlayLoop FM: the fingers on the screen, in its pixels
+ * Faster: PlayLoop FM's 1-bit format (hello 10) and Tapform FM's colour cells (hello 20); the page says both hellos
+ * and keeps the one that answers, else after 3 s the rows above.
+ * GPL-3.0-only. */
+
+// --- decoder (pure; tested by test.mjs) ---------------------------------------------- DECODER BEGIN
+const SIZE = 240;
+const HELLO = [0xF0, 0x7D, 0x46, 0x53, 0x00, 0xF7];
+const HELLO_ALL = [0xF0, 0x7D, 0x46, 0x53, 0x01, 0xF7];
+const ASK_INFO = [0xF0, 0x7D, 0x46, 0x4C, 0x01, 0xF7];
+
+function rgba(c) {                     // RGB565 -> 0xAABBGGRR (little-endian ImageData word)
+  const r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+  return (0xFF000000 | ((b << 3 | b >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (r << 3 | r >> 2)) >>> 0;
+}
+
+// one complete message into the 240x240 pixel words; returns "row", {info}, or null
+function apply(px, m) {
+  const n = m.length;
+  if (n < 6 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[n - 1] !== 0xF7) return null;
+  if (m[3] === 0x53 && m[4] === 0x01 && n >= 10) {
+    const y = m[5] | m[6] << 7;
+    let x = m[7] | m[8] << 7;
+    if (y >= SIZE) return null;
+    for (let i = 9; i + 4 <= n - 1; i += 4) {
+      const c = rgba(m[i + 1] | m[i + 2] << 7 | m[i + 3] << 14);
+      for (let k = m[i]; k > 0; k--, x++) if (x < SIZE) px[y * SIZE + x] = c;
+    }
+    return "row";
+  }
+  if (m[3] === 0x4C && m[4] === 0x01 && n >= 7) {
+    let s = "";
+    for (let i = 5; i < n - 1 && m[i] !== 0; i++) if (m[i] >= 0x20 && m[i] < 0x7F) s += String.fromCharCode(m[i]);
+    return { info: s.trim() };
+  }
+  return null;
+}
+
+// --- the fast format (PlayLoop FM built with --fast): 1-bit rows packed 7 in 8, a mark per whole picture
+const FAST_HELLO = [0xF0, 0x7D, 0x46, 0x53, 0x10, 0xF7];
+const FAST_HELLO_ALL = [0xF0, 0x7D, 0x46, 0x53, 0x11, 0xF7];
+// st: { bits: Uint8Array(30*240), px, ink, paper }; returns "rows", "frame", "colours" or null
+function applyFast(st, m) {
+  const n = m.length;
+  if (n < 6 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x53 || m[n - 1] !== 0xF7) return null;
+  if (m[4] === 0x13) return "frame";
+  if (m[4] === 0x14 && n === 12) {
+    st.ink = rgba(m[5] | m[6] << 7 | m[7] << 14);
+    st.paper = rgba(m[8] | m[9] << 7 | m[10] << 14);
+    for (let i = 0; i < SIZE * SIZE; i++) st.px[i] = (st.bits[(i / SIZE | 0) * 30 + ((i % SIZE) >> 3)] >> (7 - (i & 7))) & 1 ? st.ink : st.paper;
+    return "colours";
+  }
+  if (m[4] !== 0x12 || n < 11) return null;
+  const y = m[5] | m[6] << 7, rows = m[7], c0 = m[8], c1 = m[9], w = c1 - c0 + 1;
+  if (y + rows > SIZE || c1 > 29 || c0 > c1) return null;
+  let k = 10, hdr = 0;
+  for (let j = 0; j < rows * w; j++) {
+    const g = j % 7;
+    if (g === 0) hdr = m[k++];
+    if (k >= n - 1) return null;
+    const b = m[k++] | ((hdr >> g) & 1) << 7, yy = y + (j / w | 0), c = c0 + j % w;
+    st.bits[yy * 30 + c] = b;
+    const o = yy * SIZE + c * 8;
+    for (let x = 0; x < 8; x++) st.px[o + x] = (b >> (7 - x)) & 1 ? st.ink : st.paper;
+  }
+  return "rows";
+}
+
+// --- the cell format (Tapform FM): its 16 x 16 colour cells themselves (under 1 KB a picture), a mark per picture
+//   viewer -> FM-1   F0 7D 'F' 'S' 20 F7  hello (21: all cells again)
+//   FM-1 -> viewer   F0 7D 'F' 'S' 22 i_lo i_hi count {r g b} F7  cells i.., 5 bits a colour (LED level, 0 0 0 dark)
+//                    F0 7D 'F' 'S' 23 F7  the picture is whole
+const CELL_HELLO = [0xF0, 0x7D, 0x46, 0x53, 0x20, 0xF7];
+const CELL_HELLO_ALL = [0xF0, 0x7D, 0x46, 0x53, 0x21, 0xF7];
+// cs: Uint16Array(256), r << 10 | g << 5 | b; returns "cells", "frame" or null
+function applyCells(cs, m) {
+  const n = m.length;
+  if (n < 6 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x53 || m[n - 1] !== 0xF7) return null;
+  if (m[4] === 0x23) return "frame";
+  if (m[4] !== 0x22 || n < 9) return null;
+  const i0 = m[5] | m[6] << 7, count = m[7];
+  if (i0 + count > 256 || n !== 9 + 3 * count) return null;
+  for (let k = 0; k < count; k++) cs[i0 + k] = (m[8 + 3 * k] & 31) << 10 | (m[9 + 3 * k] & 31) << 5 | (m[10 + 3 * k] & 31);
+  return "cells";
+}
+// the cells as the FM-1 draws them: 15 px each, a 13 px tile with its corners cut on #141417 ground, the LED level
+// lifted by x^0.62 (as the FM-1 and the Plinky panel do); a dark cell #222227
+const LIFT = Array.from({ length: 32 }, (_, v) => Math.round(255 * Math.pow(v / 31, 0.62)));
+const word = (r, g, b) => (0xFF000000 | b << 16 | g << 8 | r) >>> 0;
+const GROUND = word(0x14, 0x14, 0x17), DARK = word(0x22, 0x22, 0x27);
+function renderCells(px, cs) {
+  for (let i = 0; i < 256; i++) {
+    const c = cs[i], r = (c >> 10) & 31, g = (c >> 5) & 31, b = c & 31;
+    const col = c ? word(LIFT[r], LIFT[g], LIFT[b]) : DARK, x0 = (i & 15) * 15, y0 = (i >> 4) * 15;
+    for (let ly = 0; ly < 15; ly++) {
+      const o = (y0 + ly) * SIZE + x0, rowIn = ly >= 1 && ly <= 13, edge = ly === 1 || ly === 13;
+      for (let lx = 0; lx < 15; lx++)
+        px[o + lx] = rowIn && lx >= 1 && lx <= 13 && !(edge && (lx === 1 || lx === 13)) ? col : GROUND;
+    }
+  }
+}
+
+// the fingers held on the screen ([[id, x, y], ..], x and y in its 240 pixels, at most 5) as one message to
+// PlayLoop FM. A finger keeps its id while it is down: it holds the key it landed on, and up / down bends.
+function touchMsg(pts) {
+  const m = [0xF0, 0x7D, 0x46, 0x54, Math.min(pts.length, 5)];
+  for (const [id, x, y] of pts.slice(0, 5)) m.push(id & 127, x & 127, x >> 7, y & 127, y >> 7);
+  m.push(0xF7);
+  return m;
+}
+
+// bytes as they arrive (whole messages or pieces) -> whole F0..F7 messages
+function splitter(onMessage) {
+  let buf = [], on = false;
+  return (data) => {
+    for (const b of data) {
+      if (b === 0xF0) { buf = [b]; on = true; continue; }
+      if (!on || b >= 0xF8) continue;                 // realtime bytes may sit inside SysEx
+      if (b & 0x80 && b !== 0xF7) { on = false; continue; }
+      buf.push(b);
+      if (b === 0xF7) { on = false; onMessage(Uint8Array.from(buf)); }
+    }
+  };
+}
+// ------------------------------------------------------------------------------------ DECODER END
+
+// --- the FM-1's letters, drawn as pixels ---------------------------------------------------------------
+// block caps 3x5 (pl_gfx.c, g_caps) for the big words
+const CAPS = {
+  A: "111101111101101", B: "110101110101110", C: "111100100100111", D: "110101101101110", E: "111100110100111",
+  F: "111100110100100", G: "111100101101111", H: "101101111101101", I: "111010010010111", J: "001001001101111",
+  K: "101101110101101", L: "100100100100111", M: "101111111101101", N: "110101101101101", O: "111101101101111",
+  P: "111101111100100", Q: "111101101111001", R: "110101110101101", S: "011100010001110", T: "111010010010010",
+  U: "101101101101111", V: "101101101101010", W: "101101111111101", X: "101101010101101", Y: "101101010010010",
+  Z: "111001010100111", "0": "111101101101111", "1": "010110010010111", "2": "111001111100111",
+  "3": "111001111001111", "4": "101101111001001", "5": "111100111001111", "6": "111100111101111",
+  "7": "111001001001001", "8": "111101111101111", "9": "111101111001111", "-": "000000111000000",
+  ".": "000000000000010", ":": "000010000010000", "!": "010010010000010", "?": "111001011000010",
+  ">": "100110111110100", "+": "000010111010000" };
+// Roobert 10 Bold, by Panic Inc. (from the Playdate SDK), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+// (as PlayLoop FM's pl_font_roobert.h: per glyph 14 rows of 3 hex digits, bit 0 the left column)
+const RB_W = [2,2,5,10,7,7,10,2,4,4,6,8,3,6,2,6,7,8,7,7,8,8,8,8,7,8,2,3,7,6,7,7,9,8,7,8,8,7,7,8,8,2,4,8,6,11,8,10,7,10,7,7,8,8,8,10,7,8,8,4,6,4,6,7,3,7,8,7,8,8,5,8,7,2,4,7,2,12,7,8,8,8,5,6,5,7,6,10,7,7,7,6,2,6,7,8,12,12,5,6];
+const RB = "00000000000000000000000000000000000000000000000000300300300300300300300000300300000000000001B01B01B01B0000000000000000000000000000000001981983FE3FE0CC1FF1FF06606600000001801803E07F06300701E03C07006307F03E01801800000006007303303801801C00E06606700300000000000003C07E06606607E3BF3F30E31FF3BE00000000000000300300300300000000000000000000000000000C00E00600700300300300300700600E00C00000000300700600E00C00C00C00C00E00600700300000000C03F03F01E03F0330000000000000000000000000000000180180180FF0FF01801801800000000000000000000000000000000000000000600600700300000000000000000003F03F00000000000000000000000000000000000000000000000000300300000000003003003801801C00C00E00600700300300000000000003E07F06306306306306306307F03E00000000000001801E01E01801801801801807E07E00000000000003E07F06306007003C00E00707F07F00000000000003E07F06306003C03C06006307F03E00000000000006007007807C06E0FF0FF06006006000000000000007F07F00303F07F0E30C00E307F03E00000000000003C0FE0C603B07F0E70C30E707E03C0000000000000FF0FF0E007003801801C00C00C00C00000000000003E07F06306303E07F06306307F03E00000000000003C07E0E70C30E70FE0DC06307F03C00000000000000000000300300000000000300300000000000000000000000600600000000000600600700300000000000000007007C01F01F07C07000000000000000000000000003F03F00000003F03F00000000000000000000000000701F07C07C01F00700000000000000000003E07F06306007803C00C00000C00C0000000000000FE1FF1831BB1FB1FB0DB00303F03E00000000000001801803C03C06606607E0FF0C30C300000000000003F07F06306303F03F06306307F03F00000000000007C0FE0C70030030030030C70FE07C00000000000003F07F0E30C30C30C30C30E307F03F00000000000007F07F00300303F03F00300307F07F00000000000007F07F00300303F03F00300300300300000000000007C0FE0C70030F30F30C30E70FE0DC0000000000000C30C30C30C30FF0FF0C30C30C30C300000000000000300300300300300300300300300300000000000000C00C00C00C00C00C00C00C00F0070000000000000C30E307303B01F01F03B0730E30C300000000000000300300300300300300300303F03F00000000000070770778F78F7DF6DB6DB6FB6736730000000000000C70C70CF0CF0DB0DB0F30F30E30E30000000000000781FE1CE3873033033871CE1FE07800000000000001F07F06306306307F01F0030030030000000000000781FE1CE3873033033871CE1FE0380F00F000000001F07F06306306307F03F06306306300000000000003E07F06300701E03C07006307F03E0000000000000FF0FF0180180180180180180180180000000000000C30C30C30C30C30C30C30E707E03C0000000000000C30C30C306606606603C03C0180180000000000003333333333331FE1FE1FE0CC0CC0CC00000000000006306303603601C01C0360360630630000000000000C30C306606603C03C0180180180180000000000000FF0FF0E007003801C00E0070FF0FF00000000000000F00F00300300300300300300300300F00F00000300300700600E00C01C01803803003000000000000000F00F00C00C00C00C00C00C00C00C00F00F00000000C01E03F03300000000000000000000000000000000000000000000000000000007F07F00000000000000300300700600000000000000000000000000000000000003E07F06307C07F06307F06E00000000000000300303B07F0E70C30C30E707F03B00000000000000000003C07E06700300306707E03C0000000000000C00C00DC0FE0E70C30C30E70FE0DC00000000000000000003C07E0E70FF0FF00707E07C00000000000001C01E00601F01F0060060060060060000000000000000000DC0FE0E70C30E70FE0DC0C00FE07E00000000300303B07F06706306306306306300000000000000300300000300300300300300300300000000000000C00C00000C00C00C00C00C00C00C00F00700000000300303303B01F00F01F03B0730630000000000000030030030030030030030030030030000000000000000007BBFFFCE7C63C63C63C63C6300000000000000000003B07F06706306306306306300000000000000000003C07E0E70C30C30E707E03C00000000000000000003B07F0E70C30C30E707F03B0030030000000000000DC0FE0E70C30C30E70FE0DC0C00C000000000000001B01F00700300300300300300000000000000000001E03F03300F03C03303F01E00000000000000600601F01F00600600600601E01C00000000000000000006306306306306307307F06E00000000000000000003303303301E01E01E00C00C0000000000000000003333333331FE1FE1FE0CC0CC00000000000000000006307703E01C01C03E07706300000000000000000006306307703603E01C00C00E00700700000000000007F07F03801C00E00707F07F00000000003C03E00600600600300300600600603E03C00000000300300300300300300300300300300300300000000F01F01801801803003001801801801F00F00000000006E07F03B0000000000000000000000000000000000000000000000000000000000DB0DB0000000000F03FC79E70EE67E67E07E676667FE3FC0F00000000F03FC70E64EE4FF0FE4FE4F70E7FE3FC0F000000000000100300700F01F01F00F00700300100000000000000200700E01C03803801C00E007002000000";
+
+const RB_H = 14, RB_LINE = 16;
+const UML = { "ä": "a", "ö": "o", "ü": "u", "Ä": "A", "Ö": "O", "Ü": "U" };
+const SUB = { "„": '"', "“": '"', "”": '"', "–": "-", "—": "-", "’": "'", "ß": "ss", "…": "\x80" };
+function rbGlyph(ch) {                       // -> { w, rows: [14 numbers] }
+  let base = ch, dots = false;
+  if (UML[ch]) { base = UML[ch]; dots = true; }
+  const c = base.charCodeAt(0);
+  const i = c >= 32 && c <= 126 ? c - 32 : c >= 0x80 && c <= 0x84 ? 95 + c - 0x80 : 31;   // unknown: "?"
+  const rows = [];
+  for (let r = 0; r < RB_H; r++) rows.push(parseInt(RB.substr((i * RB_H + r) * 3, 3), 16));
+  const w = RB_W[i];
+  if (dots) {                                // ä ö ü: two dots over the letter (caps: row 0, small: rows 1-2)
+    const m = 3 | 3 << (w - 2), cap = base < "a";
+    if (cap) rows[0] |= m; else { rows[1] |= m; rows[2] |= m; }
+  }
+  return { w, rows };
+}
+function rbText(s) { let o = ""; for (const ch of s) o += SUB[ch] ?? ch; return o; }
+function rbWidth(s) { let w = 0; for (const ch of rbText(s)) w += rbGlyph(ch).w + 1; return Math.max(0, w - 1); }
+// a run of pixels per glyph row -> one rect each; returns svg path data
+function rbPath(s, x0 = 0, y0 = 0) {
+  let d = "", x = x0;
+  for (const ch of rbText(s)) {
+    const g = rbGlyph(ch);
+    for (let r = 0; r < RB_H; r++) {
+      const v = g.rows[r];
+      for (let k = 0; k < g.w; k++) if (v >> k & 1) {
+        let e = k; while (e + 1 < g.w && v >> (e + 1) & 1) e++;
+        d += `M${x + k} ${y0 + r}h${e - k + 1}v1h${-(e - k + 1)}z`;
+        k = e;
+      }
+    }
+    x += g.w + 1;
+  }
+  return d;
+}
+function rbWrap(s, max) {                    // words into lines of at most max pixels
+  const out = [];
+  for (const para of s.split("\n")) {
+    let line = "";
+    for (const w of para.split(" ")) {
+      const t = line ? line + " " + w : w;
+      if (rbWidth(t) <= max || !line) line = t; else { out.push(line); line = w; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+// small text into an element: scale = screen pixels per font pixel; wrapped to the element's width if wrap
+function pixText(el, s, scale, wrap, center) {
+  if (el._px === s + scale + wrap) return;
+  el._px = s + scale + wrap;
+  const max = wrap ? Math.max(40, Math.floor(wrap / scale)) : 1e9;
+  const lines = rbWrap(s, max);
+  const w = Math.max(1, ...lines.map(rbWidth)), h = lines.length * RB_LINE - (RB_LINE - RB_H);
+  const d = lines.map((l, i) => rbPath(l, center ? (w - rbWidth(l)) >> 1 : 0, i * RB_LINE)).join("");
+  el.innerHTML = `<svg class="px" aria-hidden="true" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}"><path d="${d}"/></svg>`;
+  if (!el.matches("button")) el.setAttribute("aria-label", s);
+}
+// block caps into an element (unit: screen pixels per caps pixel); "lcd" leaves a hairline between pixels
+function capsPath(s, x0 = 0, y0 = 0, lcd = 0) {
+  let d = "", x = x0;
+  const p = 1 - lcd;
+  for (const ch of s.toUpperCase()) {
+    const g = CAPS[ch];
+    if (g) for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++)
+      if (g[r * 3 + k] === "1") d += lcd ? `M${x + k} ${y0 + r}h${p}v${p}h${-p}z` : `M${x + k} ${y0 + r}h1v1h-1z`;
+    x += 4;
+  }
+  return d;
+}
+function pixCaps(el, s, unit) {
+  if (el._px === s + unit) return;
+  el._px = s + unit;
+  const w = s.length * 4 - 1;
+  el.innerHTML = `<svg class="px" aria-hidden="true" width="${w * unit}" height="${5 * unit}" viewBox="0 0 ${w} 5"><path d="${capsPath(s)}"/></svg>`;
+  el.setAttribute("aria-label", s.charAt(0) + s.slice(1).toLowerCase());
+}
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById("screen"), ctx = cv.getContext("2d");
+  const img = ctx.createImageData(SIZE, SIZE), px = new Uint32Array(img.data.buffer);
+  const $ = (id) => document.getElementById(id), body = document.body;
+  px.fill(0xFF000000);
+  ctx.putImageData(img, 0, 0);
+
+  // --- the start screen: PLAY / LOOP / FM, the FM-1's play mark in the gap, the 16 steps under it
+  $("title").innerHTML = `<svg class="px" aria-hidden="true" viewBox="0 0 15 17">` +
+    `<path d="${capsPath("PLAY", 0, 0, .1) + capsPath("LOOP", 0, 6, .1) + capsPath("FM", 0, 12, .1)}` +
+    `M12 12h.9v.9h-.9zM12 13h1.9v.9h-1.9zM12 14h2.9v.9h-2.9zM12 15h1.9v.9h-1.9zM12 16h.9v.9h-.9z"/></svg>`;
+  const steps = [];
+  for (let i = 0; i < 16; i++) {
+    const li = document.createElement("li");
+    if (i % 4 === 0) li.className = "dither";            // the count of four, as the FM-1's keys glow
+    $("steps").appendChild(li); steps.push(li);
+  }
+  // waiting for the FM-1: a playhead runs the row (120 BPM, sixteenths); otherwise it stands
+  let head = -1, headTimer = 0;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  function running(on) {
+    clearInterval(headTimer);
+    steps.forEach((s) => s.classList.remove("on"));
+    if (!on || still.matches) return;
+    headTimer = setInterval(() => {
+      if (head >= 0) steps[head].classList.remove("on");
+      head = (head + 1) % 16;
+      steps[head].classList.add("on");
+    }, 125);
+  }
+
+  const scale = () => (innerWidth < 520 ? 1 : 2);
+  let hintNow = "", statusNow = "", labelNow = "";
+  function setHint(s) { hintNow = s; pixText($("hinttext"), s, scale(), Math.min(innerWidth - 48, 560), true); }
+  function setLabel(s) {
+    labelNow = s;
+    const u = Math.max(4, Math.min(9, Math.round(Math.min(innerWidth, innerHeight) / 110)));
+    pixCaps($("connect"), s, u);
+    $("connect").setAttribute("aria-label", s.charAt(0) + s.slice(1).toLowerCase());
+  }
+  function setStatus(s) { statusNow = s; pixText($("status"), s, scale(), 0); }
+  function sizeAll() {
+    setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
+    const u = innerWidth < 520 ? 2 : 3;
+    pixCaps($("tint"), "YELLOW", u); pixCaps($("soft"), "PIXEL", u); pixCaps($("full"), "FULL", u); pixCaps($("connect2"), "RESET", u);
+    pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
+  }
+
+  // --- the manual: titles in block caps, and the FM-1's panel drawn from its controls
+  function capsInto(el, unit, keepText) {
+    const t = el.dataset.caps, w = t.length * 4 - 1;
+    const svg = `<svg class="px" aria-hidden="true" width="${w * unit}" height="${5 * unit}" viewBox="0 0 ${w} 5"><path d="${capsPath(t)}"/></svg>`;
+    if (keepText) { el.setAttribute("aria-label", el.textContent.trim()); el.innerHTML = svg; }
+    else el.innerHTML = svg + `<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${el.textContent}</span>`;
+  }
+  document.querySelectorAll("#manual h2[data-caps], #manual .printhead").forEach((el) => capsInto(el, 6, false));
+  document.querySelectorAll("#more a[data-caps]").forEach((el) => capsInto(el, 3, true));
+
+  (function panel() {
+    const Y = "#FFC500", K = "#000";
+    // control boxes in the panel photo's pixels (as Felucca's panel diagram and the PlayLoop FM emulator)
+    const P = { MASTER: [124, 117, 219, 237], SELECT: [299, 117, 394, 240], PRESETS: [114, 287, 217, 410], ALGORITHM: [286, 286, 394, 413],
+      K1: [919, 113, 1019, 238], K2: [1108, 115, 1203, 238], K3: [1294, 112, 1389, 238], K4: [1477, 113, 1577, 236],
+      FX: [962, 319, 1037, 394], SCL: [1066, 318, 1141, 393], ENV: [1170, 318, 1245, 393], LFO: [1274, 318, 1349, 393], EDIT: [1378, 317, 1452, 392], GLO: [1482, 317, 1557, 392],
+      HOME: [963, 421, 1038, 497], SAVE: [1068, 420, 1143, 496], ARP: [1172, 420, 1247, 496], SEQ: [1276, 420, 1351, 495], PLAY: [1380, 419, 1455, 495], REC: [1483, 419, 1559, 495],
+      "OCT-": [154, 461, 241, 509], "OCT+": [284, 461, 371, 508], SCREEN: [480, 96, 856, 472] };
+    const label = (s, cx, top, u, fill) => {
+      const w = s.length * 4 - 1;
+      return `<g transform="translate(${cx - w * u / 2} ${top}) scale(${u})" fill="${fill}"><path d="${capsPath(s)}"/></g>`;
+    };
+    let g = `<rect x="40" y="40" width="1620" height="820" fill="${K}"/>` +
+      `<path d="M1660 40v40l-40-40z" fill="${Y}"/>`;
+    const [sx0, sy0, sx1, sy1] = P.SCREEN;                     // the screen: the step grid in small
+    g += `<rect x="${sx0}" y="${sy0}" width="${sx1 - sx0}" height="${sy1 - sy0}" fill="none" stroke="${Y}" stroke-width="6"/>`;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+      const cw = 62, gap = 10, x = sx0 + 22 + c * (cw + gap), y = sy0 + 46 + r * (cw + gap);
+      const on = c < 4 && [[0, 2], [1, 1], [2, 0], [3, 3], [0, 0]].some(([a, b]) => a === r && b === c);
+      g += `<rect x="${x}" y="${y}" width="${c === 4 ? 40 : cw}" height="${cw}" fill="${on || c === 4 && r === 0 ? Y : "none"}" stroke="${Y}" stroke-width="4"/>`;
+    }
+    g += `<rect x="${sx0 + 22}" y="${sy0 + 16}" width="${sx1 - sx0 - 44}" height="16" fill="${Y}"/>`;
+    for (const n of ["MASTER", "SELECT", "PRESETS", "ALGORITHM", "K1", "K2", "K3", "K4"]) {
+      const [x0, y0, x1, y1] = P[n], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - 4, r = (x1 - x0) * .42;
+      g += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${Y}" stroke-width="6"/>` +
+        `<path d="M${cx} ${cy - r + 6}v${r * .55}" stroke="${Y}" stroke-width="6"/>`;
+      const s = n[0] === "K" && n.length === 2 ? "KNOB " + n[1] : n;
+      g += label(s, cx, cy + r + 14, n === "ALGORITHM" ? 4 : 5, Y);
+    }
+    for (const n of ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"]) {
+      const [x0, y0, x1, y1] = P[n];
+      g += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${Y}"/>` +
+        label(n, (x0 + x1) / 2, (y0 + y1) / 2 - 8.75, 3.5, K);
+    }
+    const kx = 60, kw = 1580 / 16, ky = 560, kh = 280;      // the keys: 16 white, 11 black
+    const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26], BLACK = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25];
+    const BLBL = ["K", "S", "H", "P", "1", "2", "3", "4", "M", "C", "U"];
+    for (let i = 0; i < 16; i++) {
+      g += `<rect x="${kx + i * kw + 3}" y="${ky}" width="${kw - 6}" height="${kh}" fill="${Y}"/>` +
+        label(String(i + 1), kx + i * kw + kw / 2, ky + kh - 42, 5, K);
+    }
+    BLACK.forEach((k, j) => {
+      let wl = 0; WHITE.forEach((w, i) => { if (w < k) wl = i; });
+      const cx = kx + (wl + 1) * kw, w = kw * .62;
+      g += `<rect x="${cx - w / 2}" y="${ky}" width="${w}" height="${kh * .58}" fill="${K}" stroke="${Y}" stroke-width="4"/>` +
+        label(BLBL[j], cx, ky + kh * .58 - 46, 6, Y);
+    });
+    document.getElementById("panel").innerHTML =
+      `<svg viewBox="40 40 1620 820" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" aria-hidden="true">${g}</svg>`;
+  })();
+
+  addEventListener("resize", sizeAll);
+  setLabel("CONNECT");
+  setHint("Plug in the FM-1 over USB, then connect.");
+  sizeAll();
+
+  let midi = null, outs = [], ins = [], dirty = false, rows = 0, lastRow = 0, fps = 0, frames = 0;
+  let inMsgs = 0, firmware = "", helloTimer = 0, wantAll = true, lastPortNames = "";
+  const st = { bits: new Uint8Array(30 * SIZE), px, ink: 0xFF000000, paper: 0xFFFFFFFF };
+  const cs = new Uint16Array(256);
+  let mode = "auto", seenAt = 0, connectedAt = 0;   // auto: both fast hellos until one answers; cells, fast, slow
+  const FM1 = /playloop|tapform|fm-?1|felucca|frasil|m-?vave|sloop|skiff|jiant|melodee|choral/i;
+
+  function status() {
+    const live = performance.now() - lastRow < 4000;
+    body.classList.toggle("live", live || rows > 0);
+    if (!midi) return;
+    const dev = outs.map((o) => o.name).join(", ");
+    if (!outs.length) {
+      setStatus("No FM-1 found. Check the cable.");
+      setHint("No FM-1 found. Check the cable.\nMIDI outputs: " + ([...midi.outputs.values()].map((p) => p.name).join(", ") || "none"));
+      running(false);
+    } else if (!rows) {
+      setStatus(dev + ": waiting for the picture (" + inMsgs + " received)");
+      setHint(inMsgs ? "Connected to " + dev + ". The picture is coming." :
+        "Connected to " + dev + ". Waiting for the FM-1.\nInputs: " + ([...midi.inputs.values()].map((p) => p.name).join(", ") || "none"));
+      running(true);
+    } else {
+      setStatus((firmware || dev) + (mode === "slow" ? ", slow format" : mode === "cells" ? ", colour cells" : "") +
+        (live ? ", " + fps + " fps" : ", no picture"));
+      running(false);
+    }
+  }
+
+  const feed = splitter((m) => {
+    if (mode === "auto" || mode === "cells") {
+      const c = applyCells(cs, m);
+      if (c) {
+        if (mode === "auto") { mode = "cells"; status(); }
+        seenAt = performance.now(); lastRow = seenAt; rows++;
+        if (c === "frame") { renderCells(px, cs); dirty = true; }   // a whole picture: show it
+        return;
+      }
+    }
+    if (mode === "auto" || mode === "fast") {
+      const f = applyFast(st, m);
+      if (f) {
+        if (mode === "auto") { mode = "fast"; status(); }
+        seenAt = performance.now(); lastRow = seenAt; rows++;
+        if (f === "frame" || f === "colours") dirty = true;   // a whole picture: show it
+        return;
+      }
+    }
+    const r = apply(px, m);
+    if (r === "row") { dirty = true; rows++; lastRow = performance.now(); }
+    else if (r && r.info) { firmware = r.info; touchable(/playloop/i.test(firmware)); status(); }
+  });
+
+  // --- touch (PlayLoop FM): the screen is the FM-1's; a finger on it presses what is drawn there, and with a
+  // punch-in held, sliding up or down sets its amount. The FM-1 works out what is under each finger.
+  const fingers = new Map();             // pointerId -> [id, x, y] in screen pixels
+  let touchOn = false, sentAny = false, nextId = 0;
+  // a message can be lost at the FM-1 (it takes one at a time): the state again every 120 ms while a finger is
+  // down, and a lift a few times over, so nothing stays held
+  let liftTimers = [];
+  function sendTouch() {
+    const pts = [...fingers.values()];
+    liftTimers.forEach(clearTimeout); liftTimers = [];
+    if (pts.length || sentAny) send(touchMsg(pts));
+    if (!pts.length && sentAny)
+      liftTimers = [30, 80, 160, 300].map((t) => setTimeout(() => { if (!fingers.size) send(touchMsg([])); }, t));
+    sentAny = pts.length > 0;
+  }
+  setInterval(() => { if (sentAny) sendTouch(); }, 120);
+  const at = (e) => {
+    const r = cv.getBoundingClientRect();
+    return [Math.max(0, Math.min(SIZE - 1, (e.clientX - r.left) * SIZE / r.width | 0)),
+            Math.max(0, Math.min(SIZE - 1, (e.clientY - r.top) * SIZE / r.height | 0))];
+  };
+  cv.addEventListener("pointerdown", (e) => {
+    if (!touchOn) return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    fingers.set(e.pointerId, [nextId, ...at(e)]);
+    nextId = (nextId + 1) & 127;
+    sendTouch();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const p = at(e), q = fingers.get(e.pointerId);
+    if (p[0] !== q[1] || p[1] !== q[2]) { fingers.set(e.pointerId, [q[0], ...p]); sendTouch(); }
+  });
+  const lift = (e) => { if (fingers.delete(e.pointerId)) sendTouch(); };
+  cv.addEventListener("pointerup", lift);
+  cv.addEventListener("pointercancel", lift);
+  cv.addEventListener("contextmenu", (e) => { if (touchOn) e.preventDefault(); });
+  window.addEventListener("blur", () => { fingers.clear(); sendTouch(); });
+  function touchable(yes) {
+    touchOn = yes;
+    body.classList.toggle("touch", yes);
+    if (!yes) { fingers.clear(); sendTouch(); }
+  }
+
+  // the picture: white paper as Playdate yellow (multiply: white -> yellow, black stays black), or as sent
+  let yellow = true;
+  try { yellow = localStorage.tint !== "white"; } catch (e) {}
+  function draw() {
+    if (dirty) {
+      ctx.putImageData(img, 0, 0);
+      if (yellow && mode !== "cells") {               // (colour cells: as they are)
+        ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "#FFC500"; ctx.fillRect(0, 0, SIZE, SIZE);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      dirty = false; frames++;
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  setInterval(() => { fps = frames; frames = 0; status(); }, 1000);
+
+  function send(msg) { for (const o of outs) try { o.send(msg); } catch (e) {} }
+  function hello() {
+    // no answer to either fast hello within 3 s: this firmware has no fast format, so the rows
+    if (mode === "auto" && !seenAt && connectedAt && performance.now() - connectedAt > 3000) { mode = "slow"; wantAll = true; }
+    if (mode === "auto" || mode === "cells") send(wantAll ? CELL_HELLO_ALL : CELL_HELLO);
+    if (mode === "auto" || mode === "fast") send(wantAll ? FAST_HELLO_ALL : FAST_HELLO);
+    if (mode === "slow") send(wantAll ? HELLO_ALL : HELLO);
+    wantAll = false;
+  }
+
+  function pickPorts() {
+    const allOut = [...midi.outputs.values()], allIn = [...midi.inputs.values()];
+    outs = allOut.filter((p) => FM1.test(p.name));
+    ins = allIn.filter((p) => FM1.test(p.name));
+    if (!outs.length && allOut.length === 1) outs = allOut;          // one device only: that one
+    if (!ins.length && allIn.length === 1) ins = allIn;
+    for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { inMsgs++; feed(e.data); } : null;
+    const names = outs.map((p) => p.id).join("|");
+    if (names !== lastPortNames) {                                   // new device: everything again
+      lastPortNames = names; wantAll = true; firmware = ""; touchable(false); mode = "auto"; seenAt = 0; connectedAt = performance.now();
+      send(ASK_INFO);
+    }
+    hello();
+    status();
+  }
+
+  async function connect() {
+    if (!navigator.requestMIDIAccess) {
+      setHint("This browser has no Web MIDI. On iPad: open this page in the MIDIWeb app. On Mac: Chrome or Edge.");
+      return;
+    }
+    $("connect").classList.add("busy");
+    try {
+      midi = await navigator.requestMIDIAccess({ sysex: true });
+    } catch (e) {
+      $("connect").classList.remove("busy");
+      setHint("MIDI access denied. Please allow it, with SysEx, and reload.");
+      return;
+    }
+    $("connect").classList.remove("busy");
+    setLabel("RECONNECT");
+    setHint("Connected. Waiting for the picture from the FM-1.");
+    running(true);
+    midi.onstatechange = () => setTimeout(pickPorts, 300);
+    pickPorts();
+    clearInterval(helloTimer);
+    helloTimer = setInterval(hello, 1000);
+    try { await navigator.wakeLock?.request("screen"); } catch (e) {}
+  }
+
+  const again = () => { if (midi) { wantAll = true; pickPorts(); } else connect(); };
+  $("connect").onclick = again;
+  $("connect2").onclick = (e) => { e.stopPropagation(); again(); };
+  $("full").onclick = (e) => {
+    e.stopPropagation();
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else if (el.requestFullscreen || el.webkitRequestFullscreen) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    body.classList.add("hide");
+  };
+  function toggles() {
+    $("tint").setAttribute("aria-pressed", String(yellow));
+    $("soft").setAttribute("aria-pressed", String(!body.classList.contains("soft")));
+  }
+  $("tint").onclick = (e) => {
+    e.stopPropagation(); yellow = !yellow; dirty = true; toggles();
+    try { localStorage.tint = yellow ? "" : "white"; } catch (x) {}
+  };
+  $("soft").onclick = (e) => {
+    e.stopPropagation(); body.classList.toggle("soft"); toggles();
+    try { localStorage.soft = body.classList.contains("soft") ? 1 : ""; } catch (x) {}
+  };
+  try { if (localStorage.soft) body.classList.add("soft"); } catch (e) {}
+  toggles();
+  // live: a tap beside the picture (the picture itself takes touch) brings the bar or sends it away
+  body.addEventListener("click", (e) => {
+    if (body.classList.contains("live") && !e.target.closest("#bar") && (e.target !== cv || !touchOn)) body.classList.toggle("hide");
+  });
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible") { fingers.clear(); sendTouch(); }
+    if (document.visibilityState === "visible" && midi) { wantAll = true; hello(); try { await navigator.wakeLock?.request("screen"); } catch (e) {} }
+  });
+  // where permission is already given, start at once
+  if (navigator.permissions?.query) navigator.permissions.query({ name: "midi", sysex: true })
+    .then((p) => { if (p.state === "granted") connect(); }).catch(() => {});
+}
+</script>
+</body>
+</html>

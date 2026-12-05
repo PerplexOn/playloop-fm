@@ -11,7 +11,9 @@ grid, the key LEDs light up with them, the playhead plays the melody and the seq
 
 ## Operation
 
-The short manual (HTML and PDF) lives on the mirror page: [PerplexOn/fm1-mirror](https://github.com/PerplexOn/fm1-mirror).
+The short manual and the mirror page (the FM-1's screen big on an iPad or computer, over USB) are in
+[`docs/`](docs/index.html), published with GitHub Pages; the manual is also a PDF:
+[`docs/playloop-fm-manual.pdf`](docs/playloop-fm-manual.pdf).
 
 The display is laid out so that every column sits exactly above its key: the 16 steps of a track are above
 the 16 white keys, and the knob bar at the bottom shows what KNOB 1–4 currently do.
@@ -153,6 +155,7 @@ starts update mode (UBOOT); after two failed starts the device goes there by its
 | `firmware/bsp/`, `firmware/loader/` | taken over from Felucca/felucca-bsp |
 | `host/` | simulator for the computer (scripts, screenshots, WAV output), engine comparison with the original |
 | `web/` | browser emulator (WebAssembly) |
+| `docs/` | mirror page and manual (GitHub Pages), PDF manual; decoder tests in `tools/mirror/` |
 | `tools/` | build, packaging, USB installer, font generator |
 
 ## License and credits

@@ -19,6 +19,9 @@ jobs:
           ./sim t_pages.txt > /dev/null
           mkdir -p /tmp/lp && ./sim t_grid.txt /tmp/lp && ./sim t_pads.txt /tmp/sp > /dev/null && mkdir -p /tmp/sf && ./sim t_songfill.txt /tmp/sf > /dev/null && mkdir -p /tmp/st && ./sim t_styles.txt /tmp/st > /dev/null && mkdir -p /tmp/tr && ./sim t_tracks.txt /tmp/tr > /dev/null && mkdir -p /tmp/sy && ./sim t_sync.txt /tmp/sy && mkdir -p /tmp/dr && ./sim t_drum.txt /tmp/dr > /dev/null && mkdir -p /tmp/mo && ./sim t_mono.txt /tmp/mo > /dev/null
           cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -o mirror_test mirror_test.c && ./mirror_test /tmp/m.bin /tmp/f.bin
+      - name: Mirror page decoder tests (docs/index.html)
+        run: |
+          cd tools/mirror && node test.mjs && node test-fast.mjs && node test-cells.mjs
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
         with:
