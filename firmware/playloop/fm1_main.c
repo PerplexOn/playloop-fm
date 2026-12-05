@@ -731,7 +731,7 @@ static void ota_commit(const uint8_t *parm)
 }
 
 /* ------------------------------------------------------------ platform services */
-/* ------------------------------------------------------------ the Launchpad (USB host), as Tapform FM and FM-OS */
+/* ------------------------------------------------------------ the Launchpad (USB host), as Tapform FM */
 /* SETUP > USB GRID asks, the main loop switches (after 20 ms). The pads come in through the MIDI input ring. */
 int plat_grid_state(void) { return !host_on ? 0 : usb_host_connected() ? 2 : 1; }
 static uint8_t grid_msg;                     /* the driver's last word: UH_MSG_* */

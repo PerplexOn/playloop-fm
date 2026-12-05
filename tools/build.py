@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hugelton Instruments (Felucca's tools/build.py, the base)
-# PlayLoop FM changes: the app's units, the FPU flags, its own checks (2.0: the Bluetooth build, as FM-OS).
+# PlayLoop FM changes: the app's units, the FPU flags, its own checks (2.0: the Bluetooth build).
 """Build PlayLoop FM for the M-VAVE FM-1: the app, the update loader and an installable .fwsc package.
 
   tools/build.py [--release X.Y] [--sdk PATH]

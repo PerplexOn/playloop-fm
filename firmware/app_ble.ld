@@ -10,7 +10,7 @@
  *     the stack-limit window starts at _bt_lo);
  *   - .bt_heap, behind .noinit in NOINIT (which only the boot guard and the crash record use): the BT heap
  *     (_bt2_lo .. _bt2_hi, zeroed by fm1_cstart).
- * The libraries' code and constants in XIP, as Hortator / ORBIT / FM-OS place them (DEADACTIVE, dspaudio; after the
+ * The libraries' code and constants in XIP, as Hortator / ORBIT place them (DEADACTIVE, dspaudio; after the
  * AC79 SDK's cpu/wl82/sdk_ld_sfc.c, Apache-2.0). */
 MEMORY
 {

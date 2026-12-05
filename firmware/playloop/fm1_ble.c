@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PlayLoop FM: Bluetooth MIDI, the platform's side (only in the --ble build, PLAYLOOP_BLE=1; fm1_main.c includes it).
  * The Bluetooth unit (firmware/ble) is Hortator's BLE MIDI by DEADACTIVE, built on Felucca by Leo Kuroshita, as
- * ORBIT 0.10.B (dspaudio) ports it behind ble_api.h and FM-OS carries it; here with Hortator's host role back on.
- * PlayLoop FM is the central: it looks for another FM-1 that shows up as a BLE-MIDI device (FM-OS, FOMAJAM, another
+ * ORBIT 0.10.B (dspaudio) ports it behind ble_api.h; here with Hortator's host role back on.
+ * PlayLoop FM is the central: it looks for another FM-1 that shows up as a BLE-MIDI device (FOMAJAM, another
  * PlayLoop FM), connects by itself, and connects again whenever the link drops. Over the link: MIDI clock, start and
  * stop, both ways (Sync BT OUT sends them, BT IN follows them). Nothing is saved: the address is new at every start
- * (the other side keeps no pairing), the radio trim is looked up in the flash at every start, as FM-OS does. */
+ * (the other side keeps no pairing), the radio trim is looked up in the flash at every start. */
 #include "ble_api.h"
 
 /* ---- MIDI out: one producer (the audio interrupt), one consumer (the main loop) */
@@ -110,13 +110,13 @@ static void bt_bind(void)
     bt_ok = (uint8_t)ble_configure(&platform);
 }
 
-/* the other FM-1: a BLE-MIDI device with one of these names (FM-OS "FM-OS FM-1", FOMAJAM "FOMAJAM 1A2B", another
+/* the other FM-1: a BLE-MIDI device with one of these names (FOMAJAM "FOMAJAM 1A2B", another
  * PlayLoop FM's Bluetooth build does not advertise) */
 static int bt_is_fm1(const char *n)
 {
-    static const char *const P[2] = {"FM-OS", "FOMAJAM"};
+    static const char *const P[1] = {"FOMAJAM"};
     int k, i;
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < 1; k++) {
         for (i = 0; P[k][i] && n[i] == P[k][i]; i++) ;
         if (!P[k][i]) return 1;
     }

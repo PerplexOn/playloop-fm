@@ -108,8 +108,8 @@ void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY (speaker silent while U
                                          * 3 GRID (the port hosts a Launchpad; no computer meanwhile) */
 
 /* the Launchpad: the target (USB host) */
-/* Bluetooth MIDI (the --ble build; else plat_bt_avail() is 0): the FM-1 connects by itself to another FM-1 (FM-OS,
- * FOMAJAM) and keeps the link; MIDI clock goes both ways over it */
+/* Bluetooth MIDI (the --ble build; else plat_bt_avail() is 0): the FM-1 connects by itself to another FM-1
+ * (FOMAJAM) and keeps the link; MIDI clock goes both ways over it */
 int plat_bt_avail(void);
 void plat_bt_enable(int on);
 int plat_bt_state(void);                 /* 0 off, 1 starting, 2 looking, 3 connecting, 4 connected, 5 failed */

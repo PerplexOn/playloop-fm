@@ -131,7 +131,7 @@ static int sim_bt, sim_bt_on;            /* bt 1: as the Bluetooth build (linked
 int plat_bt_avail(void) { return sim_bt; }
 void plat_bt_enable(int on) { sim_bt_on = on && sim_bt; }
 int plat_bt_state(void) { return sim_bt_on ? 4 : 0; }
-const char *plat_bt_peer(void) { return sim_bt_on ? "FM-OS FM-1" : ""; }
+const char *plat_bt_peer(void) { return sim_bt_on ? "FOMAJAM 1A2B" : ""; }
 
 int sim_hp = 0;
 static int stems_watch;

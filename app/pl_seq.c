@@ -181,7 +181,7 @@ void seq_clock_in(uint8_t st, uint32_t at)
         }
         X.live = 1;
         X.last = at;
-    } else if (st == 0xFAu || st == 0xFBu) {   /* start (continue: from the top too, as FM-OS) */
+    } else if (st == 0xFAu || st == 0xFBu) {   /* start (continue: from the top too) */
         X.base = at;
         X.n = 0;
         X.p = -(X.t > 0.0f ? X.t : 0.0f);        /* the first tick comes with the start: tick 1 at base */

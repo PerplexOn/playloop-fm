@@ -72,16 +72,10 @@ Setting: GLO twice (Setup), KNOB 4 **SYNC**:
   so bursty arrival over Bluetooth does no harm. If no clock arrives for 1 s, it keeps running at the last tempo.
   The header and Setup then show the external tempo. Continue starts from the beginning.
 - With MIDI IN / BT IN, PlayLoop does not send a clock itself (no loops).
-- With **FM-OS** (0.13 and later): FM-OS stays the Bluetooth MIDI device, PlayLoop connects by itself to the
-  nearest device named “FM-OS…” (or “FOMAJAM…”) and reconnects after a drop. PlayLoop leads:
-  PlayLoop BT OUT, FM-OS SYNC EXT (HOME + white 14). FM-OS leads: PlayLoop BT IN, FM-OS SYNC INT.
-  Bluetooth on FM-OS must be on (HOME + white 16). While PlayLoop is connected it occupies FM-OS's Bluetooth slot
-  (an iPad cannot connect at the same time then).
-- Over a USB cable: FM-OS in hub mode (GRID hub) with PlayLoop as a MIDI device on the hub, PlayLoop on MIDI IN.
 
 **Bluetooth build** (`playloop-bt.fwsc`): everything as in the normal build, no sound and no feature is missing. The
 Bluetooth part (`firmware/ble/`) is Hortator's BLE MIDI by **DEADACTIVE** ([Hortator](https://github.com/DeadActive/hortator)),
-as ported by [ORBIT](https://github.com/dspaudio/orbit) 0.10.B (dspaudio) and used by FM-OS, here with
+as ported by [ORBIT](https://github.com/dspaudio/orbit) 0.10.B (dspaudio), here with
 Hortator's central role (PlayLoop connects by itself). Its memory sits where PlayLoop needs none
 (`firmware/app_ble.ld`: behind the RAM code and in the NOINIT area); RAM and pool are the same size as in the normal
 build. It looks for the radio calibration in the flash on every start, otherwise it uses fallback values. To build:
