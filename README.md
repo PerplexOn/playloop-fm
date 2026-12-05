@@ -7,7 +7,7 @@ a random generator and a library of 16 songs in the internal flash.
 
 Graphics: 1-bit like on the Playdate, redrawn for the FM-1's 240 × 240 display, with a selectable colour palette
 (Playdate, Paper, Night, Amber, Mint, Blueprint). On power-up an animated intro plays: 16 dice fall into the
-grid, the key LEDs light up with them, the playhead plays the melody and the sequence starts by itself.
+grid, the key LEDs light up with them, the playhead plays the melody. The sequence waits for Play.
 
 ## Operation
 

@@ -91,7 +91,6 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         for (i = 0; i < NENC; i++) any |= in.enc[i] != 0;
         r = splash_update(ms, any);
         if (r == 0) return;
-        if (!Q.playing) seq_start();             /* as on the Playdate: the groove starts under the reveal */
         if (r == 2) {
             swallow = 1; mask_in = in;
             if (screen_msg) { screen_msg = 0; toast(SET.screen_safe ? "SCREEN SAFE (12 MHz)" : "SCREEN FAST (60 MHz)"); }
