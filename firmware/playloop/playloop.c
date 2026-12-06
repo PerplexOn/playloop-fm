@@ -3,7 +3,7 @@
  * (felucca-bsp, MPL-2.0); the app (the app directory's .c files) is compiled as units of its own and linked with this.
  * Build options as Felucca's felucca.c. */
 #ifndef PL_VERSION
-#define PL_VERSION "1.3.0"
+#define PL_VERSION "1.3.1"
 #endif
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_970"   /* the package identity the installer sees (== the .fwsc marker): MODEL_NUMBER */
