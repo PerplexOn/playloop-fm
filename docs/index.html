@@ -49,6 +49,11 @@
       gap: calc(min(56vw, (100svh - 2 * var(--pad)) * .86 * 15 / 17) / 15 * .9); }
   }
 
+  @media not (min-aspect-ratio: 5/4) {      /* upright: the credit sits below the buttons, never over them */
+    #intro { grid-template-rows: auto 1fr auto; }
+    #credit { position: static; justify-self: end; }
+  }
+
   /* ---- buttons: black slabs with the FM-1's notched corner */
   button { font: inherit; color: var(--y); background: var(--k); border: 0; margin: 0; cursor: pointer;
     clip-path: polygon(0 0, calc(100% - var(--n)) 0, 100% var(--n), 100% 100%, 0 100%); --n: 14px;
