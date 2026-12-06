@@ -622,6 +622,19 @@ int plat_save_slot(int slot)
         if (plat_flash_prog(pick[k], 0, blob + k * SEC, n)) return -4;
     }
     slot_fill(&nx.slot[slot], need, pick, len);
+    if (slot != 0) nx.slot[0] = nx.slot[slot];    /* the autosave is this song too: power-on brings back what was saved */
+    return index_commit(&nx);
+}
+
+/* the autosave becomes library slot n (the same sectors, only the index changes): after loading a song, so the
+ * next power-on opens it and not the one before */
+int store_autosave_is(int slot)
+{
+    index_t nx = IDX;
+    if (slot <= 0 || slot >= NSLOT || !IDX.slot[slot].nsec) return -1;
+    if (!pl_memcmp(&IDX.slot[0], &IDX.slot[slot], sizeof IDX.slot[0])) return 0;
+    bg_cancel();
+    nx.slot[0] = nx.slot[slot];
     return index_commit(&nx);
 }
 

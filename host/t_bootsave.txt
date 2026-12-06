@@ -1,0 +1,10 @@
+wait 3600
+tap PLAY
+tap w3
+tap w11
+wait 300
+tap SAVE
+tap SAVE
+echo --- saved by hand, then off at once (no autosave yet)
+steps 0
+flash save out/bs.bin

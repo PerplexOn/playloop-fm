@@ -431,6 +431,8 @@ static void lib_save(int slot)
 {
     char msg[40];
     if (plat_save_slot(slot + 1) == 0) {
+        U.dirty = 0;                                  /* the autosave holds it too (plat_save_slot) */
+        U.bg = 0;
         SET.lib_open = (uint8_t)(slot + 1);
         plat_save_user();
         g_fmt(msg, sizeof msg, "saved to %02d", slot + 1);
@@ -454,6 +456,9 @@ static void lib_load(int slot)
         undo_reset();
         g_fmt(msg, sizeof msg, "new song %02d", slot + 1);
     } else if (plat_load_slot(slot + 1) == 0) {
+        store_autosave_is(slot + 1);                  /* power-on opens this song, not the one before */
+        U.dirty = 0;
+        U.bg = 0;
         kit_send_all();
         mix_send();
         Q.cur_slot = 0; Q.queued = -1;

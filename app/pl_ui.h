@@ -96,6 +96,7 @@ int store_bg_step(void);                 /* one flash page: 1 running, 0 done, <
 int store_bg_busy(void);
 int store_prep_step(void);               /* stopped and idle: erase one sector ahead; 1 did */
 int plat_load_slot(int slot);            /* read it back into S; 0 ok */
+int store_autosave_is(int slot);         /* the autosave = library slot n (index only), 0 ok */
 int plat_delete_slot(int slot);
 int plat_slot_info(int slot, int *bpm, int *pats);   /* 1 = the slot holds a song */
 int plat_save_user(void);                /* settings and user sounds */

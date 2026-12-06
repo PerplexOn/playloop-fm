@@ -48,7 +48,8 @@ pattern takes over the kit that is currently playing the first time you open it.
 converted on load (every pattern gets a copy of the old kit).
 
 Saving is automatic: 4 seconds after the last change the current song lands in the autosave and
-is loaded again the next time you power on. This also works while the song is playing: the FM-1
+is loaded again the next time you power on. Saving or loading a song in the library makes it the autosave at once
+(since 1.3: before, switching off right after a save could bring back an older state). This also works while the song is playing: the FM-1
 writes in small pieces between two audio blocks and erases nothing, so the sound keeps running undisturbed (a song
 needs up to 1 second for this). It prepares the space for it while everything is stopped and nothing has been
 pressed for 4 seconds. If the prepared space is used up, it saves at the next stop. While a
