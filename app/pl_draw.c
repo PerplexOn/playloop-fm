@@ -828,7 +828,7 @@ static int g_cw = 44;
 static int rail_page(void)
 {
     switch (U.page) {
-    case PG_STEP: case PG_PITCH: case PG_GROOVE: case PG_SOUND: case PG_RANDOM: return !U.nav;
+    case PG_STEP: case PG_PITCH: case PG_GROOVE: case PG_SOUND: case PG_RANDOM: case PG_MIX: return !U.nav;
     default: return 0;
     }
 }
@@ -1371,81 +1371,22 @@ static void draw_knob_rows(const char *const info[4], int meters)
         if (info) g_text(r == 3 && U.page == PG_SETUP && SET.sync >= 3 ? cap : info[r], x + 6, y + 17, C_INK);   /* (the clock's state) */
         fit_value(k[r].value, x + w - 6 - (g_caps_w(k[r].value, 3) <= 90 ? g_caps_w(k[r].value, 3) : 90), y + 5, y + 3, 90, 3, C_INK);
         g_fill(x + 4, y + h - 5, w - 8, 1, C_INK);    /* the setting, as a bar along the bottom */
+        if (k[r].bi) {                                 /* (pan: from the middle) */
+            int mid = x + w / 2;
+            bw = (int)(pl_clampf(k[r].frac, -1, 1) * (w / 2 - 4));
+            g_fill(mid, y + h - 9, 1, 7, C_INK);
+            if (bw > 0) g_fill(mid, y + h - 7, bw, 4, C_INK); else if (bw < 0) g_fill(mid + bw, y + h - 7, -bw, 4, C_INK);
+            continue;
+        }
         bw = (int)(pl_clampf(k[r].frac, 0, 1) * (w - 8) + 0.5f);
         if (bw > 0) g_fill(x + 4, y + h - 7, bw, 4, C_INK);
         if (meters) {                                  /* the live meter, a thin line above it, and its peak */
-            int mw = (int)(pl_clampf(U.meter_disp[r], 0, 1) * (w - 8) + 0.5f);
-            int pk = (int)(pl_clampf(U.meter_pk[r], 0, 1) * (w - 8) + 0.5f);
+            int th = U.page == PG_MIX ? tracks_held() : -1, mi = th >= 0 ? 4 + th : r;
+            int mw = (int)(pl_clampf(U.meter_disp[mi], 0, 1) * (w - 8) + 0.5f);
+            int pk = (int)(pl_clampf(U.meter_pk[mi], 0, 1) * (w - 8) + 0.5f);
+            if (th >= 0 && r) continue;                /* a track: only its level row has a meter */
             if (mw > 0) g_fill(x + 4, y + h - 10, mw, 2, C_INK);
             if (pk > 2) g_fill(x + 4 + pk - 2, y + h - 11, 2, 3, C_INK);
-        }
-    }
-}
-
-/* ---- MIX: a small desk. K S H P as channel strips (fader, live meter, level, pan), the sum on the right
- * (fader, comp, drive, reverb); a track key held frames its strip, the knobs then work on it */
-static void mix_fader(int x, int fy, int fh, float frac, int meter, float m, float pk)
-{
-    int lh = (int)(pl_clampf(frac, 0, 1) * (fh - 4) + 0.5f);
-    g_rect(x, fy, 14, fh, C_INK);
-    if (lh > 0) g_fill(x + 2, fy + fh - 2 - lh, 10, lh, C_INK);
-    if (meter) {
-        int mh = (int)(pl_clampf(m, 0, 1) * (fh - 4) + 0.5f), ph = (int)(pl_clampf(pk, 0, 1) * (fh - 4) + 0.5f);
-        g_rect(x + 18, fy, 8, fh, C_INK);
-        if (mh > 0) g_dither(x + 20, fy + fh - 2 - mh, 4, mh);
-        if (ph > 2) g_fill(x + 20, fy + fh - 2 - ph, 4, 2, C_INK);
-    }
-}
-
-static void draw_mixer(void)
-{
-    const int y0 = HDR_H + 2, fy = y0 + 28, fh = 100;
-    int i, h = tracks_held();
-    char b[8];
-    for (i = 0; i < NTRK; i++) {
-        const tmix_t *t = &S.tmix[i];
-        int x = 3 + i * 45, w = 42, cx = x + w / 2, py = fy + fh + 22, j;
-        b[0] = TRK[i]; b[1] = 0;
-        if (i == h) { g_fill(x, y0, w, 22, C_INK); g_caps_c(b, cx, y0 + 4, 3, C_PAPER); g_frame(x - 1, y0, w + 2, 178, 2, C_INK); }
-        else { g_frame(x, y0, w, 22, 2, C_INK); g_caps_c(b, cx, y0 + 4, 3, C_INK); }
-        if (CH[i].mute || (Q.solo >= 0 && Q.solo != i)) {   /* muted (or another plays solo): struck through */
-            g_hazard(x + 2, y0 + 2, w - 4, 18);
-            g_fill(cx - 8, y0 + 2, 16, 18, C_PAPER);
-            g_caps_c(b, cx, y0 + 4, 3, C_INK);
-        }
-        for (j = 0; j <= 4; j++) g_fill(x + 2, fy + j * (fh - 1) / 4, 4, 1, C_INK);         /* 0 25 50 75 100 */
-        mix_fader(x + 8, fy, fh, t->lev / 100.0f, 1, U.meter_disp[i], U.meter_pk[i]);
-        g_itoa(t->lev, b);
-        g_caps_c(b, cx, fy + fh + 5, 2, C_INK);
-        g_fill(x + 4, py + 3, w - 8, 1, C_INK);         /* pan: the rail, its centre, the block */
-        g_fill(cx, py, 1, 7, C_INK);
-        g_fill(cx + t->pan * 17 / 8 - 3, py, 7, 7, C_INK);
-        if (t->drive || t->verb < 100) {               /* drive and send, when not as before: two thin marks */
-            int dw = t->drive * (w - 8) / 100, vw = t->verb * (w - 8) / 100;
-            g_fill(x + 4, py + 11, dw, 2, C_INK);             /* drive: a line */
-            g_rect(x + 4, py + 15, w - 8, 3, C_INK);          /* send: a box, filled */
-            if (vw > 0) g_fill(x + 4, py + 16, vw, 1, C_INK);
-        }
-    }
-    {   /* the sum */
-        int x = 183, w = 54, cx = x + w / 2, r;
-        static const char *const L[3] = {"C", "D", "R"};
-        const uint8_t v[3] = {S.mix.comp, S.mix.drive, S.mix.verb};
-        g_frame(x, y0, w, 22, 2, C_INK);
-        g_caps_c("ALL", cx, y0 + 6, 2, C_INK);
-        mix_fader(x + 4, fy, fh, S.mix.vol / 100.0f, 0, 0, 0);
-        for (r = 0; r < 3; r++) {
-            g_caps(L[r], x + 24, fy + 2 + r * 33, 2, C_INK);
-            if (v[r]) g_itoa(v[r], b); else pl_strncpy(b, "OFF", sizeof b);
-            g_caps(b, x + 24, fy + 15 + r * 33, 2, C_INK);
-        }
-        g_itoa(S.mix.vol, b);
-        g_caps_c(b, cx, fy + fh + 5, 2, C_INK);
-        {   /* the sum's meter: a bar under its number */
-            int mw = (int)(pl_clampf(U.meter_disp[4], 0, 1) * (w - 8) + 0.5f), pk = (int)(pl_clampf(U.meter_pk[4], 0, 1) * (w - 8) + 0.5f);
-            g_rect(x + 4, fy + fh + 22, w - 8, 7, C_INK);
-            if (mw > 0) g_dither(x + 5, fy + fh + 23, mw, 5);
-            if (pk > 2) g_fill(x + 4 + pk - 2, fy + fh + 23, 2, 5, C_INK);
         }
     }
 }
@@ -1551,7 +1492,8 @@ static void draw_rail(void)
 {
     int i;
     for (i = 0; i < NTRK; i++) {
-        int y = row_y(i), cur = i == Q.cur, fg = cur ? C_PAPER : C_INK, cx = RAIL_X + RAIL_W / 2;
+        int y = row_y(i), cur = U.page == PG_MIX ? tracks_held() == i : i == Q.cur;
+        int fg = cur ? C_PAPER : C_INK, cx = RAIL_X + RAIL_W / 2;
         char L[2] = {TRK[i], 0};
         if (cur) g_fill(RAIL_X, y, RAIL_W, CHT, C_INK); else g_rect(RAIL_X, y, RAIL_W, CHT, C_INK);
         g_caps_c(L, cx, y + (CHT - (cur ? 20 : 15)) / 2, cur ? 4 : 3, fg);
@@ -1561,7 +1503,7 @@ static void draw_rail(void)
         else if (ch_silent(i)) g_line(RAIL_X + 4, y + CHT - 5, RAIL_X + RAIL_W - 5, y + 4, fg);
         if (U.pad_flash[i] > 0) g_fill(RAIL_X + 2, y + 2, RAIL_W - 4, CHT - 4, C_XOR);
         {   /* the track's hits: a bar along the bottom of its tab, as long as the hit is loud, fading */
-            float e = decay(trk_hit[i], 110.0f) * trk_lv[i];
+            float e = decay(trk_hit[i], 110.0f) * trk_lv[i] * S.tmix[i].lev / 100.0f;   /* (after its fader) */
             int bw = (int)((RAIL_W - 10) * e + 0.5f);
             if (bw > 1) g_fill(RAIL_X + RAIL_W / 2 - bw / 2, y + CHT - 7, bw, 3, fg);
         }
@@ -1586,7 +1528,6 @@ static int band_kind(void)
     if (ui_fx_held() && U.page != PG_FX) return BD_FX;
     if (U.kb_focus_t && now_ms - U.kb_focus_t < 1500u) return BD_KNOB;   /* (a step held: its knob, its value) */
     if (U.held_steps && now_ms - U.steps_t >= 400u) return BD_STEP;
-    if (U.page == PG_MIX && tracks_held() >= 0) return BD_STEP;   /* a track key held on MIX: its four knobs */
     if (U.ks_focus_t && now_ms - U.ks_focus_t < 1200u) return BD_KEY;
     {   /* a page or a pattern just changed: what it is for, what its button does again */
         static int pg = -1, slot = -1;
@@ -1724,6 +1665,12 @@ static void draw_band_content(int kind, int y)
         if (U.page == PG_MIX) {                        /* MIX at rest: how hard the audio works, any dropouts */
             uint32_t late, fl;
             plat_audio_stats(&late, &fl);
+            if (tracks_held() >= 0) {                  /* a track held: whose knobs these are, how to get back */
+                g_fmt(b, sizeof b, "Track %c", TRK[tracks_held()]);
+                g_text(b, BAND_X, y + 2, C_INK);
+                g_text("let go: the sum again", BAND_X, y + 18, C_INK);
+                break;
+            }
             g_text(U.load_txt[0] ? U.load_txt : "DSP", BAND_X, y + 2, C_INK);
             if (late || fl) g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
             else pl_strncpy(b, "hold K S H P: its mix", sizeof b);
@@ -1820,7 +1767,12 @@ void ui_draw(void)
     draw_top(t, 1);
     switch (U.page) {
     case PG_FX: draw_fx_grid(); break;
-    case PG_MIX: draw_mixer(); break;
+    case PG_MIX: {                                    /* the sum; a track key held: that track (its tab lit) */
+        static const char *const MIX_INFO[4] = {"Master level", "Glue and punch", "Warm saturation", "Stereo room"};
+        static const char *const TRK_INFO[4] = {"Track volume", "Left or right", "Its own saturation", "Its reverb send"};
+        draw_knob_rows(tracks_held() >= 0 ? TRK_INFO : MIX_INFO, 1);
+        break;
+    }
     case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
