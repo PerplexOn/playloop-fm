@@ -1491,6 +1491,7 @@ static void draw_synth(void)
 static void draw_rail(void)
 {
     int i;
+    watch_hits();                                     /* (also where no step grid is drawn: MIX) */
     for (i = 0; i < NTRK; i++) {
         int y = row_y(i), cur = U.page == PG_MIX ? tracks_held() == i : i == Q.cur;
         int fg = cur ? C_PAPER : C_INK, cx = RAIL_X + RAIL_W / 2;
