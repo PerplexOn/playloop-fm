@@ -11,7 +11,7 @@ Graphics: 1-bit like on the Playdate, redrawn for the FM-1's 240 × 240 display,
 ## Operation
 
 The short manual and the mirror page (the FM-1's screen big on an iPad or computer, over USB) are in
-[`docs/`](docs/index.html), online at [playloop.perplexon.com](http://playloop.perplexon.com/); the manual is also a PDF:
+[`docs/`](docs/index.html), online at [perplexon.github.io/playloop-fm](https://perplexon.github.io/playloop-fm/); the manual is also a PDF:
 [`docs/playloop-fm-manual.pdf`](docs/playloop-fm-manual.pdf).
 
 The display is laid out so that every column sits exactly above its key: the 16 steps of a track are above
