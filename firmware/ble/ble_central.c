@@ -533,7 +533,7 @@ void ble_profile_init(void)
 {
     ble_stage(6);
     le_device_db_init();
-    ble_stack_gatt_role(0);                        /* SDK: 0 server, 1 client, 2 both. */
+    ble_stack_gatt_role(1);                        /* SDK: 0 server, 1 client, 2 both. */
     sm_init();
     sm_set_io_capabilities(BLE_SDK_IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
     sm_set_authentication_requirements(0);
@@ -541,8 +541,8 @@ void ble_profile_init(void)
     sm_set_master_request_pair(0);
     sm_set_request_security(0);                    /* (the FM-1 never asks a host to pair) */
     sm_event_callback_set(sm_cb);
-    att_server_init(BLE_GATT_DB, att_read_cb, att_write_cb);
-    att_server_register_packet_handler(cbk_packet_handler);
+    gatt_client_init();
+    gatt_client_register_packet_handler(cbk_packet_handler);
     hci_event_callback_set(cbk_packet_handler);
     le_l2cap_register_packet_handler(cbk_packet_handler);
     ble_vendor_set_default_att_mtu(ATT_MTU);
