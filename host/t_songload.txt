@@ -1,0 +1,4 @@
+flash load out/so.bin
+wait 3600
+echo --- on again
+songmode

@@ -1,0 +1,10 @@
+wait 3600
+tap SEQ
+tap SEQ
+tap w1
+wait 6000
+echo --- the song saved with song mode off; now only switch it on
+tap w1
+songmode
+wait 6000
+flash save out/so.bin

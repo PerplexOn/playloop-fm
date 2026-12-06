@@ -462,6 +462,7 @@ static void lib_load(int slot)
         kit_send_all();
         mix_send();
         Q.cur_slot = 0; Q.queued = -1;
+        Q.run_from = 0;                               /* a song in song mode: from its first position */
         SET.lib_open = (uint8_t)(slot + 1);
         undo_reset();
         if (Q.playing) seq_start();
@@ -778,10 +779,12 @@ static void white_up(int w, int key, uint32_t held)
         } else if (U.sel_slot == w) {
             if (S.song_on && Q.run_from == w) {
                 S.song_on = 0; Q.run_from = 0;
+                ui_mark_dirty();                      /* (saved: the next power-on or load plays it the same way) */
                 toast("song off");
             } else {
                 S.song_on = 1; Q.queued = -1;
                 Q.song_pos = w; Q.run_from = w;
+                ui_mark_dirty();
                 g_fmt(msg, sizeof msg, "song from %02d", w + 1);
                 toast(msg);
             }

@@ -4,7 +4,7 @@
  * (PPM + the LEDs), a WAV of the output and the flash image.
  *   sim SCRIPT [OUTDIR]
  * Script lines:  wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 |
- *                shot NAME | wav FILE|off | flash load|save FILE | echo TEXT | stat | tmix
+ *                shot NAME | wav FILE|off | flash load|save FILE | echo TEXT | stat | tmix | songmode
  * CTRL: PLAY REC FX SCL ENV LFO EDIT GLO HOME SAVE ARP SEQ OCT- OCT+ | w1..w16 (white keys) |
  *       K S H P S1 S2 S3 S4 MUTE CLEAR UNDO (black keys);  ENC: SELECT ALGO PRESETS K1 K2 K3 K4 */
 #include <stdio.h>
@@ -412,6 +412,11 @@ int main(int argc, char **argv)
             printf(" | pos:");
             for (t = 0; t < 4; t++) printf(" %d", CH[t].pos);
             printf(" tick%%16=%u\n", Q.tick_count % 16u);
+        }
+        else if (!strcmp(cmd, "songmode")) { /* song mode: on, position, the pattern playing, the song */
+            int sn;
+            printf("song on=%d pos=%d slot=%d song=", S.song_on, Q.song_pos, Q.cur_slot + 1);
+            for (sn = 0; sn < SLOTS; sn++) printf("%d%s", S.song[sn], sn < SLOTS - 1 ? "," : "\n");
         }
         else if (!strcmp(cmd, "tmix")) {     /* the track mixer: level pan drive reverb, K S H P */
             int c;
