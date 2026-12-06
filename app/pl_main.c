@@ -117,8 +117,11 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         eng_track_peaks(pk);
         lv[0] = m.out * 0.6f; lv[1] = m.gr * 1.4f; lv[2] = m.heat * 0.7f; lv[3] = m.verb * 0.9f;
         for (r = 0; r < 4; r++) ui_meter_feed(r, pl_clampf(lv[r], 0.0f, 1.0f));
-        for (r = 0; r < NTRK; r++)                 /* the tracks (a key held): their peak, -48 dB .. 0 */
-            ui_meter_feed(4 + r, pk[r] > 0.004f ? pl_clampf(1.0f + 6.0206f * pl_log2f(pk[r]) / 48.0f, 0.0f, 1.0f) : 0.0f);
+        {   /* the held track: its peak, -48 dB .. 0 */
+            int h = tracks_held();
+            float a = h >= 0 ? pk[h] : 0.0f;
+            ui_meter_feed(4, a > 0.004f ? pl_clampf(1.0f + 6.0206f * pl_log2f(a) / 48.0f, 0.0f, 1.0f) : 0.0f);
+        }
         if (frame % 48 == 0) {
             eng_meter(&m);
             g_fmt(U.load_txt, sizeof U.load_txt, "DSP %d%%  MAX %d%%", (int)(m.load_avg * 100.0f + 0.5f),

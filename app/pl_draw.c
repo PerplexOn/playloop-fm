@@ -1381,7 +1381,7 @@ static void draw_knob_rows(const char *const info[4], int meters)
         bw = (int)(pl_clampf(k[r].frac, 0, 1) * (w - 8) + 0.5f);
         if (bw > 0) g_fill(x + 4, y + h - 7, bw, 4, C_INK);
         if (meters) {                                  /* the live meter, a thin line above it, and its peak */
-            int th = U.page == PG_MIX ? tracks_held() : -1, mi = th >= 0 ? 4 + th : r;
+            int th = U.page == PG_MIX ? tracks_held() : -1, mi = th >= 0 ? 4 : r;
             int mw = (int)(pl_clampf(U.meter_disp[mi], 0, 1) * (w - 8) + 0.5f);
             int pk = (int)(pl_clampf(U.meter_pk[mi], 0, 1) * (w - 8) + 0.5f);
             if (th >= 0 && r) continue;                /* a track: only its level row has a meter */
