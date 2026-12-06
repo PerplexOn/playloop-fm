@@ -65,7 +65,7 @@ Setting: GLO twice (Setup), KNOB 4 **SYNC**:
 
 | SYNC | what happens |
 | --- | --- |
-| OFF / PULSE / PHONES | as before (Pocket Operator clock); MIDI clock goes out over USB |
+| OFF / PULSE / PHONES | as before (Pocket Operator clock on the left channel, drums mono on the right: with PULSE, or PHONES and headphones in, the headphones sound lopsided, so use OFF for normal stereo); MIDI clock goes out over USB |
 | **MIDI IN** | follows a clock over USB: start, stop and tempo come from outside |
 | **BT OUT** | (Bluetooth build) connects to the other FM-1 and sends it the clock: PlayLoop leads |
 | **BT IN** | (Bluetooth build) connects to the other FM-1 and follows its clock |
