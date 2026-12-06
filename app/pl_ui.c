@@ -829,11 +829,14 @@ static void black_down(int b, int key)
 
 static void black_up(int b, int key, uint32_t held)
 {
-    if (b == BK_MUTE && !key_used[key]) {        /* play -> mute -> solo -> play (solo keeps the other mutes) */
+    if (b == BK_MUTE && !key_used[key]) {        /* tap: mute <-> play; hold: solo <-> play (solo keeps the other mutes) */
         static const char TR[4] = {'K', 'S', 'H', 'P'};
         char msg[24];
-        if (Q.solo == Q.cur) { Q.solo = -1; g_fmt(msg, sizeof msg, "%c is back", TR[Q.cur]); }
-        else if (CH[Q.cur].mute) { CH[Q.cur].mute = 0; Q.solo = Q.cur; g_fmt(msg, sizeof msg, "%c solo", TR[Q.cur]); }
+        if (held >= 500u) {
+            if (Q.solo == Q.cur) { Q.solo = -1; g_fmt(msg, sizeof msg, "%c is back", TR[Q.cur]); }
+            else { CH[Q.cur].mute = 0; Q.solo = Q.cur; g_fmt(msg, sizeof msg, "%c solo", TR[Q.cur]); }
+        } else if (Q.solo == Q.cur) { Q.solo = -1; g_fmt(msg, sizeof msg, "%c is back", TR[Q.cur]); }
+        else if (CH[Q.cur].mute) { CH[Q.cur].mute = 0; g_fmt(msg, sizeof msg, "%c is back", TR[Q.cur]); }
         else { CH[Q.cur].mute = 1; g_fmt(msg, sizeof msg, "%c muted", TR[Q.cur]); }
         toast(msg);
     } else if (b == BK_CLEAR) {
