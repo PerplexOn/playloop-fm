@@ -4,7 +4,7 @@
  * (PPM + the LEDs), a WAV of the output and the flash image.
  *   sim SCRIPT [OUTDIR]
  * Script lines:  wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 |
- *                shot NAME | wav on|off | flash load|save FILE | echo TEXT
+ *                shot NAME | wav FILE|off | flash load|save FILE | echo TEXT | stat | tmix
  * CTRL: PLAY REC FX SCL ENV LFO EDIT GLO HOME SAVE ARP SEQ OCT- OCT+ | w1..w16 (white keys) |
  *       K S H P S1 S2 S3 S4 MUTE CLEAR UNDO (black keys);  ENC: SELECT ALGO PRESETS K1 K2 K3 K4 */
 #include <stdio.h>
@@ -412,6 +412,12 @@ int main(int argc, char **argv)
             printf(" | pos:");
             for (t = 0; t < 4; t++) printf(" %d", CH[t].pos);
             printf(" tick%%16=%u\n", Q.tick_count % 16u);
+        }
+        else if (!strcmp(cmd, "tmix")) {     /* the track mixer: level pan drive reverb, K S H P */
+            int c;
+            printf("tmix");
+            for (c = 0; c < NTRK; c++) printf(" %c=%d/%d/%d/%d", "KSHP"[c], S.tmix[c].lev, S.tmix[c].pan, S.tmix[c].drive, S.tmix[c].verb);
+            printf("\n");
         }
         else if (!strcmp(cmd, "stat")) printf("t=%u playing=%d page=%d slot=%d bpm=%d peak=%.3f erases=%d play_erases=%d rt=%d bg=%d dirty=%d toast='%s'\n", ms, Q.playing, U.page,
                                             Q.cur_slot, S.bpm, (double)peak, erases, play_erases, rt_writes, U.bg, U.dirty, U.toast_on ? U.toast : "");

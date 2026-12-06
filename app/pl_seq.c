@@ -310,7 +310,19 @@ void kit_default(void)                   /* the factory kit in every pattern; on
 void mix_send(void)
 {
     float v = (float)S.mix.vol / 80.0f;
+    int c;
     eng_set_mix(v > 0.0f ? pl_powf(v, 1.6f) : 0.0f, S.mix.comp / 100.0f, S.mix.drive / 100.0f, S.mix.verb / 100.0f);
+    for (c = 0; c < NTRK; c++) {
+        const tmix_t *t = &S.tmix[c];
+        float g = (float)t->lev / 100.0f;
+        eng_set_track(c, g > 0.0f ? pl_powf(g, 1.6f) : 0.0f, (float)t->pan / 8.0f, t->drive / 100.0f, t->verb / 100.0f);
+    }
+}
+
+void tmix_default(void)
+{
+    int c;
+    for (c = 0; c < NTRK; c++) { S.tmix[c].lev = 100; S.tmix[c].pan = 0; S.tmix[c].drive = 0; S.tmix[c].verb = 100; }
 }
 
 /* ------------------------------------------------------------ patterns */
@@ -362,6 +374,7 @@ void song_new(void)
     S.bpm = 120;
     for (k = 0; k < NFX; k++) S.fxamt[k] = fx_default_amt(k);
     S.mix.vol = 80; S.mix.comp = 0; S.mix.drive = 0; S.mix.verb = 0;
+    tmix_default();
     S.morph = 0.0f;
     kit_default();
 }

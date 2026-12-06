@@ -445,7 +445,13 @@ static float fic1l, fic2l, fic1r, fic2r;
 static float fz_m, rg_m, rg_c = 1.0f, rg_s;
 static float master_sm = 1.0f;
 
-static float kl[BLK], kr[BLK], ml[BLK], mr[BLK], tmp[BLK];
+static float kl[BLK], kr[BLK], ml[BLK], mr[BLK];
+/* the track mixer (1.3): each track's level, pan, drive and reverb send, set from the song; the send buses
+ * (kick, the rest: the rest is ducked like its dry signal) feed the reverb when a send is below full */
+static volatile float tk_gain[ENG_NCH] = {1.0f, 1.0f, 1.0f, 1.0f}, tk_pan[ENG_NCH], tk_drv[ENG_NCH];
+static volatile float tk_send[ENG_NCH] = {1.0f, 1.0f, 1.0f, 1.0f};
+static volatile float tk_pk[ENG_NCH];
+static float vk[BLK], vm[BLK];
 
 /* the stems (USB STEMS): each track's voices on their own, mono, before the bus (duck, effects, master), for one
  * eng_render call of up to STEM_N frames. Only while asked for: the voices then go through a scratch pair first. */
@@ -711,7 +717,7 @@ static void render_block(float *outl, float *outr, int n)
         ck_read = (ck_read + 1u) & (CKQ - 1u);
         if (dt >= 0) break;
     }
-    for (i = 0; i < n; i++) kl[i] = kr[i] = ml[i] = mr[i] = 0.0f;
+    for (i = 0; i < n; i++) kl[i] = kr[i] = ml[i] = mr[i] = vk[i] = vm[i] = 0.0f;
 
     while (pos < n) {                              /* voices, split at each event's sample */
         int next = n;
@@ -726,23 +732,33 @@ static void render_block(float *outl, float *outr, int n)
                 i++;
             }
         }
-        for (c = 0; c < ENG_NCH; c++) {
-            float *dl = c == 0 ? kl : ml, *dr = c == 0 ? kr : mr;
-            if (stems_on && stem_off + n <= STEM_N) {  /* through the scratch: into the bus and into its stem */
-                int m = next - pos, j;
-                float *sm = &stem_m[c][stem_off + pos];
-                for (j = 0; j < m; j++) st_l[j] = st_r[j] = 0.0f;
-                if (tails[c].active) voice_render(&tails[c], st_l, st_r, m);
-                if (voices[c].active) voice_render(&voices[c], st_l, st_r, m);
-                for (j = 0; j < m; j++) {
-                    dl[pos + j] += st_l[j];
-                    dr[pos + j] += st_r[j];
-                    sm[j] = (st_l[j] + st_r[j]) * 0.5f;
-                }
+        for (c = 0; c < ENG_NCH; c++) {          /* each track through the scratch: level, drive, pan, send */
+            float *dl = c == 0 ? kl : ml, *dr = c == 0 ? kr : mr, *dv = c == 0 ? vk : vm;
+            float g = tk_gain[c], pn = tk_pan[c], dv01 = tk_drv[c], snd = tk_send[c], gl, gr, pk = tk_pk[c];
+            int m = next - pos, j, stem = stems_on && stem_off + n <= STEM_N;
+            float *sm = stem ? &stem_m[c][stem_off + pos] : 0;
+            if (!tails[c].active && !voices[c].active) {
+                if (stem) for (j = 0; j < m; j++) sm[j] = 0.0f;
                 continue;
             }
-            if (tails[c].active) voice_render(&tails[c], dl + pos, dr + pos, next - pos);
-            if (voices[c].active) voice_render(&voices[c], dl + pos, dr + pos, next - pos);
+            for (j = 0; j < m; j++) st_l[j] = st_r[j] = 0.0f;
+            if (tails[c].active) voice_render(&tails[c], st_l, st_r, m);
+            if (voices[c].active) voice_render(&voices[c], st_l, st_r, m);
+            if (dv01 > 0.001f) {                   /* the track's own drive, before its level */
+                float gi = 0.5f + dv01 * 5.5f, dout = 1.0f / pl_ftanh(gi);
+                for (j = 0; j < m; j++) { st_l[j] = pl_ftanh(st_l[j] * gi) * dout; st_r[j] = pl_ftanh(st_r[j] * gi) * dout; }
+            }
+            gl = g * (pn > 0.0f ? 1.0f - pn : 1.0f);
+            gr = g * (pn < 0.0f ? 1.0f + pn : 1.0f);
+            for (j = 0; j < m; j++) {
+                float l = st_l[j] * gl, r = st_r[j] * gr, a = pl_absf(l) > pl_absf(r) ? pl_absf(l) : pl_absf(r);
+                dl[pos + j] += l;
+                dr[pos + j] += r;
+                dv[pos + j] += (l + r) * snd;
+                if (a > pk) pk = a;
+                if (stem) sm[j] = (st_l[j] + st_r[j]) * 0.5f * g;
+            }
+            tk_pk[c] = pk;
         }
         pos = next;
     }
@@ -781,6 +797,7 @@ static void render_block(float *outl, float *outr, int n)
             d += (1.0f - d) * dk;
             L[i] = kl[i] + ml[i] * d;
             R[i] = kr[i] + mr[i] * d;
+            vk[i] += vm[i] * d;                    /* the reverb send, ducked the same way */
         }
         duck = d;
     }
@@ -940,6 +957,7 @@ static void render_block(float *outl, float *outr, int n)
         float sm = rv_sm, acc = rv_acc, l0 = rv_l0, r0 = rv_r0, l1 = rv_l1, r1 = rv_r1;
         float hp = rv_hp, hpx = rv_hpx, wet;
         int ph = rv_tick;
+        int sends = tk_send[0] < 0.999f || tk_send[1] < 0.999f || tk_send[2] < 0.999f || tk_send[3] < 0.999f;
         if (sm == 0.0f) {                          /* from silence: no frozen old tail */
             pl_memset(rv_line, 0, sizeof rv_line);
             pl_memset(rv_ap1, 0, sizeof rv_ap1);
@@ -950,7 +968,7 @@ static void render_block(float *outl, float *outr, int n)
         if (pl_absf(rv_decay_for - vamt) > 0.01f) rv_set_decay(vamt);
         wet = 0.9f;
         for (i = 0; i < n; i++) {
-            acc += L[i] + R[i];
+            acc += sends ? vk[i] : L[i] + R[i];   /* all sends full: the bus as before (with its effects) */
             if (++ph >= 2) {                       /* everything slow runs here, at SR / 2 */
                 float in, x, d[RV_N], s, y[RV_N];
                 int j;
@@ -1130,7 +1148,6 @@ static void render_block(float *outl, float *outr, int n)
     if (pk_heat > mt_heat) mt_heat = pk_heat;
     if (pk_verb > mt_verb) mt_verb = pk_verb;
     g_clock += (uint32_t)n;
-    (void)tmp;
 }
 
 void eng_render(float *left, float *right, int n)
@@ -1248,6 +1265,19 @@ void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz0
     fx_echo_div = echo_16ths; fx_spew_fb = spew_fb; fx_ring_hz = ring_hz; fx_swp_div = sweep_16ths;
     fx_anchor = anchor; fx_step = samples_per_16th;
 }
+void eng_set_track(int ch, float gain, float pan, float drive01, float send01)
+{
+    if (ch < 0 || ch >= ENG_NCH) return;
+    tk_gain[ch] = gain; tk_pan[ch] = pl_clampf(pan, -1.0f, 1.0f);
+    tk_drv[ch] = pl_clampf(drive01, 0.0f, 1.0f); tk_send[ch] = pl_clampf(send01, 0.0f, 1.0f);
+}
+
+void eng_track_peaks(float *p)
+{
+    int c;
+    for (c = 0; c < ENG_NCH; c++) { p[c] = tk_pk[c]; tk_pk[c] = 0.0f; }
+}
+
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01)
 {
     mx_vol = vol_gain; mx_comp = comp01; mx_drive = drive01; mx_verb = verb01;

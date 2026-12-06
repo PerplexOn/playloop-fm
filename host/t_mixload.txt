@@ -1,0 +1,4 @@
+flash load out/fm.bin
+wait 3600
+echo --- loaded: the mixer as saved
+tmix

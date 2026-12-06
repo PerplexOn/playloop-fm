@@ -53,8 +53,8 @@ typedef struct {
     int kb_last, bk_last;                /* the knob turned last, the black key pressed last */
     int nav, nav_sel;                    /* the page map (HOME held): open, the slot picked */
     uint32_t ov_t0;                      /* when the current full-screen layer came up */
-    float meter_pk[4];                   /* peak hold */
-    uint32_t meter_pk_t[4];
+    float meter_pk[5];                   /* peak hold (MIX: K S H P, the sum) */
+    uint32_t meter_pk_t[5];
     float bpm_roll;
     int uboot_left;
     uint32_t last_edit;                  /* autosave: the song changed at this time */
@@ -63,7 +63,7 @@ typedef struct {
     int bg;                              /* a background autosave is running (store_bg_step) */
     uint32_t bg_try_at, prep_at;
     eng_meter_t meter;
-    float meter_disp[4];
+    float meter_disp[5];
     char load_txt[24];
     int full_redraw;
     int pad_flash[NTRK];                 /* a track pad was hit: its letter flashes */

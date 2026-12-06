@@ -112,9 +112,14 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         eng_meter_t m;
         float lv[4];
         int r;
+        float pk[NTRK];
         eng_meter_levels(&m);
-        lv[0] = m.out * 0.6f; lv[1] = m.gr * 1.4f; lv[2] = m.heat * 0.7f; lv[3] = m.verb * 0.9f;
-        for (r = 0; r < 4; r++) ui_meter_feed(r, pl_clampf(lv[r], 0.0f, 1.0f));
+        eng_track_peaks(pk);
+        for (r = 0; r < NTRK; r++) lv[r] = pk[r];  /* the tracks and the sum on a dB scale: -48 dB .. 0 */
+        for (r = 0; r < 5; r++) {
+            float a = r < 4 ? lv[r] : m.out * 0.6f;
+            ui_meter_feed(r, a > 0.004f ? pl_clampf(1.0f + 6.0206f * pl_log2f(a) / 48.0f, 0.0f, 1.0f) : 0.0f);
+        }
         if (frame % 48 == 0) {
             eng_meter(&m);
             g_fmt(U.load_txt, sizeof U.load_txt, "DSP %d%%  MAX %d%%", (int)(m.load_avg * 100.0f + 0.5f),

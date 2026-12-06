@@ -1,0 +1,17 @@
+wait 3600
+tap PLAY
+tap GLO
+tmix
+down K
+turn K1 -10
+turn K2 -1
+turn K2 -1
+turn K3 5
+up K
+down H
+turn K4 -50
+up H
+tmix
+echo --- autosave
+wait 4500
+flash save out/fm.bin

@@ -36,7 +36,7 @@ the 16 white keys, and the knob bar at the bottom shows what KNOB 1–4 currentl
 **Pages:** HOME steps (volume, ratchet, chance, loops; HOME again: Tracks, an overview of all four tracks, KNOB 1–4 = length of K/S/H/P, white key = end of the selected track, hold K/S/H/P + knob = tempo divider) · SCL pitch · LFO groove (delay, pan,
 note length, swing for the whole song) · ENV sound (ENV again: dice, gentle at first,
 then stronger) · EDIT synth parameters (again: next column) · ARP random (styles: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage, footwork, ambient; tap: re-roll the track,
-hold: everything including the kit) · FX punch-in effects · GLO mix (again: Setup: COLORS 7 palettes (NIGHT, AMBER and one for each FM-1 case colour: TEAL, BLUE, LILAC, FLAME, BONE), each normal and inverted · USB BOTH/ONLY/STEMS/GRID/DRUM (GRID: a pad controller plays the punch-ins; DRUM: the four middle pads play the tracks K S / H P, with velocity; pressing both lower corner pads together switches live); monome grid (FTDI and CDC models, 64 or 128) directly on the FM-1 port: set GRID, it is the left 8×8 as with the Launchpad, on the 128 the right half holds morph (column 9) plus play and REC (top) · LEDS · SYNC OFF/PULSE/PHONES: Pocket Operator clock on the left, PHONES = only with headphones; MIDI IN, BT OUT, BT IN: see “Syncing”) · SEQ patterns (hold one,
+hold: everything including the kit) · FX punch-in effects · GLO mix (a small desk: a fader and a live meter per track, the sum on the right; hold K/S/H/P and KNOB 1–4 set that track’s level, pan, drive and reverb send, saved with the song) (again: Setup: COLORS 7 palettes (NIGHT, AMBER and one for each FM-1 case colour: TEAL, BLUE, LILAC, FLAME, BONE), each normal and inverted · USB BOTH/ONLY/STEMS/GRID/DRUM (GRID: a pad controller plays the punch-ins; DRUM: the four middle pads play the tracks K S / H P, with velocity; pressing both lower corner pads together switches live); monome grid (FTDI and CDC models, 64 or 128) directly on the FM-1 port: set GRID, it is the left 8×8 as with the Launchpad, on the 128 the right half holds morph (column 9) plus play and REC (top) · LEDS · SYNC OFF/PULSE/PHONES: Pocket Operator clock on the left, PHONES = only with headphones; MIDI IN, BT OUT, BT IN: see “Syncing”) · SEQ patterns (hold one,
 tap another = copy; again: song with pattern and repeats per position; on the song page hold SEQ: fill song, SEQ = patterns with notes, SAVE = all 16) · SAVE library (SAVE again: save, hold a key: load).
 
 **Effects (FX + white key):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
@@ -57,6 +57,21 @@ computer is recording over USB audio, saving likewise waits for the stop.
 USB: the FM-1 shows up as a USB audio and MIDI device, on the Mac and on iPhone / iPad (camera adapter or
 USB-C). The building blocks are in the same order that Felucca 1.8 and the original firmware use: audio
 first, MIDI last.
+
+## Track mixer (new in 1.3)
+
+GLO (MIX) is now a small mixing desk: K S H P as channel strips with a fader, a live meter and the pan, the sum
+(ALL) on the right with its compressor, drive and reverb. The four knobs set the sum, as before. **Hold a track
+key** (K, S, H or P) and they set that track instead: KNOB 1 level, KNOB 2 pan, KNOB 3 its own drive, KNOB 4 its
+reverb send. Holding the key plays the track once, so you hear what you are setting.
+
+- The mixer belongs to the song (like swing), not to a pattern, so switching patterns does not jump the mix.
+- Defaults: level 100, centre, drive off, reverb send 100 %. Songs from older versions load with these and sound
+  exactly as before; older versions can still load songs saved by 1.3 (they skip the mixer).
+- STEMS carry each track's level and drive; pan and the reverb happen on the sum.
+- Simulator: `tmix` prints the mixer; tests `t_mix.txt`, `t_mixload.txt`.
+
+Sixteen faders would be nicer, but the FM-1 has four knobs. Mix responsibly.
 
 ## Syncing (new in 1.2)
 

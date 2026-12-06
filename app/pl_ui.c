@@ -55,7 +55,7 @@ const char *nav_info(int slot)
     case PG_SYNTH: return "Shape the sounds";
     case PG_RANDOM: return "Roll grooves and kits";
     case PG_FX: return "Hold effects, record";
-    case PG_MIX: return "Level, comp, drive, verb";
+    case PG_MIX: return "Level, comp, drive, verb; hold K S H P: the track";
     case NAV_TEMPO: return "Tempo and swing";
     case PG_SETUP: return "Colours, USB, LEDs, sync";
     case NAV_HELP: return "How it all works";
@@ -320,10 +320,20 @@ static void knob(int k, int d)
         if (k == 0) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
         else if (k == 3) { fx_bend(Q.focus_fx, (float)d / 24.0f); ui_mark_dirty(); }
         break;
-    case PG_MIX: {
-        uint8_t *v = k == 0 ? &S.mix.vol : k == 1 ? &S.mix.comp : k == 2 ? &S.mix.drive : &S.mix.verb;
-        int step = (d > 1 || d < -1) ? d * 4 : d * 2;
-        *v = (uint8_t)pl_clampi(*v + step, 0, 100);
+    case PG_MIX: {                                   /* the sum; a track key held: that track (level, pan, drive, reverb) */
+        int h = tracks_held(), step = (d > 1 || d < -1) ? d * 4 : d * 2;
+        if (h >= 0) {
+            tmix_t *t = &S.tmix[h];
+            if (k == 1) t->pan = (int8_t)pl_clampi(t->pan + (d > 0 ? 1 : -1), -8, 8);
+            else {
+                uint8_t *v = k == 0 ? &t->lev : k == 2 ? &t->drive : &t->verb;
+                *v = (uint8_t)pl_clampi(*v + step, 0, 100);
+            }
+            key_used[BLACK_KEY[BK_K + h]] = 1;
+        } else {
+            uint8_t *v = k == 0 ? &S.mix.vol : k == 1 ? &S.mix.comp : k == 2 ? &S.mix.drive : &S.mix.verb;
+            *v = (uint8_t)pl_clampi(*v + step, 0, 100);
+        }
         mix_send();
         ui_mark_dirty();
         break;

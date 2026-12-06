@@ -48,6 +48,9 @@ void eng_set_capture(int on);
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
                        float spew_fb01, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th);
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01);
+void eng_set_track(int ch, float gain, float pan, float drive01, float send01);   /* the track mixer: level as a
+                                                   gain, pan -1..1, its own drive, its reverb send */
+void eng_track_peaks(float *p);                    /* ENG_NCH peaks since the last call (after level and pan) */
 void eng_set_master(float gain);                   /* the MASTER pot, 0..1 (applied last) */
 void eng_set_stems(int on);                         /* 1: keep each track's voices apart (USB STEMS) */
 const float *eng_stem(int c);                      /* track c, mono, the last eng_render call's frames */

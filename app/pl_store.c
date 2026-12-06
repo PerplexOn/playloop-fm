@@ -246,6 +246,10 @@ int store_song_encode(uint8_t *buf, int cap)
     for (n = 0; n < SLOTS; n++) w8(&w, kit_of[n] < 0 ? 255 : kit_of[n]);
     w16(&w, used);
     for (n = 0; n < SLOTS; n++) if ((used >> n) & 1u) put_steps_fx(&w, &S.pat[n]);
+    w8(&w, 'M');                                   /* 1.3: the track mixer, at the end (older versions stop before it) */
+    for (i = 0; i < NTRK; i++) {
+        w8(&w, S.tmix[i].lev); w8(&w, (uint8_t)S.tmix[i].pan); w8(&w, S.tmix[i].drive); w8(&w, S.tmix[i].verb);
+    }
     return w.bad ? -1 : w.n;
 }
 
@@ -366,6 +370,15 @@ int store_song_decode(const uint8_t *buf, int len)
             if (!v2) S.kown[n] = 1;                /* 1.0: each used pattern keeps a copy of the kit */
         }
     if (!v2 || first < 0) S.kown[0] = 1;
+    if (!r.bad && r.at + 1 + NTRK * 4 <= len && buf[r.at] == 'M') {   /* 1.3: the track mixer (else: as before) */
+        r.at++;
+        for (i = 0; i < NTRK; i++) {
+            S.tmix[i].lev = (uint8_t)pl_clampi(r8(&r), 0, 100);
+            S.tmix[i].pan = (int8_t)pl_clampi((int8_t)r8(&r), -8, 8);
+            S.tmix[i].drive = (uint8_t)pl_clampi(r8(&r), 0, 100);
+            S.tmix[i].verb = (uint8_t)pl_clampi(r8(&r), 0, 100);
+        }
+    }
     return r.bad ? -1 : 0;
 }
 

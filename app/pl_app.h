@@ -92,6 +92,12 @@ typedef struct {
     uint8_t vol, comp, drive, verb;      /* 0..100 */
 } mix_t;
 
+typedef struct {                         /* 1.3: a track's place in the mix (song-wide) */
+    uint8_t lev;                         /* 0..100, 100 = as before */
+    int8_t pan;                          /* -8..8 */
+    uint8_t drive, verb;                 /* 0..100: its own drive, its reverb send (100 = as before) */
+} tmix_t;
+
 typedef struct {
     pattern_t pat[SLOTS];
     uint8_t song[SLOTS];                 /* 0 = empty position, else pattern 1..16 */
@@ -107,6 +113,7 @@ typedef struct {
     uint8_t kown[SLOTS];
     uint8_t swing;                       /* 50 straight .. 75: every second 16th comes late */
     uint8_t rep[SLOTS];                  /* song: how often each position plays, 1..8 */
+    tmix_t tmix[NTRK];                   /* the track mixer (MIX, a track key held) */
 } song_t;
 
 /* the kit of the pattern in use */
@@ -274,6 +281,7 @@ void pattern_copy(int dst, int src);
 void track_clear(int slot, int ch);
 void song_new(void);                     /* an empty song: demo pattern in 1 */
 void mix_send(void);
+void tmix_default(void);                 /* every track as before: full level, centre, no drive, full send */
 
 /* persistence (pl_store.c) */
 int store_song_size(void);

@@ -401,6 +401,24 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     case PG_MIX: {
         static const char *const L[4] = {"Level", "Comp", "Drive", "Reverb"};
         const uint8_t v[4] = {S.mix.vol, S.mix.comp, S.mix.drive, S.mix.verb};
+        int h = tracks_held();
+        if (h >= 0) {                                 /* a track key held: that track's place in the mix */
+            const tmix_t *t = &S.tmix[h];
+            g_fmt(k[0].label, 20, "%c level", TRK[h]); g_itoa(t->lev, k[0].value); k[0].frac = t->lev / 100.0f;
+            slot_label(&k[1], "Pan");
+            if (!t->pan) pl_strncpy(k[1].value, "C", 20);
+            else g_fmt(k[1].value, 20, "%c%d", t->pan < 0 ? 'L' : 'R', t->pan < 0 ? -t->pan : t->pan);
+            k[1].frac = t->pan / 8.0f; k[1].bi = 1;
+            slot_label(&k[2], "Drive");
+            if (t->drive) g_fmt(k[2].value, 20, "%d%%", t->drive); else pl_strncpy(k[2].value, "OFF", 20);
+            k[2].frac = t->drive / 100.0f;
+            slot_label(&k[3], "Reverb");
+            if (t->verb) g_fmt(k[3].value, 20, "%d%%", t->verb); else pl_strncpy(k[3].value, "OFF", 20);
+            k[3].frac = t->verb / 100.0f;
+            g_fmt(cap, capn, "Track %c", TRK[h]);
+            *hint = "turn: this track";
+            break;
+        }
         for (i = 0; i < 4; i++) {
             slot_label(&k[i], L[i]);
             if (i && v[i] == 0) pl_strncpy(k[i].value, "OFF", 20);
@@ -746,7 +764,7 @@ static void draw_help(void)
         {"HOME steps, again: tracks", "SCL pitch   LFO groove", "ENV sound, again: dice", "EDIT synth   ARP random",
          "FX punch-in   GLO mix, setup", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC + C held: erase the lane",
-         "REC + K S H P: drum it in", "Patterns: hold one, tap another", "Song: KNOB 2 sets the repeats",
+         "REC + K S H P: drum it in", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
          "Library: hold a key to load", "SAVE twice: save the song"},
         {"PlayLoop by Perplex On", "On the Felucca base (Hugelton)", "Font: Roobert by Panic, CC BY 4.0",
          "All sounds are synthesized live", "Two pips: press again for more", "Hold both OCT 5 s: update mode",
@@ -1364,6 +1382,74 @@ static void draw_knob_rows(const char *const info[4], int meters)
     }
 }
 
+/* ---- MIX: a small desk. K S H P as channel strips (fader, live meter, level, pan), the sum on the right
+ * (fader, comp, drive, reverb); a track key held frames its strip, the knobs then work on it */
+static void mix_fader(int x, int fy, int fh, float frac, int meter, float m, float pk)
+{
+    int lh = (int)(pl_clampf(frac, 0, 1) * (fh - 4) + 0.5f);
+    g_rect(x, fy, 14, fh, C_INK);
+    if (lh > 0) g_fill(x + 2, fy + fh - 2 - lh, 10, lh, C_INK);
+    if (meter) {
+        int mh = (int)(pl_clampf(m, 0, 1) * (fh - 4) + 0.5f), ph = (int)(pl_clampf(pk, 0, 1) * (fh - 4) + 0.5f);
+        g_rect(x + 18, fy, 8, fh, C_INK);
+        if (mh > 0) g_dither(x + 20, fy + fh - 2 - mh, 4, mh);
+        if (ph > 2) g_fill(x + 20, fy + fh - 2 - ph, 4, 2, C_INK);
+    }
+}
+
+static void draw_mixer(void)
+{
+    const int y0 = HDR_H + 2, fy = y0 + 28, fh = 100;
+    int i, h = tracks_held();
+    char b[8];
+    for (i = 0; i < NTRK; i++) {
+        const tmix_t *t = &S.tmix[i];
+        int x = 3 + i * 45, w = 42, cx = x + w / 2, py = fy + fh + 22, j;
+        b[0] = TRK[i]; b[1] = 0;
+        if (i == h) { g_fill(x, y0, w, 22, C_INK); g_caps_c(b, cx, y0 + 4, 3, C_PAPER); g_frame(x - 1, y0, w + 2, 178, 2, C_INK); }
+        else { g_frame(x, y0, w, 22, 2, C_INK); g_caps_c(b, cx, y0 + 4, 3, C_INK); }
+        if (CH[i].mute || (Q.solo >= 0 && Q.solo != i)) {   /* muted (or another plays solo): struck through */
+            g_hazard(x + 2, y0 + 2, w - 4, 18);
+            g_fill(cx - 8, y0 + 2, 16, 18, C_PAPER);
+            g_caps_c(b, cx, y0 + 4, 3, C_INK);
+        }
+        for (j = 0; j <= 4; j++) g_fill(x + 2, fy + j * (fh - 1) / 4, 4, 1, C_INK);         /* 0 25 50 75 100 */
+        mix_fader(x + 8, fy, fh, t->lev / 100.0f, 1, U.meter_disp[i], U.meter_pk[i]);
+        g_itoa(t->lev, b);
+        g_caps_c(b, cx, fy + fh + 5, 2, C_INK);
+        g_fill(x + 4, py + 3, w - 8, 1, C_INK);         /* pan: the rail, its centre, the block */
+        g_fill(cx, py, 1, 7, C_INK);
+        g_fill(cx + t->pan * 17 / 8 - 3, py, 7, 7, C_INK);
+        if (t->drive || t->verb < 100) {               /* drive and send, when not as before: two thin marks */
+            int dw = t->drive * (w - 8) / 100, vw = t->verb * (w - 8) / 100;
+            g_fill(x + 4, py + 11, dw, 2, C_INK);             /* drive: a line */
+            g_rect(x + 4, py + 15, w - 8, 3, C_INK);          /* send: a box, filled */
+            if (vw > 0) g_fill(x + 4, py + 16, vw, 1, C_INK);
+        }
+    }
+    {   /* the sum */
+        int x = 183, w = 54, cx = x + w / 2, r;
+        static const char *const L[3] = {"C", "D", "R"};
+        const uint8_t v[3] = {S.mix.comp, S.mix.drive, S.mix.verb};
+        g_frame(x, y0, w, 22, 2, C_INK);
+        g_caps_c("ALL", cx, y0 + 6, 2, C_INK);
+        mix_fader(x + 4, fy, fh, S.mix.vol / 100.0f, 0, 0, 0);
+        for (r = 0; r < 3; r++) {
+            g_caps(L[r], x + 24, fy + 2 + r * 33, 2, C_INK);
+            if (v[r]) g_itoa(v[r], b); else pl_strncpy(b, "OFF", sizeof b);
+            g_caps(b, x + 24, fy + 15 + r * 33, 2, C_INK);
+        }
+        g_itoa(S.mix.vol, b);
+        g_caps_c(b, cx, fy + fh + 5, 2, C_INK);
+        {   /* the sum's meter: a bar under its number */
+            int mw = (int)(pl_clampf(U.meter_disp[4], 0, 1) * (w - 8) + 0.5f), pk = (int)(pl_clampf(U.meter_pk[4], 0, 1) * (w - 8) + 0.5f);
+            g_rect(x + 4, fy + fh + 22, w - 8, 7, C_INK);
+            if (mw > 0) g_dither(x + 5, fy + fh + 23, mw, 5);
+            if (pk > 2) g_fill(x + 4 + pk - 2, fy + fh + 23, 2, 5, C_INK);
+        }
+    }
+}
+
 /* ---- SYNTH: the sound as a picture (two rows), the wave and the filter, then the column's four knobs */
 static void draw_synth(void)
 {
@@ -1500,6 +1586,7 @@ static int band_kind(void)
     if (ui_fx_held() && U.page != PG_FX) return BD_FX;
     if (U.kb_focus_t && now_ms - U.kb_focus_t < 1500u) return BD_KNOB;   /* (a step held: its knob, its value) */
     if (U.held_steps && now_ms - U.steps_t >= 400u) return BD_STEP;
+    if (U.page == PG_MIX && tracks_held() >= 0) return BD_STEP;   /* a track key held on MIX: its four knobs */
     if (U.ks_focus_t && now_ms - U.ks_focus_t < 1200u) return BD_KEY;
     {   /* a page or a pattern just changed: what it is for, what its button does again */
         static int pg = -1, slot = -1;
@@ -1638,7 +1725,8 @@ static void draw_band_content(int kind, int y)
             uint32_t late, fl;
             plat_audio_stats(&late, &fl);
             g_text(U.load_txt[0] ? U.load_txt : "DSP", BAND_X, y + 2, C_INK);
-            g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
+            if (late || fl) g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
+            else pl_strncpy(b, "hold K S H P: its mix", sizeof b);
             g_text(b, BAND_X, y + 18, C_INK);
         } else if (U.page == PG_SETUP) {               /* SETUP at rest: who made it */
             if (SET.usb_only >= 3) {                   /* GRID: what the port sees, all the time */
@@ -1710,7 +1798,6 @@ static void draw_nav(void)
 void ui_draw(void)
 {
     fx_clocks_run();
-    static const char *const MIX_INFO[4] = {"Master level", "Glue and punch", "Warm saturation", "Stereo room"};
     static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Pocket Operator"};
     char t[24];
     g_noclip();
@@ -1733,7 +1820,7 @@ void ui_draw(void)
     draw_top(t, 1);
     switch (U.page) {
     case PG_FX: draw_fx_grid(); break;
-    case PG_MIX: draw_knob_rows(MIX_INFO, 1); break;
+    case PG_MIX: draw_mixer(); break;
     case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
