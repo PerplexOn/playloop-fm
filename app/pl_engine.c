@@ -446,12 +446,12 @@ static float fz_m, rg_m, rg_c = 1.0f, rg_s;
 static float master_sm = 1.0f;
 
 static float kl[BLK], kr[BLK], ml[BLK], mr[BLK];
-/* the track mixer (1.3): each track's level, pan, drive and reverb send, set from the song; the send buses
- * (kick, the rest: the rest is ducked like its dry signal) feed the reverb when a send is below full */
+/* the track mixer (1.3): each track's level, pan, drive and reverb send, set from the song; the send bus feeds
+ * the reverb when a send is below full (the tracks after the kick ducked by the kick's duck, per segment: RAM) */
 static volatile float tk_gain[ENG_NCH] = {1.0f, 1.0f, 1.0f, 1.0f}, tk_pan[ENG_NCH], tk_drv[ENG_NCH];
 static volatile float tk_send[ENG_NCH] = {1.0f, 1.0f, 1.0f, 1.0f};
 static volatile float tk_pk[ENG_NCH];
-static float vk[BLK], vm[BLK];
+static float vk[BLK];
 
 /* the stems (USB STEMS): each track's voices on their own, mono, before the bus (duck, effects, master), for one
  * eng_render call of up to STEM_N frames. Only while asked for: the voices then go through a scratch pair first. */
@@ -717,7 +717,7 @@ static void render_block(float *outl, float *outr, int n)
         ck_read = (ck_read + 1u) & (CKQ - 1u);
         if (dt >= 0) break;
     }
-    for (i = 0; i < n; i++) kl[i] = kr[i] = ml[i] = mr[i] = vk[i] = vm[i] = 0.0f;
+    for (i = 0; i < n; i++) kl[i] = kr[i] = ml[i] = mr[i] = vk[i] = 0.0f;
 
     while (pos < n) {                              /* voices, split at each event's sample */
         int next = n;
@@ -733,8 +733,8 @@ static void render_block(float *outl, float *outr, int n)
             }
         }
         for (c = 0; c < ENG_NCH; c++) {          /* each track through the scratch: level, drive, pan, send */
-            float *dl = c == 0 ? kl : ml, *dr = c == 0 ? kr : mr, *dv = c == 0 ? vk : vm;
-            float g = tk_gain[c], pn = tk_pan[c], dv01 = tk_drv[c], snd = tk_send[c], gl, gr, pk = tk_pk[c];
+            float *dl = c == 0 ? kl : ml, *dr = c == 0 ? kr : mr, *dv = vk;
+            float g = tk_gain[c], pn = tk_pan[c], dv01 = tk_drv[c], snd = tk_send[c] * (c == 0 ? 1.0f : duck), gl, gr, pk = tk_pk[c];
             int m = next - pos, j, stem = stems_on && stem_off + n <= STEM_N;
             float *sm = stem ? &stem_m[c][stem_off + pos] : 0;
             if (!tails[c].active && !voices[c].active) {
@@ -797,7 +797,6 @@ static void render_block(float *outl, float *outr, int n)
             d += (1.0f - d) * dk;
             L[i] = kl[i] + ml[i] * d;
             R[i] = kr[i] + mr[i] * d;
-            vk[i] += vm[i] * d;                    /* the reverb send, ducked the same way */
         }
         duck = d;
     }
