@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 1.4.4
 
 - **MIDI IN:** the tempo no longer drifts. A clock tick lost on the way put every step after it one tick late, for
   good, so PlayLoop slid away from the leader (often heard around pattern switches). Lost ticks are now counted from
