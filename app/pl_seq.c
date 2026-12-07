@@ -146,8 +146,10 @@ static struct {
     uint32_t n, k, last;                 /* ticks since the start; how many were averaged; the last one's time */
     float t, p;                          /* a tick's length (samples); where tick n lies (from base) */
     uint32_t base;                       /* the outside start's time */
+    uint32_t lost;                       /* ticks the last gap was counted as lost (taken back if the next is long too) */
 } X PL_POOL;                             /* (main loop only: the pool, RAM is short) */
 
+static void start_here(void);
 int seq_following(void) { return SET.sync == 3 || SET.sync == 5; }
 float seq_ext_bpm(void) { return seq_following() && X.live && X.k >= 2u && X.t > 0.0f ? eng_sr() * 60.0f / (X.t * 24.0f) : 0.0f; }
 
@@ -165,18 +167,26 @@ void seq_clock_in(uint8_t st, uint32_t at)
         float rel = (float)(int32_t)(at - X.base);
         uint32_t m = 1u;                 /* how many ticks this one stands for (1: none lost) */
         X.n++;
-        if (SET.sync == 3 && X.live && X.k >= 2u && X.t > 0.0f && d >= 0 && (float)d < eng_sr()) {
-            /* MIDI IN (stamped as they came): a gap of two ticks or more is ticks lost on the way (an overrun).
-             * Counted, so the steps stay on the leader's ticks; uncounted, each lost tick put every step after
-             * it one tick late, for good (1.4.3: "drifting"). Both the gap and the place must say so (a late
-             * tick alone does not); Bluetooth hands ticks over in bursts and is not counted this way. */
+        if (SET.sync == 3 && X.live && X.k >= 24u && X.t > 0.0f && d >= 0 && (float)d < eng_sr()) {
+            /* MIDI IN (stamped as they came): a clean gap of two ticks or more, on a steady tempo, is ticks lost
+             * on the way (an overrun). Counted, so the steps stay on the leader's ticks; uncounted, each lost tick
+             * put every step after it one tick late, for good (1.4.3: "drifting"). The gap and the place must both
+             * say the same whole number; and the next gap must be a plain one, else it was the tempo that
+             * dropped: the count is taken back and the tempo learnt anew. (Bluetooth: bursts, not counted.) */
             float g = (float)d / X.t, q = (rel - X.p) / X.t;
-            if (g >= 1.6f && q >= 1.6f) {          /* (up to a second: longer is a new start, below) */
-                m = (uint32_t)(q + 0.5f);
-                if (m > 96u) m = 96u;
-                X.n += m - 1u;
+            if (X.lost && g >= 1.6f) {
+                X.n -= X.lost;
+                X.k = 0;
+            } else if (g >= 1.6f) {
+                uint32_t r = (uint32_t)(g + 0.5f);
+                float dg = g - (float)r, dq = q - (float)r;
+                if (r <= 96u && dg < 0.3f && dg > -0.3f && dq < 0.35f && dq > -0.35f) {
+                    m = r;
+                    X.n += m - 1u;
+                }
             }
         }
+        X.lost = m - 1u;
         if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * (3.0f + (float)(m - 1u)))) {
             if (X.k < 24u) {             /* the first 24: their mean, the place as it came */
                 X.k++;
@@ -197,8 +207,9 @@ void seq_clock_in(uint8_t st, uint32_t at)
     } else if (st == 0xFAu || st == 0xFBu) {   /* start (continue: from the top too) */
         X.base = at;
         X.n = 0;
+        X.lost = 0;
         X.p = -(X.t > 0.0f ? X.t : 0.0f);        /* the first tick comes with the start: tick 1 at base */
-        seq_start();
+        start_here();
         Q.next_sample = at;                      /* the first step at once (it is due) */
     } else if (st == 0xFCu) {
         if (Q.playing) seq_stop();
@@ -413,7 +424,7 @@ void seq_init(void)
     for (i = 0; i < NFX; i++) Q.fx_use[i] = S.fxamt[i];
 }
 
-void seq_start(void)
+static void start_here(void)
 {
     int i;
     for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; CH[i].shown = -1; }
@@ -424,6 +435,23 @@ void seq_start(void)
     Q.next_sample = eng_now() + Q.look;
     Q.frac = 0.0f;
     Q.playing = 1;
+}
+
+/* start (PLAY, or a song loaded while it plays). Following an outside clock that runs: not from step 1 at once,
+ * which would lose the leader's count (the steps were placed by it, and slid away for seconds: 1.4.3), but on the
+ * leader's next bar line, every track on its step 1 there (silent until then, at most a bar) */
+void seq_start(void)
+{
+    start_here();
+    if (seq_following() && X.live && X.k >= 2u && X.t > 0.0f &&
+        (int32_t)(eng_now() - X.last) < (int32_t)eng_sr()) {
+        float rel = (float)(int32_t)(Q.next_sample - X.base);            /* the earliest a step can come */
+        float n = (float)X.n + (rel - X.p) / X.t;                         /* the leader's tick there */
+        uint32_t tc = n <= 1.0f ? 0u : (uint32_t)((n - 1.0f) / 6.0f) + 1u;   /* the step after it */
+        tc = (tc + STEPS - 1u) / STEPS * STEPS;                            /* the next bar line */
+        Q.tick_count = tc;
+        Q.next_sample = X.base + pl_f2u(X.p + ((float)(tc * 6u + 1u) - (float)X.n) * X.t);
+    }
 }
 
 void seq_stop(void)

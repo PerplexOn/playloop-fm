@@ -127,6 +127,7 @@ static long x_n;
 static double x_at[1 << 15];
 static long st_n, st_chk;
 static double st_at[1 << 15];
+static long st_k[1 << 15];                  /* each step's number (tick_count): a restart may jump to a bar line */
 static int st_head = -1;
 static uint32_t st_tc;
 
@@ -215,7 +216,12 @@ static void run_ms(uint32_t dt)
             }
         }
         if (Q.playing && Q.tick_count != st_tc) {   /* the steps scheduled since: their times */
-            while (st_head != Q.ring_head) { st_head = (st_head + 1) & 15; st_at[st_n++ & 32767] = (double)Q.ring_t[st_head]; }
+            long pend = (long)((Q.ring_head - st_head) & 15), j = 0;
+            while (st_head != Q.ring_head) {
+                st_head = (st_head + 1) & 15;
+                st_k[st_n & 32767] = (long)Q.tick_count - pend + j++;
+                st_at[st_n++ & 32767] = (double)Q.ring_t[st_head];
+            }
         }
         st_tc = Q.tick_count;
         {
@@ -333,7 +339,7 @@ int main(int argc, char **argv)
             long k, k1 = st_n;
             double mx = 0, sum = 0; long cnt = 0;
             for (k = st_chk; k < k1; k++) {
-                long tk = k * 6;                  /* step k: the outside tick 6k (from 0: the start's) */
+                long tk = st_k[k & 32767] * 6;    /* step k: the outside tick 6k (from 0: the start's) */
                 double e;
                 if (tk >= x_n || x_at[tk & 32767] - x_at[0] < SR * 3.0) continue;
                 e = st_at[k & 32767] - x_at[tk & 32767];

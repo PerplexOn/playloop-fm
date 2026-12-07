@@ -8,6 +8,8 @@ Newest first.
   good, so PlayLoop slid away from the leader (often heard around pattern switches). Lost ticks are now counted from
   the gap, and the jack reports what it got every 8 bytes instead of only with its ring full, so a busy cable (notes
   and CCs next to the clock) no longer overwrites ticks.
+- **MIDI IN:** a song loaded from the library while the clock runs stays in sync: it starts on the leader's next
+  bar line (before, it started at once and slid away from the leader for seconds).
 
 ## 1.4.3
 
