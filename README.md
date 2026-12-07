@@ -144,7 +144,7 @@ space PLAY, Enter REC, Shift = FX, `Z X C V B N M , .` pages, `9`/`0` OCT−/OCT
 
 Signed releases are built by GitHub Actions from this repository (push a tag such as `v1.2.0`) and are
 listed on [The Firmware Hub](https://thefirmwarehub.com/), where they install in one click from Chrome or
-Edge over USB. The package identity carries the version (1.2.0 = `FM-1_97010200`), so players update in place.
+Edge over USB. What changed in each version: [CHANGELOG.md](CHANGELOG.md). The package identity carries the version (1.2.0 = `FM-1_97010200`), so players update in place.
 
 ## Building and installing the firmware
 

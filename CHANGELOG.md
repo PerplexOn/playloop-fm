@@ -1,0 +1,33 @@
+# Changelog
+
+Newest first. The next release is listed as "Unreleased" until it is published.
+
+## Unreleased
+
+- **Clock per track:** hold K, S, H or P on the Tracks page and turn the knob: x2 (1/32), x1 (1/16), /2 (1/8), /4 (1/4).
+  The clock shows under each track's length and in the band. Tracks at 1/16 sound exactly as before; older firmware
+  loads a 1/32 track as 1/16.
+- **Launchpad and monome grid:** hold a track pad and tap a step to set the track's length.
+- **Black keys:** K S H P and 1 2 3 4 only play their preview sound while the sequencer is stopped.
+- **MIDI IN jack:** Setup > SYNC > MIDI IN follows a clock on the 3.5 mm MIDI IN jack as well as over USB
+  (not yet tested on hardware).
+
+## 1.3.1
+
+- **M key:** tap mutes and unmutes, hold solos. The old mute, solo, play cycle is gone.
+
+## 1.3.0
+
+- **Track mixer** on the MIX page: level, pan, drive and reverb send for each of K S H P, saved with the song.
+  Hold a track key and the four knobs become that track's controls.
+- The track tabs on MIX pulse with their hits.
+- Power-on opens the song saved or loaded last; saving or loading in the library makes it the autosave.
+- Song mode (on or off) is saved with the song.
+
+## 1.2.1
+
+- The sequence no longer starts by itself after the intro; it waits for Play.
+
+## 1.2.0
+
+- MIDI clock out over USB, and a clock in (Setup > SYNC), plus a Bluetooth build that links to another FM-1.
