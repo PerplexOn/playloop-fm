@@ -10,7 +10,7 @@ Newest first.
 - **Launchpad and monome grid:** hold a track pad and tap a step to set the track's length.
 - **Black keys:** K S H P and 1 2 3 4 only play their preview sound while the sequencer is stopped.
 - **MIDI IN jack:** Setup > SYNC > MIDI IN follows a clock on the 3.5 mm MIDI IN jack as well as over USB
-  (not yet tested on hardware).
+  (tested on the FM-1).
 
 ## 1.3.1
 
