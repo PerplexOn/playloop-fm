@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * MIDI IN on the TRS jack: 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments (Felucca midi_uart.c)
+ * PlayLoop FM: clock only */
+/* The FM-1's 3.5 mm MIDI IN: PH8 -> input channel 1 -> UART1 RX, 31250 baud, RX DMA into a small ring,
+ * polled from the TIMER5 ISR (no UART IRQ; bsp/chip/fm1_uart.h, RX verified on hardware by Felucca).
+ * PlayLoop takes only the clock from it: Clock, Start, Continue and Stop go into midi_in_q next to USB's
+ * (source 2, with their time), so Sync MIDI IN follows the jack exactly as it follows USB. Everything else
+ * (notes, system common, SysEx) is read past, keeping track of running status. */
+#include "fm1_uart.h"
+
+#define UM_RING 32u                               /* 10 ms of a full-speed cable; polled every 0.1 ms (between renders) */
+static volatile uint8_t um_ring[UM_RING] __attribute__((aligned(16)));
+static uint32_t um_rd, um_pend;
+
+static void trs_midi_init(void)                   /* before the timer starts (PORTH read-modify-write) */
+{
+    fm1_uart1_midi_init(um_ring, UM_RING);
+}
+
+static void trs_midi_poll(void)                   /* TIMER5 ISR, as usb_poll */
+{
+    um_pend += fm1_uart1_rx_take();
+    if (um_pend > UM_RING) {                      /* overrun: keep the newest bytes */
+        um_rd = (um_rd + um_pend - UM_RING) & (UM_RING - 1u);
+        um_pend = UM_RING;
+    }
+    while (um_pend) {
+        uint32_t b = um_ring[um_rd];
+        um_rd = (um_rd + 1u) & (UM_RING - 1u);
+        um_pend--;
+        if (b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu)
+            (void)midi_enqueue(0xFu | b << 8, 2u);   /* (realtime bytes may sit inside other messages) */
+    }
+}

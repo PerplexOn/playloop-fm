@@ -44,6 +44,7 @@
 #include "../bsp/chip/libc.c"
 #include "../bsp/chip/usb.c"
 #include "../bsp/chip/ota.c"
+#include "fm1_trs.c"                         /* the 3.5 mm MIDI IN: the clock (Sync MIDI IN) */
 
 #include "pl_platform.h"
 #include "pl_ui.h"

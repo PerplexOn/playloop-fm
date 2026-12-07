@@ -83,7 +83,7 @@ Setting: GLO twice (Setup), KNOB 4 **SYNC**:
 | SYNC | what happens |
 | --- | --- |
 | OFF / PULSE / PHONES | as before (Pocket Operator clock on the left channel, drums mono on the right: with PULSE, or PHONES and headphones in, the headphones sound lopsided, so use OFF for normal stereo); MIDI clock goes out over USB |
-| **MIDI IN** | follows a clock over USB: start, stop and tempo come from outside |
+| **MIDI IN** | follows a clock over USB or the 3.5 mm MIDI IN jack (TRS type A): start, stop and tempo come from outside |
 | **BT OUT** | (Bluetooth build) connects to the other FM-1 and sends it the clock: PlayLoop leads |
 | **BT IN** | (Bluetooth build) connects to the other FM-1 and follows its clock |
 
@@ -180,5 +180,6 @@ GPL-3.0-only (see `LICENSE`).
 
 - PlayLoop for Playdate: Perplex On – original sounds, sequencer concept and design
 - Felucca and felucca-bsp: Leo Kuroshita (@kurogedelic), Hügelton Instruments – boot, drivers, build and
-  installation tools; licence notes in `firmware/bsp/LICENSING.md` and `NOTICE`
+  installation tools, the MIDI IN jack (`firmware/playloop/fm1_trs.c`, from Felucca's `midi_uart.c`); licence notes in
+  `firmware/bsp/LICENSING.md` and `NOTICE`
 - Roobert font (Playdate version): Panic Inc., CC BY 4.0

@@ -483,8 +483,8 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
                 else if (bs == 4) g_fmt(cap, capn, "Linked: %s", plat_bt_peer());
                 else g_fmt(cap, capn, "Bluetooth %s", BS[bs % 6]);
             } else if (SET.sync == 3) {
-                if (b > 0.0f) g_fmt(cap, capn, "USB clock, %d bpm", (int)(b + 0.5f));
-                else pl_strncpy(cap, "No USB clock yet", (size_t)capn);
+                if (b > 0.0f) g_fmt(cap, capn, "MIDI clock, %d bpm", (int)(b + 0.5f));
+                else pl_strncpy(cap, "No clock yet: USB or jack", (size_t)capn);
             } else {
                 pl_strncpy(cap, plat_version(), (size_t)capn);
             }

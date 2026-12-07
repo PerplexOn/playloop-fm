@@ -159,6 +159,7 @@ void fm1_timer5_irq(void)
     }
     if (owed & 1u) usb_poll();
     owed = 0;
+    trs_midi_poll();
 }
 extern void isr_timer5(void);
 
@@ -943,6 +944,7 @@ static void pl_fm1_main(void)
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
     PL_DIAG_MARK(10);
     usb_start();
+    trs_midi_init();
     PL_DIAG_MARK(11);
     fm1_timer5_start(isr_timer5, 4);         /* above ALNK0 (3): the scan nests into the render */
     fm1_guard_lock_top();
