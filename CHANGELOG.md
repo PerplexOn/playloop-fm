@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 1.4.3
 
 - **MIDI IN jack:** the clock no longer runs too fast (twice or more). The jack read old bytes again between
   receive events; it now reads only on an event, as Felucca does since its fix (fm1_uart.h by Leo Kuroshita).
