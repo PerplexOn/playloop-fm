@@ -4,6 +4,8 @@ Newest first.
 
 ## Unreleased
 
+- **MIDI IN jack:** the clock no longer runs too fast (twice or more). The jack read old bytes again between
+  receive events; it now reads only on an event, as Felucca does since its fix (fm1_uart.h by Leo Kuroshita).
 - **Bluetooth build:** the FM-1 can be a BLE central and a peripheral (one link each), so a BLE-MIDI controller such as
   the Donner Starrypad Mini can connect (#1, by zentreq).
 

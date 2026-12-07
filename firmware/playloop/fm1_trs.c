@@ -2,7 +2,8 @@
  * MIDI IN on the TRS jack: 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments (Felucca midi_uart.c)
  * PlayLoop FM: clock only */
 /* The FM-1's 3.5 mm MIDI IN: PH8 -> input channel 1 -> UART1 RX, 31250 baud, RX DMA into a small ring,
- * polled from the TIMER5 ISR (no UART IRQ; bsp/chip/fm1_uart.h, RX verified on hardware by Felucca).
+ * polled from the TIMER5 ISR (no UART IRQ; bsp/chip/fm1_uart.h, RX verified on hardware by Felucca). It reads
+ * only on a receive event: between events the count register keeps its last value (host/trs_test.c).
  * PlayLoop takes only the clock from it: Clock, Start, Continue and Stop go into midi_in_q next to USB's
  * (source 2, with their time), so Sync MIDI IN follows the jack exactly as it follows USB. Everything else
  * (notes, system common, SysEx) is read past, keeping track of running status. */
