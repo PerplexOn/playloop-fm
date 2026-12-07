@@ -309,6 +309,9 @@ static void fill_step_slots(kslot_t *k, char *cap, int capn)
     }
 }
 
+/* a track's clock against the sixteenths: x2 (1/32), x1 (1/16), /2 (1/8), /4 (1/4) */
+static const char *clk_tag(const track_t *t) { return t->div == DIV_32 ? "x2" : t->div == 2 ? "/2" : t->div == 4 ? "/4" : "x1"; }
+
 static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
 {
     int i, snd = CH[Q.cur].last.snd & 3;
@@ -327,15 +330,15 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
             const track_t *t = &S.pat[Q.cur_slot].t[i];
             k[i].label[0] = NM[i]; k[i].label[1] = 0;
             if (held == i) {
-                g_fmt(k[i].label, 20, "%c speed", NM[i]);
-                g_fmt(k[i].value, 20, "1/%d", trk_note(t));
+                g_fmt(k[i].label, 20, "%c clock", NM[i]);
+                g_fmt(k[i].value, 20, "%s 1/%d", clk_tag(t), trk_note(t));
                 k[i].frac = t->div == DIV_32 ? 0.0f : t->div == 4 ? 1.0f : t->div == 2 ? 0.67f : 0.33f;
             } else {
                 g_itoa(t->len, k[i].value);
                 k[i].frac = (t->len - 1) / 15.0f;
             }
         }
-        *hint = held >= 0 ? "turn: speed" : "key: last step, hold K S H P: speed";
+        *hint = held >= 0 ? "turn: clock" : "hold K S H P: clock";
         break;
     }
     case PG_SOUND: {
@@ -1288,7 +1291,11 @@ static void draw_tracks(void)
         else { g_rect(qx, qy, 26, 26, C_INK); g_caps_c(b, qx + 13, qy + 6, 3, C_INK); }
         g_itoa(t->len, b);
         g_caps_c(b, qx + 13, qy + 32, 2, C_INK);
-        if (trk_note(t) != 16) { g_fmt(b, sizeof b, "/%d", trk_note(t)); g_caps_c(b, qx + 13, qy + 48, 1, C_INK); }
+        if (trk_note(t) != 16 || tracks_held() == r) {   /* its clock: x2 /2 /4 (x1 only while its key is held) */
+            g_fill(qx + 3, qy + 48, 20, 11, C_INK);
+            pl_strncpy(b, clk_tag(t), sizeof b); upcase(b);
+            g_caps_c(b, qx + 13, qy + 50, 1, C_PAPER);
+        }
         if (sil) g_caps_c(r == Q.solo ? "SOLO" : "MUTE", qx + 13, qy + 62, 1, C_INK);
         for (i = 0; i < STEPS; i++) {
             int x = gx + (i % 4) * 20, y = qy + (i / 4) * 20;
@@ -1529,6 +1536,7 @@ static int band_kind(void)
     if (ui_fx_held() && U.page != PG_FX) return BD_FX;
     if (U.kb_focus_t && now_ms - U.kb_focus_t < 1500u) return BD_KNOB;   /* (a step held: its knob, its value) */
     if (U.held_steps && now_ms - U.steps_t >= 400u) return BD_STEP;
+    if (U.page == PG_TRACK && tracks_held() >= 0) return BD_REST;        /* (its clock, below) */
     if (U.ks_focus_t && now_ms - U.ks_focus_t < 1200u) return BD_KEY;
     {   /* a page or a pattern just changed: what it is for, what its button does again */
         static int pg = -1, slot = -1;
@@ -1676,6 +1684,19 @@ static void draw_band_content(int kind, int y)
             if (late || fl) g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
             else pl_strncpy(b, "hold K S H P: its mix", sizeof b);
             g_text(b, BAND_X, y + 18, C_INK);
+        } else if (U.page == PG_TRACK) {               /* TRACKS at rest: what the knobs do; a track held: its clock */
+            int h = tracks_held();
+            if (h >= 0) {
+                const track_t *t = &S.pat[Q.cur_slot].t[h];
+                g_fmt(b, sizeof b, "%c clock: 1/%d", TRK[h], trk_note(t));
+                g_text(b, BAND_X, y + 2, C_INK);
+                g_text("turn: x2 x1 /2 /4", BAND_X, y + 18, C_INK);
+                pl_strncpy(c, clk_tag(t), sizeof c); upcase(c);
+                g_caps_r(c, BAND_X + BAND_W, y + 3, 3, C_INK);
+            } else {
+                g_text("Knobs: length K S H P", BAND_X, y + 2, C_INK);
+                g_text("hold K S H P: its clock", BAND_X, y + 18, C_INK);
+            }
         } else if (U.page == PG_SETUP) {               /* SETUP at rest: who made it */
             if (SET.usb_only >= 3) {                   /* GRID: what the port sees, all the time */
                 g_fmt(b, sizeof b, "%s: %s", plat_grid_model() == 4 ? "Grid" : "Launchpad", plat_grid_detail());
