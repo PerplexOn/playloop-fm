@@ -2,9 +2,13 @@
 
 Newest first.
 
+## 1.4.2
+
+- **Sync:** OFF is first again: OFF, MIDI IN, PULSE, BT OUT, BT IN. The line under SYNC reads "Midi In, PO, Volca".
+
 ## 1.4.1
 
-- **Sync:** the order is now MIDI IN, OFF, PULSE, BT OUT, BT IN. PHONES is gone: PULSE does what PHONES did (the
+- **Sync:** the order is now OFF, MIDI IN, PULSE, BT OUT, BT IN. PHONES is gone: PULSE does what PHONES did (the
   Pocket Operator / Volca clock on the left channel, only while headphones are in). Saved PHONES settings load as PULSE.
 - **Mirror page:** the YELLOW button is gone; the page shows the picture exactly as the FM-1 shows it, in its own colours.
 

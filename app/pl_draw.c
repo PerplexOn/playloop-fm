@@ -1767,7 +1767,7 @@ static void draw_nav(void)
 void ui_draw(void)
 {
     fx_clocks_run();
-    static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Midi, PO, Volca"};
+    static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Midi In, PO, Volca"};
     char t[24];
     g_noclip();
     if (U.help) { draw_help(); return; }

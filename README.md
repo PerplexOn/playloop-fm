@@ -36,7 +36,7 @@ the 16 white keys, and the knob bar at the bottom shows what KNOB 1–4 currentl
 **Pages:** HOME steps (volume, ratchet, chance, loops; HOME again: Tracks, an overview of all four tracks, KNOB 1–4 = length of K/S/H/P, white key = end of the selected track, hold K/S/H/P + knob = its clock x2, x1, /2 or /4, i.e. 1/32 to 1/4, shown under its length) · SCL pitch · LFO groove (delay, pan,
 note length, swing for the whole song) · ENV sound (ENV again: dice, gentle at first,
 then stronger) · EDIT synth parameters (again: next column) · ARP random (styles: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage, footwork, ambient; tap: re-roll the track,
-hold: everything including the kit) · FX punch-in effects · GLO mix (the sum, with the K S H P rail beside it; hold K/S/H/P and KNOB 1–4 set that track’s level, pan, drive and reverb send, saved with the song) (again: Setup: COLORS 7 palettes (NIGHT, AMBER and one for each FM-1 case colour: TEAL, BLUE, LILAC, FLAME, BONE), each normal and inverted · USB BOTH/ONLY/STEMS/GRID/DRUM (GRID: a pad controller plays the punch-ins; DRUM: the four middle pads play the tracks K S / H P, with velocity; pressing both lower corner pads together switches live); Launchpad and grid: hold a track pad and tap a step = the track ends there; monome grid (FTDI and CDC models, 64 or 128) directly on the FM-1 port: set GRID, it is the left 8×8 as with the Launchpad, on the 128 the right half holds morph (column 9) plus play and REC (top) · LEDS · SYNC MIDI IN, OFF, PULSE (Pocket Operator / Volca clock on the left, only with headphones), BT OUT, BT IN: see “Syncing”) · SEQ patterns (hold one,
+hold: everything including the kit) · FX punch-in effects · GLO mix (the sum, with the K S H P rail beside it; hold K/S/H/P and KNOB 1–4 set that track’s level, pan, drive and reverb send, saved with the song) (again: Setup: COLORS 7 palettes (NIGHT, AMBER and one for each FM-1 case colour: TEAL, BLUE, LILAC, FLAME, BONE), each normal and inverted · USB BOTH/ONLY/STEMS/GRID/DRUM (GRID: a pad controller plays the punch-ins; DRUM: the four middle pads play the tracks K S / H P, with velocity; pressing both lower corner pads together switches live); Launchpad and grid: hold a track pad and tap a step = the track ends there; monome grid (FTDI and CDC models, 64 or 128) directly on the FM-1 port: set GRID, it is the left 8×8 as with the Launchpad, on the 128 the right half holds morph (column 9) plus play and REC (top) · LEDS · SYNC OFF, MIDI IN, PULSE (Pocket Operator / Volca clock on the left, only with headphones), BT OUT, BT IN: see “Syncing”) · SEQ patterns (hold one,
 tap another = copy; again: song with pattern and repeats per position; on the song page hold SEQ: fill song, SEQ = patterns with notes, SAVE = all 16) · SAVE library (SAVE again: save, hold a key: load).
 
 **Effects (FX + white key):** REP, ROLL, HALF, SKIP · REV, TAPE, ECHO, SPEW · FILTER, SWEEP, CRUSH, FUZZ ·
@@ -82,8 +82,9 @@ Setting: GLO twice (Setup), KNOB 4 **SYNC**:
 
 | SYNC | what happens |
 | --- | --- |
+| OFF | normal stereo; MIDI clock goes out over USB |
 | **MIDI IN** | follows a clock over USB or the 3.5 mm MIDI IN jack (TRS type A): start, stop and tempo come from outside |
-| OFF / PULSE | OFF: normal stereo. PULSE: a Pocket Operator or Volca clock on the left channel, only while headphones are in (the drums are mono on the right then, so the headphones sound lopsided; use OFF for normal stereo). MIDI clock goes out over USB in both |
+| PULSE | a Pocket Operator or Volca clock on the left channel, only while headphones are in (the drums are mono on the right then, so the headphones sound lopsided; use OFF for normal stereo); MIDI clock goes out over USB |
 | **BT OUT** | (Bluetooth build) connects to the other FM-1 and sends it the clock: PlayLoop leads |
 | **BT IN** | (Bluetooth build) connects to the other FM-1 and follows its clock |
 

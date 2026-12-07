@@ -141,9 +141,9 @@ typedef struct {                         /* settings (saved with the user sounds
 extern song_t S;                         /* the working song */
 extern chan_t CH[NTRK];
 extern settings_t SET;
-/* the Sync knob's order on the screen: MIDI IN, OFF, PULSE, BT OUT, BT IN (SET.sync: 0 off, 1 pulse, 3 MIDI IN, 4 BT OUT, 5 BT IN) */
-static const uint8_t SYNC_ORDER[5] = {3, 0, 1, 4, 5};
-static inline int sync_pos(int s) { int i; for (i = 0; i < 5; i++) if (SYNC_ORDER[i] == s) return i; return 1; }
+/* the Sync knob's order on the screen: OFF, MIDI IN, PULSE, BT OUT, BT IN (SET.sync: 0 off, 1 pulse, 3 MIDI IN, 4 BT OUT, 5 BT IN) */
+static const uint8_t SYNC_ORDER[5] = {0, 3, 1, 4, 5};
+static inline int sync_pos(int s) { int i; for (i = 0; i < 5; i++) if (SYNC_ORDER[i] == s) return i; return 0; }
 extern sound_t USER[NUSER];
 extern uint8_t user_used[NUSER];
 
