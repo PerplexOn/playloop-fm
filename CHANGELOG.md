@@ -2,6 +2,13 @@
 
 Newest first.
 
+## Unreleased
+
+- **MIDI IN:** the tempo no longer drifts. A clock tick lost on the way put every step after it one tick late, for
+  good, so PlayLoop slid away from the leader (often heard around pattern switches). Lost ticks are now counted from
+  the gap, and the jack reports what it got every 8 bytes instead of only with its ring full, so a busy cable (notes
+  and CCs next to the clock) no longer overwrites ticks.
+
 ## 1.4.3
 
 - **MIDI IN jack:** the clock no longer runs too fast (twice or more). The jack read old bytes again between

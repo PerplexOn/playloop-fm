@@ -7,6 +7,10 @@
  * PlayLoop takes only the clock from it: Clock, Start, Continue and Stop go into midi_in_q next to USB's
  * (source 2, with their time), so Sync MIDI IN follows the jack exactly as it follows USB. Everything else
  * (notes, system common, SysEx) is read past, keeping track of running status. */
+/* PlayLoop's ring is 32 bytes (RAM is short), so an event every 32 would come only with the ring full: under a
+ * busy cable (notes, CCs: no idle gap for the timeout) the DMA wrapped over bytes not read yet and clock ticks were
+ * lost. An event every 8 leaves 24 bytes (7.7 ms) for TIMER5 to come round, and stamps a tick at most 8 bytes late. */
+#define FM1_UART1_RX_FRAME 8u
 #include "fm1_uart.h"
 
 #define UM_RING 32u                               /* 10 ms of a full-speed cable; polled every 0.1 ms (between renders) */

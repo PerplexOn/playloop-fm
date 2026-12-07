@@ -1,0 +1,38 @@
+# Sync MIDI IN: clock ticks lost on the way (the jack's ring overrun) must not move the steps for good,
+# also while patterns are switched; and stamps that come late by a few ms (a busy cable)
+wait 3600
+tap GLO
+tap GLO
+turn K4 1
+tap GLO
+xclock 120
+wait 1000
+xstart
+wait 6000
+xcheck 1
+echo --- 3 ticks lost, then a pattern switch
+xdrop 3
+tap SEQ
+tap SEQ
+tap w2
+wait 4000
+wait 4000
+xcheck 1
+echo --- a whole beat and more lost
+xdrop 30
+tap w1
+wait 4000
+wait 4000
+xcheck 1
+echo --- 240 bpm, stamps up to 6 ms late, ticks lost now and then
+xclock 240 jit 6
+wait 4000
+xcheck
+wait 4000
+xcheck 8
+xdrop 1
+wait 3000
+xdrop 5
+tap w2
+wait 4000
+xcheck 8

@@ -113,13 +113,16 @@ static void lpshot(const char *dir, const char *name)
 void plat_set_screen_safe(int safe) { (void)safe; }
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after_flash = 0; }
 
-/* MIDI clock out (plat_midi_rt): counted; an outside clock in (xclock BPM [bt]): ideal ticks, handed to
+/* MIDI clock out (plat_midi_rt): counted; an outside clock in (xclock BPM [bt | jit MS]; xdrop N loses ticks): ideal ticks, handed to
  * seq_clock_in each frame with their exact time (USB: the FM-1 stamps them) or the frame's (bt: as Bluetooth
  * bursts deliver them); xstart / xstop; xcheck: each step against the outside tick it belongs to */
 static int rt_f8, rt_fa, rt_fc;
 void plat_midi_rt(uint8_t st) { if (st == 0xF8) rt_f8++; else if (st == 0xFA) rt_fa++; else if (st == 0xFC) rt_fc++; }
 static double x_bpm, x_next;              /* samples */
 static int x_bt, x_run;
+static double x_jit;                      /* xclock BPM jit MS: each tick stamped up to MS late (uniform) */
+static unsigned x_rng = 1u;
+static int x_drop;                         /* xdrop N: the next N ticks are lost (an overrun) */
 static long x_n;
 static double x_at[1 << 15];
 static long st_n, st_chk;
@@ -206,7 +209,8 @@ static void run_ms(uint32_t dt)
             double now = (double)eng_now();
             while (x_next <= now) {
                 if (x_run) x_at[x_n++ & 32767] = x_next;
-                seq_clock_in(0xF8, x_bt ? (uint32_t)now : (uint32_t)x_next);
+                if (x_drop > 0) x_drop--; else { double j = 0.0; if (x_jit > 0.0) { x_rng = x_rng * 1103515245u + 12345u; j = (double)((x_rng >> 8) & 0xFFFF) / 65536.0 * x_jit * SR / 1000.0; }
+                  seq_clock_in(0xF8, x_bt ? (uint32_t)now : (uint32_t)(x_next + j)); }
                 x_next += SR * 60.0 / x_bpm / 24.0;
             }
         }
@@ -316,12 +320,13 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "pot")) in.master = (uint16_t)atoi(a);
         else if (!strcmp(cmd, "hp")) sim_hp = atoi(a);
         else if (!strcmp(cmd, "bt")) sim_bt = atoi(a);
-        else if (!strcmp(cmd, "xclock")) { x_bpm = atof(a); x_bt = !strcmp(b, "bt"); if (x_next < (double)eng_now()) x_next = (double)eng_now(); }
+        else if (!strcmp(cmd, "xclock")) { x_bpm = atof(a); x_bt = !strcmp(b, "bt"); x_jit = !strcmp(b, "jit") ? atof(arg3) : 0.0; if (x_next < (double)eng_now()) x_next = (double)eng_now(); }
         else if (!strcmp(cmd, "xstart")) {        /* a leader's start: its first tick with it */
             x_next = (double)eng_now(); x_n = 0; x_run = 1;
             seq_clock_in(0xFA, (uint32_t)x_next);
             st_n = 0; st_chk = 0; st_head = Q.ring_head; st_tc = Q.tick_count;
         }
+        else if (!strcmp(cmd, "xdrop")) x_drop = atoi(a);
         else if (!strcmp(cmd, "xstop")) { seq_clock_in(0xFC, eng_now()); x_run = 0; }
         else if (!strcmp(cmd, "midiclk")) printf("clock out: FA %d F8 %d FC %d\n", rt_fa, rt_f8, rt_fc);
         else if (!strcmp(cmd, "xcheck")) {        /* the steps since the last xcheck, after the first 3 s */
@@ -340,6 +345,7 @@ int main(int argc, char **argv)
             st_chk = k1;
             printf("xcheck: ext %.1f bpm, followed %.1f, steps off by avg %.2f ms, max %.2f ms (%ld steps)\n", x_bpm,
                    (double)seq_ext_bpm(), cnt ? sum / cnt / SR * 1000.0 : 0.0, mx / SR * 1000.0, cnt);
+            if (a[0] && mx / SR * 1000.0 > atof(a)) { printf("xcheck: FAIL, more than %s ms off\n", a); return 1; }   /* xcheck MS: a limit */
         }
         else if (!strcmp(cmd, "shot")) shot(a);
         else if (!strcmp(cmd, "wav")) { if (!strcmp(a, "off")) wav_end(); else wav_begin(a); }

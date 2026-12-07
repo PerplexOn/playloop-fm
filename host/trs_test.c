@@ -19,7 +19,6 @@ static void con_write(uint32_t v)
 static uint32_t q[256], nq;
 static int midi_enqueue(uint32_t pkt, uint32_t src) { (void)src; if (nq < 256) q[nq++] = pkt; return 1; }
 #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
-#include "fm1_uart.h"
 #include "fm1_trs.c"
 static uint32_t prod;
 static void arrive(const uint8_t *b, uint32_t n) { uint32_t i; for (i = 0; i < n; i++) um_ring[prod++ % UM_RING] = b[i]; avail += n; pend |= 0x800u; }

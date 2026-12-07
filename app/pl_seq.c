@@ -163,14 +163,27 @@ void seq_clock_in(uint8_t st, uint32_t at)
     if (st == 0xF8u) {
         int32_t d = (int32_t)(at - X.last);
         float rel = (float)(int32_t)(at - X.base);
+        uint32_t m = 1u;                 /* how many ticks this one stands for (1: none lost) */
         X.n++;
-        if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * 3.0f)) {
+        if (SET.sync == 3 && X.live && X.k >= 2u && X.t > 0.0f && d >= 0 && (float)d < eng_sr()) {
+            /* MIDI IN (stamped as they came): a gap of two ticks or more is ticks lost on the way (an overrun).
+             * Counted, so the steps stay on the leader's ticks; uncounted, each lost tick put every step after
+             * it one tick late, for good (1.4.3: "drifting"). Both the gap and the place must say so (a late
+             * tick alone does not); Bluetooth hands ticks over in bursts and is not counted this way. */
+            float g = (float)d / X.t, q = (rel - X.p) / X.t;
+            if (g >= 1.6f && q >= 1.6f) {          /* (up to a second: longer is a new start, below) */
+                m = (uint32_t)(q + 0.5f);
+                if (m > 96u) m = 96u;
+                X.n += m - 1u;
+            }
+        }
+        if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * (3.0f + (float)(m - 1u)))) {
             if (X.k < 24u) {             /* the first 24: their mean, the place as it came */
                 X.k++;
-                X.t += ((float)d - X.t) / (float)X.k;
+                X.t += ((float)d / (float)m - X.t) / (float)X.k;
                 X.p = rel;
             } else {                     /* then the loop */
-                float pred = X.p + X.t, e = rel - pred;
+                float pred = X.p + X.t * (float)m, e = rel - pred;
                 if (e > X.t * 12.0f || e < -X.t * 12.0f) X.p = rel;   /* (half a beat off: taken as it is) */
                 else { X.p = pred + e * 0.1f; X.t += e * 0.002f; }
             }
