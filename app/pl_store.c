@@ -275,7 +275,7 @@ static void get_steps_fx(rbuf_t *r, pattern_t *p, int v2)
         uint16_t m;
         p->t[i].len = (uint8_t)pl_clampi(r8(r), 1, STEPS);
         p->t[i].div = (uint8_t)r8(r);
-        if (p->t[i].div != 1 && p->t[i].div != 2 && p->t[i].div != 4) p->t[i].div = 1;
+        if (p->t[i].div != 1 && p->t[i].div != 2 && p->t[i].div != 4 && p->t[i].div != DIV_32) p->t[i].div = 1;
         m = (uint16_t)r16(r);
         for (s = 0; s < STEPS; s++)
             if ((m >> s) & 1u) {

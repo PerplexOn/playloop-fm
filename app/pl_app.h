@@ -49,8 +49,12 @@ extern const int8_t RATCHETS[5];
 
 typedef struct {
     step_t s[STEPS];
-    uint8_t len, div;                    /* 1..16 steps; 1, 2, 4 sixteenths per step */
+    uint8_t len, div;                    /* 1..16 steps; 1, 2, 4 sixteenths per step, DIV_32: two steps a sixteenth */
 } track_t;
+#define DIV_32 0x82                      /* 1/32 (1.4; older firmware loads it as 1/16) */
+static inline int trk_div(const track_t *t) { return t->div == 2 || t->div == 4 ? t->div : 1; }  /* sixteenths a step */
+static inline int trk_mul(const track_t *t) { return t->div == DIV_32 ? 2 : 1; }                 /* steps a sixteenth */
+static inline int trk_note(const track_t *t) { return t->div == DIV_32 ? 32 : 16 / trk_div(t); } /* 1/n */
 
 /* punch-in effects, in the order of the white keys on the FX page */
 enum { FX_REP, FX_ROLL, FX_HALF, FX_SKIP,

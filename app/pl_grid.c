@@ -30,6 +30,7 @@
 static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
 static const uint8_t DEVID[3] = {0x0D, 0x0E, 0x0C};   /* SysEx device: Mini MK3, Pro MK3, X */
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
+static uint8_t lp_trk_held;                  /* a track pad (column 5) held: 1 + its track; a step pad then sets its length */
 static uint8_t lp_prog, lp_morph_held[8], lp_amt_held[8];   /* the pad slider (column 8) for a held punch-in's amount */
 static int lp_state;
 
@@ -215,9 +216,12 @@ static void compose(void)
     const step_t *s = S.pat[Q.cur_slot].t[Q.cur].s;
     int i, held = -1, head = Q.playing ? CH[Q.cur].shown : -1, lvl, scene = 0;
     pl_memset(lp_want, 0, sizeof lp_want);
-    for (i = 0; i < 16; i++) {                       /* the steps */
+    int len = S.pat[Q.cur_slot].t[Q.cur].len ? S.pat[Q.cur_slot].t[Q.cur].len : 16;
+    for (i = 0; i < 16; i++) {                       /* the steps; past the track's end dimmer; a track pad held: its length */
         uint32_t c = s[i].on ? TRACK_RGB[Q.cur] : (i % 4 == 0 ? rgb(9, 9, 9) : 0u);
-        if (i == head) c = WHITE;
+        if (i >= len) c = s[i].on ? dim(TRACK_RGB[Q.cur], 1, 6) : 0u;
+        if (lp_trk_held) c = i < len ? (i == len - 1 ? WHITE : dim(TRACK_RGB[Q.cur], 1, 3)) : 0u;
+        else if (i == head) c = WHITE;
         lp_want[pad(1 + i % 4, 8 - i / 4)] = c;
     }
     for (i = 0; i < NTRK; i++) {                     /* tracks, mutes */
@@ -376,8 +380,10 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
         }
         if (row >= 5) {
             int r = 8 - row;
+            if (col == 5) lp_trk_held = on ? (uint8_t)(r + 1) : lp_trk_held == r + 1 ? 0 : lp_trk_held;
             if (!on) return;
-            if (col <= 4) ui_grid_step(r * 4 + col - 1);
+            if (col <= 4 && lp_trk_held) ui_grid_len(lp_trk_held - 1, r * 4 + col);   /* track held: its last step */
+            else if (col <= 4) ui_grid_step(r * 4 + col - 1);
             else if (col == 5) ui_grid_track(r);
             else if (col == 6) ui_grid_mute(r);
             return;

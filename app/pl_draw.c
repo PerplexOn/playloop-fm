@@ -288,8 +288,8 @@ static void fill_step_slots(kslot_t *k, char *cap, int capn)
         static const char *const PS[3] = {"PLAY", "MUTE", "SOLO"};
         int ps = Q.solo == Q.cur ? 2 : CH[Q.cur].mute ? 1 : 0;
         slot_label(&k[0], "Steps"); g_itoa(tr->len, k[0].value); k[0].frac = (tr->len - 1) / 15.0f;
-        slot_label(&k[1], "Speed"); g_fmt(k[1].value, 20, "1/%d", 16 / (tr->div ? tr->div : 1));
-        k[1].frac = tr->div == 4 ? 1.0f : tr->div == 2 ? 0.5f : 0.0f;
+        slot_label(&k[1], "Speed"); g_fmt(k[1].value, 20, "1/%d", trk_note(tr));
+        k[1].frac = tr->div == DIV_32 ? 0.0f : tr->div == 4 ? 1.0f : tr->div == 2 ? 0.67f : 0.33f;
         slot_label(&k[2], "Plays"); pl_strncpy(k[2].value, PS[ps], 20); k[2].frac = ps / 2.0f;
         k[3].empty = 1;
         g_fmt(cap, capn, "Track %c", TRK[Q.cur]);
@@ -328,8 +328,8 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
             k[i].label[0] = NM[i]; k[i].label[1] = 0;
             if (held == i) {
                 g_fmt(k[i].label, 20, "%c speed", NM[i]);
-                g_fmt(k[i].value, 20, "1/%d", 16 / (t->div ? t->div : 1));
-                k[i].frac = t->div == 4 ? 1.0f : t->div == 2 ? 0.5f : 0.0f;
+                g_fmt(k[i].value, 20, "1/%d", trk_note(t));
+                k[i].frac = t->div == DIV_32 ? 0.0f : t->div == 4 ? 1.0f : t->div == 2 ? 0.67f : 0.33f;
             } else {
                 g_itoa(t->len, k[i].value);
                 k[i].frac = (t->len - 1) / 15.0f;
@@ -1288,7 +1288,7 @@ static void draw_tracks(void)
         else { g_rect(qx, qy, 26, 26, C_INK); g_caps_c(b, qx + 13, qy + 6, 3, C_INK); }
         g_itoa(t->len, b);
         g_caps_c(b, qx + 13, qy + 32, 2, C_INK);
-        if (t->div > 1) { g_fmt(b, sizeof b, "/%d", 16 / t->div); g_caps_c(b, qx + 13, qy + 48, 1, C_INK); }
+        if (trk_note(t) != 16) { g_fmt(b, sizeof b, "/%d", trk_note(t)); g_caps_c(b, qx + 13, qy + 48, 1, C_INK); }
         if (sil) g_caps_c(r == Q.solo ? "SOLO" : "MUTE", qx + 13, qy + 62, 1, C_INK);
         for (i = 0; i < STEPS; i++) {
             int x = gx + (i % 4) * 20, y = qy + (i / 4) * 20;

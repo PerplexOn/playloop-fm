@@ -1,0 +1,48 @@
+wait 3600
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 3
+wait 300
+fill
+tap PLAY
+tap HOME
+wait 100
+tap HOME
+wait 300
+down K
+turn K1 -1
+up K
+wait 300
+shot sp
+steps 0
+down K
+turn K1 -1
+up K
+steps 0
+down K
+turn K1 1
+up K
+steps 0
+tap HOME
+wait 300
+lp 85 1
+lp 72 1
+wait 200
+lpshot len
+lp 72 0
+lp 85 0
+wait 200
+steps 0
+stat
+lp 85 1
+lp 61 1
+lp 61 0
+lp 85 0
+steps 0
+lp 82 1
+lp 82 0
+steps 0
+wait 1000
+stat

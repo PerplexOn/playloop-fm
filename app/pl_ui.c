@@ -279,13 +279,13 @@ static void knob(int k, int d)
         edit_steps(k, d);
         break;
     case PG_TRACK: {                                 /* TRACKS: KNOB n = track n's length; its pad held: its speed */
-        static const int8_t DIVS[3] = {1, 2, 4};
+        static const uint8_t DIVS[4] = {DIV_32, 1, 2, 4};
         int h = tracks_held(), r = h >= 0 ? h : k;
         track_t *tr = &S.pat[Q.cur_slot].t[r];
         undo_touch(U_TRACK, Q.cur_slot, r);
         if (h >= 0) {
-            int idx = tr->div == 4 ? 2 : tr->div == 2 ? 1 : 0;
-            tr->div = (uint8_t)DIVS[pl_clampi(idx + (d > 0 ? 1 : -1), 0, 2)];
+            int idx = tr->div == DIV_32 ? 0 : tr->div == 4 ? 3 : tr->div == 2 ? 2 : 1;
+            tr->div = DIVS[pl_clampi(idx + (d > 0 ? 1 : -1), 0, 3)];
             key_used[BLACK_KEY[BK_K + h]] = 1;
         } else tr->len = (uint8_t)pl_clampi(tr->len + d, 1, STEPS);
         ui_mark_dirty();
@@ -546,6 +546,18 @@ void ui_grid_track(int ch)
 {
     if (ch != Q.cur) { Q.cur = ch; U.full_redraw = 1; }
     U.pad_flash[ch] = 6;
+}
+
+void ui_grid_len(int ch, int len)
+{
+    static const char TR[4] = {'K', 'S', 'H', 'P'};
+    char msg[24];
+    track_t *tr = &S.pat[Q.cur_slot].t[ch];
+    undo_touch(U_TRACK, Q.cur_slot, ch);
+    tr->len = (uint8_t)pl_clampi(len, 1, STEPS);
+    g_fmt(msg, sizeof msg, "%c: %d steps", TR[ch], tr->len);
+    toast(msg);
+    ui_mark_dirty();
 }
 
 void ui_grid_mute(int ch)

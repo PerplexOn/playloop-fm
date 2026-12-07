@@ -132,6 +132,7 @@ void grid_pump(void);                    /* the LEDs that changed, once a frame 
 void ui_grid_step(int w);                /* a step of the current track: set / clear */
 void ui_grid_track(int ch);
 void ui_grid_mute(int ch);
+void ui_grid_len(int ch, int len);       /* a track's length, 1..16 (its pad held + a step) */
 void ui_grid_fx(int k, int on);          /* a punch-in, held on any page */
 void ui_grid_morph(int on, float level); /* morph held at level; off: back to where it was */
 void ui_grid_amount(int on, float level);/* the held punch-in's amount at level; off: back to where it was */

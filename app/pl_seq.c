@@ -512,46 +512,52 @@ static void tick(uint32_t t)
     for (i = 0; i < NTRK; i++) {
         chan_t *ch = &CH[i];
         track_t *tr = &pat->t[i];
-        int div = tr->div ? tr->div : 1, len = tr->len ? tr->len : STEPS;
-        int on_grid = Q.tick_count % (uint32_t)div == 0, play, fire = on_grid;
-        if (on_grid) {
-            ch->pos++;
-            if (ch->pos >= len) { ch->pos = 0; ch->loop++; }
-        }
-        Q.ring_pos[Q.ring_head][i] = (int8_t)(on_grid ? ch->pos : -1);
-        if (Q.live_skip[i] == (int)Q.tick_count) {   /* played live a moment ago: not twice */
-            Q.live_skip[i] = -1;
-            fire = 0;
-        }
-        if (anchor) ch->apos = ch->pos > 0 ? ch->pos : 0;
-        play = ch->pos < 0 ? 0 : ch->pos;
-        if (skip) {
-            play = ((ch->pos + skip) % len + len) % len;
-        } else if (mode == 1) {
-            fire = since % div == 0;
-            play = ch->apos % len;
-        } else if (mode == 2) {
-            fire = since % div == 0;
-            play = (ch->apos + (since / div) % (rep_len > 0 ? rep_len : 1)) % len;
-        } else if (mode == 3) {
-            fire = since % (div * 2) == 0;
-            play = (ch->apos + since / (div * 2)) % len;
-        }
-        ch->shown = play;
-        if (fire && !Q.sync_silent) {
-            const step_t *st = Q.ev_amt ? ev_step(i, tr, play, len) : &tr->s[play];
-            if (st && st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
-                (st->prob >= 100 || pl_rng_range(&RNG, 1, 100) <= st->prob)) {
-                uint32_t when = t + sw + pl_f2u((float)st->dly * dur / 8.0f);
-                int r = ratchet > 1 ? ratchet : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
-                if (r > 1) {                       /* ratchet: r hits inside one step, fading a little */
-                    float span = dur * div / r, fall = ratchet > 1 ? 0.07f : 0.04f;
-                    for (k = 0; k < r; k++)
-                        seq_trigger(i, st, when + pl_f2u((float)k * span), 1.0f - (float)k * fall);
-                } else {
-                    seq_trigger(i, st, when, 1.0f);
+        /* fine units: a track at 1/32 (mul 2) steps twice a tick, its second step half a sixteenth later;
+         * e counts its steps since a punch-in started, so the punch-ins keep their meaning in steps */
+        int div = trk_div(tr), mul = trk_mul(tr), len = tr->len ? tr->len : STEPS, sub;
+        int on_grid = Q.tick_count % (uint32_t)div == 0;
+        float sdur = dur / (float)mul;               /* one step of this track (at div 1) */
+        for (sub = 0; sub < mul; sub++) {
+            int play, fire = on_grid, e = since * mul + sub;
+            if (on_grid) {
+                ch->pos++;
+                if (ch->pos >= len) { ch->pos = 0; ch->loop++; }
+            }
+            if (sub == 0) Q.ring_pos[Q.ring_head][i] = (int8_t)(on_grid ? ch->pos : -1);
+            if (sub == 0 && Q.live_skip[i] == (int)Q.tick_count) {   /* played live a moment ago: not twice */
+                Q.live_skip[i] = -1;
+                fire = 0;
+            }
+            if (anchor && sub == 0) ch->apos = ch->pos > 0 ? ch->pos : 0;
+            play = ch->pos < 0 ? 0 : ch->pos;
+            if (skip) {
+                play = ((ch->pos + skip) % len + len) % len;
+            } else if (mode == 1) {
+                fire = e % div == 0;
+                play = ch->apos % len;
+            } else if (mode == 2) {
+                fire = e % div == 0;
+                play = (ch->apos + (e / div) % (rep_len > 0 ? rep_len : 1)) % len;
+            } else if (mode == 3) {
+                fire = e % (div * 2) == 0;
+                play = (ch->apos + e / (div * 2)) % len;
+            }
+            ch->shown = play;
+            if (fire && !Q.sync_silent) {
+                const step_t *st = Q.ev_amt ? ev_step(i, tr, play, len) : &tr->s[play];
+                if (st && st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
+                    (st->prob >= 100 || pl_rng_range(&RNG, 1, 100) <= st->prob)) {
+                    uint32_t when = t + sw + pl_f2u((float)sub * sdur + (float)st->dly * sdur / 8.0f);
+                    int r = ratchet > 1 ? ratchet : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
+                    if (r > 1) {                       /* ratchet: r hits inside one step, fading a little */
+                        float span = sdur * div / r, fall = ratchet > 1 ? 0.07f : 0.04f;
+                        for (k = 0; k < r; k++)
+                            seq_trigger(i, st, when + pl_f2u((float)k * span), 1.0f - (float)k * fall);
+                    } else {
+                        seq_trigger(i, st, when, 1.0f);
+                    }
+                    Q.hit_at[i][play] = when;
                 }
-                Q.hit_at[i][play] = when;
             }
         }
     }
@@ -574,7 +580,7 @@ int seq_live_pad(int ch)
     int32_t best_d = 0x7FFFFFFF;
     int best = -1, k, slot, pos, future = 0;
     track_t *tr = &S.pat[Q.cur_slot].t[ch];
-    int div = tr->div ? tr->div : 1, len = tr->len ? tr->len : STEPS;
+    int div = trk_div(tr), mul = trk_mul(tr), len = tr->len ? tr->len : STEPS;
     step_t *st;
     for (k = 0; k < 16; k++) {
         int32_t d;
@@ -589,7 +595,11 @@ int seq_live_pad(int ch)
         if (d < best_d) future = 1;               /* the next step, not scheduled yet */
     }
     if (future) { slot = Q.cur_slot; pos = (CH[ch].pos + 1) % len; }
-    else if (best >= 0) { slot = Q.ring_slot[best]; pos = Q.ring_pos[best][ch]; }
+    else if (best >= 0) {
+        slot = Q.ring_slot[best]; pos = Q.ring_pos[best][ch];
+        if (mul > 1 && (int32_t)(now - Q.ring_t[best]) > (int32_t)(seq_step_samples() / 4.0f))
+            pos = (pos + 1) % len;                /* 1/32: the second step of that sixteenth */
+    }
     else { seq_audition(ch, CH[ch].last.snd & 3); return 0; }
     st = &S.pat[slot].t[ch].s[pos];
     if (st->on) return 0;                         /* a note is there already: the sequencer plays it */

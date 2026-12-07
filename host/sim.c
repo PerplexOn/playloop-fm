@@ -354,7 +354,7 @@ int main(int argc, char **argv)
             char row[17];
             for (i = 0; i < 16; i++) { const step_t *st = &S.pat[Q.cur_slot].t[t].s[i]; row[i] = st->on ? (char)('0' + st->vol) : '.'; }
             row[16] = 0;
-            printf("slot %d track %d: %s len=%d\n", Q.cur_slot + 1, t, row, S.pat[Q.cur_slot].t[t].len);
+            printf("slot %d track %d: %s len=%d 1/%d\n", Q.cur_slot + 1, t, row, S.pat[Q.cur_slot].t[t].len, trk_note(&S.pat[Q.cur_slot].t[t]));
         }
         else if (!strcmp(cmd, "fill")) {         /* a big song: every step of every pattern, a kit of its own each */
             int nn, t, i, k;
