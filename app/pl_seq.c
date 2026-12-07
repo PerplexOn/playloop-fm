@@ -562,7 +562,7 @@ static void tick(uint32_t t)
         }
     }
     if (Q.tick_count % 4 == 0) Q.beat_at = t;
-    if ((SET.sync == 1 || SET.sync == 2) && Q.tick_count % 2 == 0) eng_sync_pulse(t);
+    if (SET.sync == 1 && Q.tick_count % 2 == 0) eng_sync_pulse(t);
     if (!seq_following()) {             /* MIDI clock out: 6 ticks a step (start before the first) */
         float span = seq_step_samples() / 6.0f;
         if (Q.tick_count == 0) eng_midi_clock(t, 0xFA);

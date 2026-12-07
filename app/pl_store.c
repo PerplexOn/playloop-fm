@@ -420,6 +420,7 @@ int store_user_decode(const uint8_t *buf, int len)
          * BT FOLLOW are stored as 6..8) */
         int sy = pl_clampi(r8(&r), 0, 8);
         SET.sync = (uint8_t)(sy >= 6 ? sy - 3 : sy == 5 ? 0 : sy > 2 ? sy - 2 : sy);
+        if (SET.sync == 2) SET.sync = 1;              /* (PHONES is gone: PULSE is that now) */
     }
     SET.rnd_style = (uint8_t)pl_clampi(r8(&r), 0, NSTYLES - 1);
     SET.rnd_density = (uint8_t)pl_clampi(r8(&r), 1, 8);

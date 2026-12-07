@@ -471,11 +471,11 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         k[1].frac = SET.usb_only / 4.0f;
         slot_label(&k[2], "LEDs"); pl_strncpy(k[2].value, SET.leds == 0 ? "OFF" : SET.leds == 1 ? "DIM" : "BRIGHT", 20);
         k[2].frac = SET.leds / 2.0f;
-        {   /* Sync: the pulse (OFF PULSE PHONES), or an outside MIDI clock (FOLLOW; Bluetooth: BT LEAD, BT FOLLOW) */
-            static const char *const SY[6] = {"OFF", "PULSE", "PHONES", "MIDI IN", "BT OUT", "BT IN"};
-            int top = plat_bt_avail() ? 5 : 3;
+        {   /* Sync: the pulse (MIDI IN, OFF, PULSE), or an outside MIDI clock (Bluetooth: BT OUT, BT IN) */
+            static const char *const SY[6] = {"OFF", "PULSE", "", "MIDI IN", "BT OUT", "BT IN"};
+            int top = plat_bt_avail() ? 4 : 2;
             float b = seq_ext_bpm();
-            slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SY[SET.sync % 6], 20); k[3].frac = (float)SET.sync / (float)top;
+            slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SY[SET.sync % 6], 20); k[3].frac = (float)sync_pos(SET.sync) / (float)top;
             if (SET.sync >= 4) {
                 static const char *const BS[6] = {"off", "starting", "looking", "connecting", "", "failed"};
                 int bs = plat_bt_state();
@@ -484,7 +484,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
                 else g_fmt(cap, capn, "Bluetooth %s", BS[bs % 6]);
             } else if (SET.sync == 3) {
                 if (b > 0.0f) g_fmt(cap, capn, "MIDI clock, %d bpm", (int)(b + 0.5f));
-                else pl_strncpy(cap, "No clock yet: USB or jack", (size_t)capn);
+                else pl_strncpy(cap, "No clock yet", (size_t)capn);
             } else {
                 pl_strncpy(cap, plat_version(), (size_t)capn);
             }
@@ -1767,7 +1767,7 @@ static void draw_nav(void)
 void ui_draw(void)
 {
     fx_clocks_run();
-    static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Pocket Operator"};
+    static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Midi, PO, Volca"};
     char t[24];
     g_noclip();
     if (U.help) { draw_help(); return; }

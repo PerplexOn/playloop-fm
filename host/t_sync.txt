@@ -3,10 +3,10 @@ echo --- leader: the MIDI clock out (120 bpm, 2 s)
 midiclk
 wait 2000
 midiclk
-echo --- SETUP (GLO twice), Sync to FOLLOW: K4 +3
+echo --- SETUP (GLO twice), Sync to MIDI IN: K4 -1
 tap GLO
 tap GLO
-turn K4 3
+turn K4 -1
 shot sync_follow_wait
 midiclk
 echo --- an outside clock at 133 bpm over USB, its start
@@ -36,7 +36,7 @@ xcheck
 midiclk
 echo --- Bluetooth build: BT LEAD / BT FOLLOW
 bt 1
-turn K4 2
+turn K4 4
 shot sync_bt_follow
 turn K4 -1
 shot sync_bt_lead

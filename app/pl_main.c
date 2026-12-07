@@ -25,13 +25,13 @@ static void demo_pattern(void)
     for (i = 0; i < 4; i++) S.pat[0].t[2].s[H[i]] = step_default(2);
 }
 
-/* Sync: 0 off, 1 always, 2 only while headphones are plugged in (the left jack channel is the click then);
- * 3 FOLLOW an outside MIDI clock (USB); 4 BT LEAD, 5 BT FOLLOW: Bluetooth on, linked to another FM-1, this one
+/* Sync: 0 off, 1 the pulse (Pocket Operator, Volca), only while headphones are plugged in (the left jack channel
+ * is the click then); 2 is gone (it was the same as 1 now); 3 FOLLOW an outside MIDI clock (USB); 4 BT LEAD, 5 BT FOLLOW: Bluetooth on, linked to another FM-1, this one
  * sends the clock / follows its clock (the Bluetooth build) */
 void sync_apply(void)
 {
     if (SET.sync > 3 && !plat_bt_avail()) SET.sync = 3;   /* (a save from the Bluetooth build) */
-    eng_set_sync_out(SET.sync == 1 || (SET.sync == 2 && plat_headphones()));
+    eng_set_sync_out(SET.sync == 1 && plat_headphones());
     plat_bt_enable(SET.sync >= 4);
 }
 
@@ -76,7 +76,7 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     last_ms = ms;
     now_ms = ms;
     eng_set_master(master_gain(in.master));
-    if (SET.sync == 2) sync_apply();
+    if (SET.sync == 1) sync_apply();
     if (first_frame) {                           /* C held at power-on: the screen clock SAFE <-> FAST */
         first_frame = 0;
         if (in.keys & (1u << BLACK_KEY[BK_CLEAR])) {
