@@ -627,7 +627,7 @@ void ui_grid_play(void)
     toast(Q.playing ? "play" : "stop");
 }
 
-static void track_pad(int ch)
+static void track_pad(int ch, int keys)        /* keys: the FM-1's own black key (no preview while it plays) */
 {
     if (prev.keys & (1u << BLACK_KEY[BK_MUTE])) {   /* MUTE held + pad: that track */
         static const char TR[4] = {'K', 'S', 'H', 'P'};
@@ -645,14 +645,14 @@ static void track_pad(int ch)
         if (seq_live_pad(ch)) ui_mark_dirty();
         return;
     }
-    seq_audition(ch, CH[ch].last.snd & 3);
+    if (!keys || !Q.playing) seq_audition(ch, CH[ch].last.snd & 3);   /* (a pad controller: always, it drums) */
 }
 
 void ui_grid_pad(int ch, int vel)
 {
     if (ch < 0 || ch >= NTRK) return;
     seq_hit_vol(vel);
-    track_pad(ch);
+    track_pad(ch, 0);
     seq_hit_vol(0);
 }
 void ui_grid_padmode(void)               /* the pad controller: punch-ins <-> finger drumming */
@@ -681,7 +681,7 @@ static void sound_pad(int n)
             if (white_of[i] >= 0 && ((U.held_steps >> white_of[i]) & 1u)) key_used[i] = 1;
         ui_mark_dirty();
     }
-    seq_audition(Q.cur, n);
+    if (!Q.playing) seq_audition(Q.cur, n);       /* the preview only while it stands */
     U.full_redraw = 1;
 }
 
@@ -824,7 +824,7 @@ static void black_down(int b, int key)
 {
     (void)key;
     U.bk_last = b;
-    if (b <= BK_P) track_pad(b);
+    if (b <= BK_P) track_pad(b, 1);
     else if (b <= BK_S4) sound_pad(b - BK_S1);
     else if (b == BK_CLEAR) {
         if (rec && Q.playing && (U.page == PG_FX || ((prev.buttons >> B_FX) & 1u))) {

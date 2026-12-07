@@ -20,8 +20,8 @@ the 16 white keys, and the knob bar at the bottom shows what KNOB 1–4 currentl
 | Control | Function |
 |---|---|
 | White keys | the 16 steps: tap = note on/off, hold + KNOB 1–4 = edit volume, ratchet, chance, loops … |
-| Black keys K S H P | select and audition a track; with REC play live (lands on the next step, one recording = one undo) |
-| Black keys 1 2 3 4 | select the track's sound (with steps held: assign to those steps only) |
+| Black keys K S H P | select a track (stopped: you hear it; running: silent); with REC play live (lands on the next step, one recording = one undo) |
+| Black keys 1 2 3 4 | select the track's sound, heard only while stopped (with steps held: assign to those steps only) |
 | M (dimly lit) | tap: mute, tap again: plays; hold: solo, hold again: plays (M + track key: mute that track); fully lit when muted or soloed |
 | C (fully lit) | hold: clear the current page (track, pattern, effect track …); blinks while clearing |
 | U (breathing) | undo, hold = redo |
