@@ -1,8 +1,8 @@
 # Changelog
 
-Newest first. The next release is listed as "Unreleased" until it is published.
+Newest first.
 
-## Unreleased
+## 1.4.0
 
 - **Clock per track:** hold K, S, H or P on the Tracks page and turn the knob: x2 (1/32), x1 (1/16), /2 (1/8), /4 (1/4).
   The clock shows under each track's length and in the band. Tracks at 1/16 sound exactly as before; older firmware
