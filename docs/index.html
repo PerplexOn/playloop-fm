@@ -320,7 +320,6 @@
 </article>
 <div id="bar">
   <div id="status" aria-live="polite"></div>
-  <button id="tint" aria-pressed="true" aria-label="Yellow or white"></button>
   <button id="soft" aria-pressed="true" aria-label="Sharp or soft pixels"></button>
   <button id="full" aria-label="Fullscreen"></button>
   <button id="connect2" aria-label="Reconnect"></button>
@@ -599,7 +598,7 @@ if (typeof document !== "undefined") {
   function sizeAll() {
     setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
     const u = innerWidth < 520 ? 2 : 3;
-    pixCaps($("tint"), "YELLOW", u); pixCaps($("soft"), "PIXEL", u); pixCaps($("full"), "FULL", u); pixCaps($("connect2"), "RESET", u);
+    pixCaps($("soft"), "PIXEL", u); pixCaps($("full"), "FULL", u); pixCaps($("connect2"), "RESET", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
 
@@ -766,16 +765,10 @@ if (typeof document !== "undefined") {
     if (!yes) { fingers.clear(); sendTouch(); }
   }
 
-  // the picture: white paper as Playdate yellow (multiply: white -> yellow, black stays black), or as sent
-  let yellow = true;
-  try { yellow = localStorage.tint !== "white"; } catch (e) {}
+  // the picture: exactly as the FM-1 shows it (its own colours, as sent)
   function draw() {
     if (dirty) {
       ctx.putImageData(img, 0, 0);
-      if (yellow && mode !== "cells") {               // (colour cells: as they are)
-        ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "#FFC500"; ctx.fillRect(0, 0, SIZE, SIZE);
-        ctx.globalCompositeOperation = "source-over";
-      }
       dirty = false; frames++;
     }
     requestAnimationFrame(draw);
@@ -844,13 +837,8 @@ if (typeof document !== "undefined") {
     body.classList.add("hide");
   };
   function toggles() {
-    $("tint").setAttribute("aria-pressed", String(yellow));
     $("soft").setAttribute("aria-pressed", String(!body.classList.contains("soft")));
   }
-  $("tint").onclick = (e) => {
-    e.stopPropagation(); yellow = !yellow; dirty = true; toggles();
-    try { localStorage.tint = yellow ? "" : "white"; } catch (x) {}
-  };
   $("soft").onclick = (e) => {
     e.stopPropagation(); body.classList.toggle("soft"); toggles();
     try { localStorage.soft = body.classList.contains("soft") ? 1 : ""; } catch (x) {}

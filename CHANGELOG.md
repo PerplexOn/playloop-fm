@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Mirror page
+
+- The YELLOW button is gone: the page shows the picture exactly as the FM-1 shows it, in its own colours.
+
 ## 1.4.0
 
 - **Clock per track:** hold K, S, H or P on the Tracks page and turn the knob: x2 (1/32), x1 (1/16), /2 (1/8), /4 (1/4).
