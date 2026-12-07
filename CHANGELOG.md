@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Unreleased
+
+- **Bluetooth build:** the FM-1 can be a BLE central and a peripheral (one link each), so a BLE-MIDI controller such as
+  the Donner Starrypad Mini can connect (#1, by zentreq).
+
 ## 1.4.2
 
 - **Sync:** OFF is first again: OFF, MIDI IN, PULSE, BT OUT, BT IN. The line under SYNC reads "Midi In, PO, Volca".
