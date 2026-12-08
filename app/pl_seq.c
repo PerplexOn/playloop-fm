@@ -193,6 +193,9 @@ void seq_clock_in(uint8_t st, uint32_t at)
         }
         X.lost = m - 1u;
         if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * (3.0f + (float)(m - 1u)))) {
+            /* Repeated BLE timestamps can exhaust learning at zero. A valid
+             * positive interval must restart acquisition rather than the PLL. */
+            if (SET.sync == 5 && X.t <= 0.0f && d > 0) X.k = 0;
             if (X.k < 24u) {             /* the first 24: their mean, the place as it came */
                 X.k++;
                 X.t += ((float)d / (float)m - X.t) / (float)X.k;
