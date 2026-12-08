@@ -134,6 +134,32 @@ void undo_touch(int kind, int a, int b)
     has_pend = 1;
 }
 
+/* the copy taken before the run of edits on this track that is still going (and the run kept going):
+ * the humanize dice rolls each tap of a series from it, so the taps do not pile up. 0: none. */
+const track_t *undo_track_base(int slot, int trk)
+{
+    if (has_pend && pend_e.kind == U_TRACK && pend_e.a == slot && pend_e.b == trk) {
+        pend_e.seen = now_ms;
+        return &pend_e.d.trk;
+    }
+    if (npast) {
+        uent_t *top = &past[npast - 1];
+        if (top->kind == U_TRACK && top->a == slot && top->b == trk) {
+            top->fresh = 1;                        /* the run goes on: the next edit folds into it */
+            top->t = now_ms;
+            return &top->d.trk;
+        }
+    }
+    return 0;
+}
+
+/* end the run of edits going on: the next undo_touch takes a copy of its own (a step of its own) */
+void undo_break(void)
+{
+    if (has_pend) flush();
+    if (npast) past[npast - 1].fresh = 0;
+}
+
 void undo_tick(void)
 {
     if (has_pend && now_ms - pend_e.seen > SETTLE_MS) flush();

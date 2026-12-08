@@ -407,13 +407,53 @@ static void roll(int all)
 static void dice(void)
 {
     static const char *const NAMES[3] = {"dice: nudge", "dice: mix", "dice: wild"};
-    if (now_ms - U.dice_at > 1200u) U.dice_n = 0;
-    U.dice_n = U.dice_n < 3 ? U.dice_n + 1 : 3;
+    if (now_ms - U.dice_at > 1200u || U.dice_tag != -1) U.dice_n = 0;
+    U.dice_tag = -1;
+    U.dice_n = (int16_t)(U.dice_n < 3 ? U.dice_n + 1 : 3);
     U.dice_at = now_ms;
     undo_touch(U_SOUND, Q.cur, snd_cur());
     lab_dice(Q.cur, snd_cur(), U.dice_n);
     U.rolled_at = now_ms;
     toast(NAMES[U.dice_n - 1]);
+    ui_mark_dirty();
+}
+
+/* the humanize dice: a held track key + ARP (on any page). The track's notes stay where they are; each gets a
+ * little of its own volume, pitch, delay and pan. Again within 1.2 s: stronger (nudge, mix, wild), each tap rolled
+ * from the track as it was before the first, so they do not pile up. One undo step. */
+static void humanize(int ch)
+{
+    static const char *const NAMES[3] = {"nudge", "mix", "wild"};
+    static const char TR[4] = {'K', 'S', 'H', 'P'};
+    static const int8_t VOL[3] = {1, 2, 3}, PIT[3] = {1, 2, 5}, DLY[3] = {1, 2, 3}, PAN[3] = {0, 1, 3}, PITP[3] = {25, 50, 70};
+    track_t *t = &S.pat[Q.cur_slot].t[ch];
+    const track_t *base = 0;
+    char msg[32];
+    int i, n, k;
+    int tag = Q.cur_slot * 4 + ch;
+    if (now_ms - U.dice_at <= 1200u && U.dice_tag == tag && U.dice_n > 0)
+        base = undo_track_base(Q.cur_slot, ch);
+    if (!base) U.dice_n = 0;
+    U.dice_n = (int16_t)(U.dice_n < 3 ? U.dice_n + 1 : 3);
+    U.dice_at = now_ms;
+    U.dice_tag = (int8_t)tag;
+    if (base) *t = *base;                         /* (the run keeps the undo copy: one step for the series) */
+    else { undo_break(); undo_touch(U_TRACK, Q.cur_slot, ch); }   /* (a copy of its own: the series' start) */
+    k = U.dice_n - 1;
+    for (i = n = 0; i < STEPS; i++) {
+        step_t *st = &t->s[i];
+        if (!st->on) continue;
+        n++;
+        st->vol = (int8_t)pl_clampi(st->vol + pl_rng_range(&RNG, -VOL[k], VOL[k]), 1, 8);
+        st->dly = (int8_t)pl_clampi(st->dly + pl_rng_range(&RNG, -DLY[k], DLY[k]), 0, 7);
+        if (pl_rng_range(&RNG, 1, 100) <= PITP[k])
+            st->pit = (int8_t)pl_clampi(st->pit + pl_rng_range(&RNG, -PIT[k], PIT[k]), -24, 24);
+        if (PAN[k]) st->pan = (int8_t)pl_clampi(st->pan + pl_rng_range(&RNG, -PAN[k], PAN[k]), -4, 4);
+        U.pop[i] = (int8_t)(-(i % 4) - 1);
+    }
+    if (!n) g_fmt(msg, sizeof msg, "%c: no notes", TR[ch]);
+    else g_fmt(msg, sizeof msg, "%c humanize: %s", TR[ch], NAMES[k]);
+    toast(msg);
     ui_mark_dirty();
 }
 
@@ -886,9 +926,15 @@ static void button_down(int b)
     case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : PG_MIX); break;
     case B_SEQ: if (U.page != PG_SONG) { go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); btn_used[B_SEQ] = 1; } break;   /* (on SONG: on release, a hold fills) */
     case B_SAVE: break;                           /* (on release: a hold keeps the evolve variation) */
-    case B_ARP:
-        if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
+    case B_ARP: {
+        int h = tracks_held();
+        if (h >= 0) {                             /* a track key held: humanize it, on this page */
+            humanize(h);
+            key_used[BLACK_KEY[BK_K + h]] = 1;
+            btn_used[B_ARP] = 1;
+        } else if (U.page != PG_RANDOM) { go_page(PG_RANDOM); btn_used[B_ARP] = 1; }
         break;
+    }
     case B_OCTDN: case B_OCTUP:
         break;                                        /* on release: page, or help with both */
     default:

@@ -1,0 +1,50 @@
+# The humanize dice: a held track key + ARP. Notes stay; volume, pitch, delay, pan move a little.
+# Taps in a row get stronger and start from the track as it was; one undo brings it all back.
+wait 3600
+echo --- on the STEP page: a few notes on K, and a length of 12 set just before (its undo run must stay apart)
+tap HOME
+wait 100
+tap w12
+tap HOME
+wait 200
+tap w1
+tap w5
+tap w9
+tap w13
+tap w3
+tap w11
+wait 200
+steps
+stepv
+echo --- K held, ARP: nudge
+down K
+tap ARP
+up K
+wait 100
+stepv
+cur
+echo --- again at once: mix, then wild (from the first state, not piled up)
+down K
+tap ARP
+tap ARP
+up K
+wait 100
+stepv
+steps
+echo --- one undo: back to the plain steps
+wait 1500
+tap UNDO
+wait 100
+stepv
+echo --- not on the RANDOM page, nor did ARP roll new steps
+song
+echo --- an empty track: nothing happens
+down P
+tap ARP
+up P
+wait 100
+stepv 3
+echo --- the sound dice still counts its own taps
+tap ENV
+tap ENV
+stat

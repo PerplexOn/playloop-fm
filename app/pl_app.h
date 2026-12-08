@@ -276,6 +276,8 @@ int ev_any(void);                 /* a roll of everything: new hard edits shared
 /* undo */
 enum { U_NONE, U_TRACK, U_PATTERN, U_SOUND, U_SONG, U_LANE, U_RANDOM };
 void undo_touch(int kind, int a, int b); /* before an edit of that target */
+const track_t *undo_track_base(int slot, int trk);
+void undo_break(void);                   /* the next touch starts a step of its own */   /* the copy before the run of edits on it still going, or 0 */
 void undo_tick(void);                    /* every frame: settle what changed */
 int undo_undo(char *label, int cap);
 int undo_redo(char *label, int cap);

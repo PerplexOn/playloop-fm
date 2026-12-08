@@ -40,7 +40,8 @@ typedef struct {
     int hold_arg;
     float hold_frac;
     /* dice escalation */
-    int dice_n;
+    int16_t dice_n;                      /* dice taps in a row (1 nudge .. 3 wild), of: */
+    int8_t dice_tag;                     /* -1 the sound dice; slot * 4 + track: the humanize dice (no RAM to spare) */
     uint32_t dice_at;
     uint32_t rolled_at;
     /* animations */

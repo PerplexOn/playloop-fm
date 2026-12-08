@@ -368,6 +368,15 @@ int main(int argc, char **argv)
             row[16] = 0;
             printf("slot %d track %d: %s len=%d 1/%d\n", Q.cur_slot + 1, t, row, S.pat[Q.cur_slot].t[t].len, trk_note(&S.pat[Q.cur_slot].t[t]));
         }
+        else if (!strcmp(cmd, "stepv")) {        /* the current track's notes: step:vol/pitch/delay/pan */
+            int i, t = a[0] ? atoi(a) : Q.cur;
+            printf("track %d:", t);
+            for (i = 0; i < 16; i++) {
+                const step_t *st = &S.pat[Q.cur_slot].t[t].s[i];
+                if (st->on) printf(" %d:%d/%d/%d/%d", i + 1, st->vol, st->pit, st->dly, st->pan);
+            }
+            printf("\n");
+        }
         else if (!strcmp(cmd, "fill")) {         /* a big song: every step of every pattern, a kit of its own each */
             int nn, t, i, k;
             for (nn = 0; nn < SLOTS; nn++) {

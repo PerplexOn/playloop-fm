@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Unreleased
+
+- **Humanize dice:** hold a track key (K S H P) and press ARP, on any page. Every note of that track gets a little
+  of its own volume, pitch, delay and pan; the notes stay where they are. Press again right away for more (nudge,
+  mix, wild): each press starts from the track as it was, and one undo brings it all back.
+
 ## 1.4.4
 
 - **MIDI IN:** the tempo no longer drifts. A clock tick lost on the way put every step after it one tick late, for
