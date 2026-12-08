@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 2.0.0
 
 - **LFO page:** press LFO twice, or pick LFO in the page map (after Random; the pages after it move one on).
   Five LFOs: one for all tracks and one per track (tap K S H P to pick, tap again for all tracks). Shape
