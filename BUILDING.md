@@ -7,7 +7,9 @@
 - Python 3.9+; for USB installation also `pip install mido python-rtmidi`
 - the JieLi toolchain (clang 4.0.1 for pi32v2): `tools/get_toolchain.sh` downloads it to `~/.jieli/toolchain`
 - the JieLi AC79 SDK (AC79NN_SDK_V1.2.1). Three files from it go into the package: `uboot.boot`,
-  `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`. `firmware/bsp/tools/get_sdk.sh` fetches it and checks the hashes.
+  `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`. `tools/ci_fetch_sdk.sh ~/.jieli/ac79-sdk` fetches just these three
+  (JieLi's GitHub repository is gone, so it tries a list of mirrors) and checks their SHA-256; the CI uses it too.
+  `firmware/bsp/tools/get_sdk.sh` fetches the larger SDK subset from gitee (set `SDK_URL` for another mirror).
 
 ## Build
 
