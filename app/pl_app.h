@@ -300,7 +300,8 @@ void song_new(void);                     /* an empty song: demo pattern in 1 */
 void mix_send(void);
 void lfo_default(void);                  /* every LFO off: sine, a bar, depth 50 */
 int lfo_any(void);                       /* an LFO aims at something */
-int lfo_of_track(int ch);                /* 1 an LFO plays on this track (its own or the one for all) */
+int lfo_of_track(int ch);
+int lfo_tgt_ok(int n, int t);            /* LFO n may aim at t (a track's own: what one track can do) */                /* 1 an LFO plays on this track (its own or the one for all) */
 float lfo_wave(int n, float pos);        /* LFO n's wave at pos (steps since the start), -1..1 */
 float seq_pos_now(void);                 /* where the music is now, in steps; -1 stopped */
 extern const uint8_t LFO_RATE[NLRATE];   /* a cycle, in steps */

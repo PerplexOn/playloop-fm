@@ -248,15 +248,18 @@
       <li><kbd>KNOB 1</kbd> Shape: sine, triangle, ramp, square, S+H (a new value each cycle), drift (a slow random
         glide), per hit (a new value for every note).</li>
       <li><kbd>KNOB 2</kbd> Rate: 1/16 to 8 bars per cycle.</li>
-      <li><kbd>KNOB 3</kbd> Target. On the notes: level, pitch, pan, delay, decay, tone, chance. Then all 16
-        punch-in effects, each with its picture. FILTER, CRUSH, FUZZ, RING sweep the whole mix; FM, PITCH and MORPH
-        work on the notes (a track's LFO: only on that track); the others (REPEAT, ROLL, HALF, SKIP, REVERSE, TAPE,
-        ECHO, SPEW, SWEEP) switch on in the top of the wave, at their own setting from the FX page.</li>
+      <li><kbd>KNOB 3</kbd> Target. On the notes: level, pitch, pan, delay, decay, tone, chance. Then the punch-in
+        effects, each with its picture. A track's own LFO only offers what works on one track: REPEAT, ROLL, SKIP
+        (its steps) and FM, PITCH, MORPH (its notes). The LFO for all tracks offers all 16: FILTER, CRUSH, FUZZ, RING
+        sweep the whole mix; REVERSE, TAPE, ECHO, SPEW, SWEEP, HALF, REPEAT, ROLL, SKIP switch on in the top of the
+        wave, at their own setting from the FX page.</li>
       <li><kbd>KNOB 4</kbd> Depth, -100 to +100 (minus turns the wave over). For switching effects it sets how
         often they come on.</li>
     </ul>
     <p>Each row shows its wave with a dot where the music is. A <b>∿</b> in the top bar means an LFO is at work. The
-      LFOs are saved with the song. A punch-in you hold by hand wins over its LFO.</p>
+      LFOs are saved with the song. A punch-in you hold by hand wins over its LFO.
+      A REPEAT or ROLL that starts where a track has no note holds on to that track's last note, so it never goes
+      silent.</p>
   </section>
 
   <section>

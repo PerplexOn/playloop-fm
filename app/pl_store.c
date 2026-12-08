@@ -390,6 +390,7 @@ int store_song_decode(const uint8_t *buf, int len)
             S.lfo[i].rate = (uint8_t)pl_clampi(r8(&r), 0, NLRATE - 1);
             S.lfo[i].tgt = (uint8_t)pl_clampi(r8(&r), 0, NLTGT - 1);
             S.lfo[i].dep = (int8_t)pl_clampi((int8_t)r8(&r), -100, 100);
+            if (!lfo_tgt_ok(i, S.lfo[i].tgt)) S.lfo[i].tgt = LT_OFF;   /* (a mix effect on a track's own: not any more) */
         }
     }
     return r.bad ? -1 : 0;

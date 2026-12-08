@@ -10,6 +10,7 @@ static void fxq_push(uint32_t t, uint16_t bits);
 
 song_t S PL_POOL;
 chan_t CH[NTRK];
+static struct { int8_t mode; int start; } TH[NTRK] PL_POOL;   /* each track's roll/repeat/half: since when (1.5) */
 settings_t SET;
 sound_t USER[NUSER] PL_POOL;
 /* a note that fires: what the LFOs do to it (seq_trigger reads HM while hm_on) */
@@ -266,7 +267,7 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
             if (v < 0.02f) return;                 /* turned all the way down */
         }
 #ifdef PL_SIM
-        { extern void sim_hit(int ch, float vol, float pit, float pan, float xfm, float morph); sim_hit(i, v, pit, pan, xfm, m); }
+        { extern void sim_hit(int ch, uint32_t when, float vol, float pit, float pan, float xfm, float morph); sim_hit(i, when, v, pit, pan, xfm, m); }
 #endif
         eng_trigger(i, st->snd, when, v * pl_exp2f(0.5f * pl_log2f(v)) * vm /* (vol/8)^1.5 */,
                     pit + tune, dec * pl_powf(1.2f, dk), amt, pl_powf(1.3f, (float)(st->bln - 6)),
@@ -422,6 +423,16 @@ float seq_pos_now(void)
     return (float)Q.tick_count - (float)(int32_t)(Q.next_sample - eng_now()) / dur;
 }
 
+/* a track's own LFO aims only at what can be done on one track: the notes, and of the effects REPEAT, ROLL, SKIP
+ * (its steps) and FM, PITCH, MORPH (its notes). The others work on the whole mix: the LFO for all tracks. */
+int lfo_tgt_ok(int n, int t)
+{
+    int k = t - LT_FX;
+    if (t < 0 || t >= NLTGT) return 0;
+    if (n == 0 || t < LT_FX) return 1;
+    return k == FX_REP || k == FX_ROLL || k == FX_SKIP || k == FX_FM || k == FX_PITCH || k == FX_MORPH;
+}
+
 static int fx_sweeps(int k) { return k == FX_FILTER || k == FX_PITCH || k == FX_CRUSH || k == FX_FUZZ || k == FX_RING || k == FX_FM || k == FX_MORPH; }
 static int fx_on_notes(int k) { return k == FX_FM || k == FX_PITCH || k == FX_MORPH; }
 
@@ -441,8 +452,8 @@ static int lfo_step_fx(int k, float pos, float *amt)
 {
     int n, on = 0;
     if (fx_sweeps(k) && k != FX_HALF) return 0;
-    for (n = 0; n < NLFO; n++)
-        if (lfo_on(n) && S.lfo[n].tgt == LT_FX + k && lfo_fx(n, k, pos, amt)) on = 1;
+    n = 0;                                       /* the LFO for all tracks (a track's own: its steps, in tick) */
+    if (lfo_on(n) && S.lfo[n].tgt == LT_FX + k && lfo_fx(n, k, pos, amt)) on = 1;
     return on;
 }
 
@@ -566,6 +577,7 @@ static void start_here(void)
     Q.song_pos = Q.run_from;
     Q.song_left = 0;
     Q.hold_mode = 0;
+    pl_memset(TH, 0, sizeof TH);
     Q.next_sample = eng_now() + Q.look;
     Q.frac = 0.0f;
     Q.playing = 1;
@@ -598,7 +610,7 @@ void seq_toggle(void) { if (Q.playing) seq_stop(); else seq_start(); }
 static void tick(uint32_t t)
 {
     pattern_t *pat;
-    int bpos, live, mode, anchor = 0, since, rep_len, ratchet, skip = 0, i, k;
+    int bpos, live, mode, anchor = 0, rep_len, ratchet, skip = 0, i, k;
     uint32_t sw;
     uint16_t bits = 0;
     float dur;
@@ -674,7 +686,6 @@ static void tick(uint32_t t)
         Q.hold_start = (int)Q.tick_count;
         anchor = 1;
     }
-    since = (int)Q.tick_count - Q.hold_start;
     rep_len = (int)fx_value(FX_REP);
     ratchet = mode == 1 ? (int)fx_value(FX_ROLL) : 1;
     if (mode == 0 && Q.fx_on[FX_SKIP] && pl_rng_range(&RNG, 1, 100) <= (int)fx_value(FX_SKIP))
@@ -692,9 +703,22 @@ static void tick(uint32_t t)
          * e counts its steps since a punch-in started, so the punch-ins keep their meaning in steps */
         int div = trk_div(tr), mul = trk_mul(tr), len = tr->len ? tr->len : STEPS, sub;
         int on_grid = Q.tick_count % (uint32_t)div == 0;
+        int tmode = mode, tskip = skip, trep = rep_len, trat = ratchet, tanchor, tsince;
         float sdur = dur / (float)mul;               /* one step of this track (at div 1) */
+        if (mode == 0 && !skip && lfo_on(i + 1)) {   /* the track's own LFO: a roll, repeat or skip on its steps */
+            int tg = S.lfo[i + 1].tgt - LT_FX;
+            float a;
+            if ((tg == FX_ROLL || tg == FX_REP || tg == FX_SKIP) && lfo_fx(i + 1, tg, (float)Q.tick_count, &a)) {
+                if (tg == FX_ROLL) { tmode = 1; trat = (int)fx_value_of(FX_ROLL, a); }
+                else if (tg == FX_REP) { tmode = 2; trep = (int)fx_value_of(FX_REP, a); }
+                else if (pl_rng_range(&RNG, 1, 100) <= (int)fx_value_of(FX_SKIP, a)) tskip = SKIPS[pl_rng_range(&RNG, 0, 4)];
+            }
+        }
+        tanchor = tmode != TH[i].mode || (anchor && tmode == mode);
+        if (tanchor) { TH[i].mode = (int8_t)tmode; TH[i].start = (int)Q.tick_count; }
+        tsince = (int)Q.tick_count - TH[i].start;
         for (sub = 0; sub < mul; sub++) {
-            int play, fire = on_grid, e = since * mul + sub;
+            int play, fire = on_grid, e = tsince * mul + sub;
             if (on_grid) {
                 ch->pos++;
                 if (ch->pos >= len) { ch->pos = 0; ch->loop++; }
@@ -704,17 +728,24 @@ static void tick(uint32_t t)
                 Q.live_skip[i] = -1;
                 fire = 0;
             }
-            if (anchor && sub == 0) ch->apos = ch->pos > 0 ? ch->pos : 0;
+            if (sub == 0 && tanchor) {               /* where a roll or a repeat holds on: here, unless that is
+                                                      * silent for this track: then its last note before (1.5) */
+                int p0 = ch->pos > 0 ? ch->pos : 0, w = tmode == 2 ? (trep > 0 ? trep : 1) : 1, j, hit = 0;
+                for (j = 0; j < w && j < len; j++) if (tr->s[(p0 + j) % len].on) { hit = 1; break; }
+                ch->apos = p0;
+                if (!hit && (tmode == 1 || tmode == 2))
+                    for (j = 1; j < len; j++) if (tr->s[(p0 - j + len) % len].on) { ch->apos = (p0 - j + len) % len; break; }
+            }
             play = ch->pos < 0 ? 0 : ch->pos;
-            if (skip) {
-                play = ((ch->pos + skip) % len + len) % len;
-            } else if (mode == 1) {
+            if (tskip) {
+                play = ((ch->pos + tskip) % len + len) % len;
+            } else if (tmode == 1) {
                 fire = e % div == 0;
                 play = ch->apos % len;
-            } else if (mode == 2) {
+            } else if (tmode == 2) {
                 fire = e % div == 0;
-                play = (ch->apos + (e / div) % (rep_len > 0 ? rep_len : 1)) % len;
-            } else if (mode == 3) {
+                play = (ch->apos + (e / div) % (trep > 0 ? trep : 1)) % len;
+            } else if (tmode == 3) {
                 fire = e % (div * 2) == 0;
                 play = (ch->apos + e / (div * 2)) % len;
             }
@@ -726,9 +757,9 @@ static void tick(uint32_t t)
                 if (st && st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
                     (prob >= 100 || pl_rng_range(&RNG, 1, 100) <= prob)) {
                     uint32_t when = t + sw + pl_f2u((float)sub * sdur + (float)dly * sdur / 8.0f);
-                    int r = ratchet > 1 ? ratchet : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
+                    int r = trat > 1 ? trat : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
                     if (r > 1) {                       /* ratchet: r hits inside one step, fading a little */
-                        float span = sdur * div / r, fall = ratchet > 1 ? 0.07f : 0.04f;
+                        float span = sdur * div / r, fall = trat > 1 ? 0.07f : 0.04f;
                         for (k = 0; k < r; k++)
                             seq_trigger(i, st, when + pl_f2u((float)k * span), 1.0f - (float)k * fall);
                     } else {
@@ -857,11 +888,10 @@ void seq_apply_fx(void)
             k = SW[j];
             lfo_amt[j] = -1.0f;
             if (pos < 0.0f || Q.fx_live[k]) continue;
-            for (n = 0; n < NLFO; n++)
-                if (lfo_on(n) && S.lfo[n].tgt == LT_FX + k) {
-                    if (lfo_fx(n, k, pos, &a)) { lfo_amt[j] = a; bits |= (uint16_t)(1u << k); }
-                    else if (lfo_amt[j] < 0.0f) bits &= (uint16_t)~(1u << k);
-                }
+            if (lfo_on(0) && S.lfo[0].tgt == LT_FX + k) {   /* (the mix: only the LFO for all tracks) */
+                if (lfo_fx(0, k, pos, &a)) { lfo_amt[j] = a; bits |= (uint16_t)(1u << k); }
+                else bits &= (uint16_t)~(1u << k);
+            }
         }
     }
     Q.shown_bits = bits;

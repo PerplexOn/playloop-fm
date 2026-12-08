@@ -237,10 +237,11 @@ static void run_ms(uint32_t dt)
 
 /* the notes as they fire (seq_trigger): hitlog N prints the next N */
 static int hit_log;
-void sim_hit(int ch, float vol, float pit, float pan, float xfm, float morph)
+void sim_hit(int ch, uint32_t when, float vol, float pit, float pan, float xfm, float morph)
 {
     if (hit_log <= 0) return;
     hit_log--;
+    printf("%7.1f ms ", (double)when * 1000.0 / SR);
     printf("hit %c vol %.2f pit %+.0f pan %+.2f fm %.2f morph %.2f\n", "KSHP"[ch & 3], (double)vol, (double)pit, (double)pan, (double)xfm, (double)morph);
 }
 

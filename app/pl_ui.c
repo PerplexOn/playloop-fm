@@ -39,9 +39,9 @@ const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 /* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
 const int8_t NAV_SLOT[16] = {
     PG_STEP, PG_TRACK, PG_PITCH, PG_GROOVE,
-    PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX,
-    PG_MIX, NAV_TEMPO, PG_SETUP, PG_LIB,
-    PG_PATTERN, PG_SONG, PG_LFO, NAV_HELP,
+    PG_SOUND, PG_SYNTH, PG_RANDOM, PG_LFO,
+    PG_FX, PG_MIX, NAV_TEMPO, PG_SETUP,
+    NAV_HELP, PG_PATTERN, PG_SONG, PG_LIB,
 };
 
 const char *nav_info(int slot)
@@ -335,7 +335,16 @@ static void knob(int k, int d)
         if (h >= 0) key_used[BLACK_KEY[BK_K + h]] = 1;
         if (k == 0) l->shape = (uint8_t)pl_clampi(l->shape + d, 0, NLSHAPE - 1);
         else if (k == 1) l->rate = (uint8_t)pl_clampi(l->rate + d, 0, NLRATE - 1);
-        else if (k == 2) l->tgt = (uint8_t)pl_clampi(l->tgt + d, 0, NLTGT - 1);
+        else if (k == 2) {                           /* (a track's own: only what one track can do) */
+            int n = ui_lfo_sel(), t = l->tgt, st = d > 0 ? 1 : -1, c = d > 0 ? d : -d;
+            while (c-- > 0) {
+                int u = t + st;
+                while (u >= 0 && u < NLTGT && !lfo_tgt_ok(n, u)) u += st;
+                if (u < 0 || u >= NLTGT) break;
+                t = u;
+            }
+            l->tgt = (uint8_t)t;
+        }
         else l->dep = (int8_t)pl_clampi(l->dep + d * 5, -100, 100);
         ui_mark_dirty();
         U.full_redraw = 1;

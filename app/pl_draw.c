@@ -1706,13 +1706,18 @@ static void draw_band_content(int kind, int y)
         const char *hint;
         knob_slots(k, cap, sizeof cap, &hint);
         if (kind == BD_KNOB && U.page == PG_LFO && (U.kb_last & 3) == 2) {   /* LFO target: the row of them, as pictures */
-            int t = S.lfo[ui_lfo_sel()].tgt, o, cx = BAND_X + BAND_W / 2;
+            int n = ui_lfo_sel(), t = S.lfo[n].tgt, o, cx = BAND_X + BAND_W / 2, nb[9], j, u;
+            for (j = 0; j < 9; j++) nb[j] = -1;      /* the targets this LFO may have, four each side */
+            nb[4] = t;
+            for (j = 3, u = t - 1; j >= 0 && u >= 0; u--) if (lfo_tgt_ok(n, u)) nb[j--] = u;
+            for (j = 5, u = t + 1; j < 9 && u < NLTGT; u++) if (lfo_tgt_ok(n, u)) nb[j++] = u;
             for (o = -4; o <= 4; o++) {
-                int u = t + o, ix = cx - 8 + o * 21;
-                if (u < 0 || u >= NLTGT) continue;
+                int ix = cx - 8 + o * 21;
+                u = nb[o + 4];
+                if (u < 0) continue;
                 if (o == 0) { g_fill(ix - 3, y, 22, 20, C_INK); g_icon(lfo_tgt_icon(u), 8, ix, y + 2, 2, C_PAPER); }
                 else g_icon(lfo_tgt_icon(u), 8, ix, y + 2, 2, C_INK);
-                if (u == LT_FX && o > -4) g_fill(ix - 6, y + 1, 1, 18, C_INK);    /* where the effects begin */
+                if (u >= LT_FX && o > -4 && nb[o + 3] >= 0 && nb[o + 3] < LT_FX) g_fill(ix - 6, y + 1, 1, 18, C_INK);   /* where the effects begin */
             }
             g_caps(lfo_tgt_name(t), BAND_X, y + 24, 2, C_INK);
             g_caps_r(t == LT_OFF ? "" : t >= LT_FX ? "PUNCH-IN" : "NOTES", BAND_X + BAND_W, y + 26, 1, C_INK);

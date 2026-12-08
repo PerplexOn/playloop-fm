@@ -4,12 +4,15 @@ Newest first.
 
 ## Unreleased
 
-- **LFO page:** press LFO twice, or pick LFO in the page map (next to last, before Help; Library moved up next to
-  Setup). Five LFOs: one for all tracks and one per track (tap K S H P to pick, tap again for all tracks). Shape
+- **LFO page:** press LFO twice, or pick LFO in the page map (after Random; the pages after it move one on).
+  Five LFOs: one for all tracks and one per track (tap K S H P to pick, tap again for all tracks). Shape
   (sine, triangle, ramp, square, S+H, drift, per hit), rate (1/16 to 8 bars, on the tempo, also on an outside
-  clock), target and depth. Targets: level, pitch, pan, delay, decay, tone, chance, and all 16 punch-in effects
-  (shown with their pictures). Each row shows its wave and where the music is; a small wave in the top bar shows
-  that an LFO is at work. Saved with the song; older versions load the song without them.
+  clock), target and depth. Targets: level, pitch, pan, delay, decay, tone, chance, and the punch-in effects
+  (shown with their pictures). A track's own LFO works on that track only: the notes, REPEAT, ROLL and SKIP on
+  its steps, FM, PITCH and MORPH on its notes. The LFO for all tracks also reaches the effects on the whole mix.
+  Each row shows its wave and where the music is; a small wave in the top bar shows that an LFO is at work.
+  Saved with the song; older versions load the song without them.
+- **REPEAT and ROLL never go silent:** started where a track has no note, they hold on to its last note.
 - **Humanize dice:** hold a track key (K S H P) and press ARP, on any page. Every note of that track gets a little
   of its own volume, pitch, delay and pan; the notes stay where they are. Press again right away for more (nudge,
   mix, wild): each press starts from the track as it was, and one undo brings it all back.

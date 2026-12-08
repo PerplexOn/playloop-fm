@@ -25,28 +25,28 @@ wait 1500
 echo --- tap H again: all tracks
 tap H
 stat
-echo --- S held + KNOB 3: FILTER (sweeps the mix, all the time)
+echo --- S held + KNOB 3 up all the way: a track's own LFO stops at MORPH (no mix effects on one track)
 down S
-turn K3 16
+turn K3 30
 up S
+lfo
+echo --- K's own: ROLL, square 1/4, -100: on in the 2nd half of each beat, where K has no note:
+echo     it rolls K's last note (not silence), and only K
+tap K
+turn K3 9
+turn K1 3
+turn K2 -2
+turn K4 -40
+lfo
+hitlog 14
+wait 1000
+echo --- all tracks: FILTER (sweeps the mix, all the time)
+tap K
+turn K3 13
+lfo
 wait 300
 fxbits
 wait 500
-fxbits
-echo --- K: REPEAT, square 1/4, +100 (switches on every other beat)
-tap K
-turn K3 8
-turn K1 3
-turn K2 -2
-turn K4 10
-lfo
-wait 700
-fxbits
-wait 125
-fxbits
-wait 125
-fxbits
-wait 125
 fxbits
 shot lfo_all
 echo --- H: MORPH instead (on its notes only), then the target strip
