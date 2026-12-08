@@ -53,9 +53,9 @@ int main(void) {
         run(5,bpm,32,100000u,!BASELINE);
         run(5,bpm,96,0xfffffff0u,!BASELINE);
         run(3,bpm,0,100000u,1);
-        run(3,bpm,32,100000u,0); /* this patch intentionally leaves wired MIDI alone */
+        run(3,bpm,32,100000u,!BASELINE); /* wired MIDI IN: the same recovery */
     }
-    puts("PASS: external clock zero-period recovery, normal lock, wrap, transport and wired regression");
+    puts("PASS: external clock zero-period recovery (BT and MIDI IN), normal lock, wrap, transport");
 }
 '''
 with tempfile.TemporaryDirectory() as d:
