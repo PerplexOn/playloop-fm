@@ -442,7 +442,9 @@ static float cr_l, cr_r;
 static int cr_ctr;
 static float filt_sm;
 static float fic1l, fic2l, fic1r, fic2r;
+static int fmode_was PL_POOL;                      /* the filter's mode in the block before */
 static float fz_m, rg_m, rg_c = 1.0f, rg_s;
+static float fz_a PL_POOL;                         /* the fuzz amount now (an LFO moves it: glides) */
 static float master_sm = 1.0f;
 
 static float kl[BLK], kr[BLK], ml[BLK], mr[BLK];
@@ -452,6 +454,7 @@ static volatile uint8_t tk_gain[ENG_NCH] = {255, 255, 255, 255}, tk_drv[ENG_NCH]
 static volatile uint8_t tk_send[ENG_NCH] = {255, 255, 255, 255};
 static volatile int8_t tk_pan[ENG_NCH];                    /* -127..127 */
 static volatile float tk_pk[ENG_NCH];
+static float tk_gl[ENG_NCH] PL_POOL, tk_gr[ENG_NCH] PL_POOL;   /* the gains now: glide to the set ones (no clicks) */
 static float vk[BLK];
 
 /* the stems (USB STEMS): each track's voices on their own, mono, before the bus (duck, effects, master), for one
@@ -486,6 +489,9 @@ static int16_t ec_buf[ECN] PL_POOL;
 static uint32_t ec_w, ec_quiet = ECN * 2u;
 static float ec_lp;
 #define EC_SCALE 8000.0f
+static uint32_t ec_d PL_POOL, ec_o PL_POOL;          /* the delay now, and the one fading out */
+static float ec_x PL_POOL;                           /* the fade: 0..1 (1: none) */
+#define EC_RD(w, dd) ((float)ec_buf[(w) >= (dd) ? (w) - (dd) : (w) + ECN - (dd)] * (1.0f / EC_SCALE))
 
 /* ---- spew (1.1, in the spirit of Dedalus): a short feedback delay at half rate, 16 bit, with a dark
  * band-limited loop and a soft clip inside. Every hit rolls a new loop length, 5 to 15 ms; the knob
@@ -739,8 +745,11 @@ static void render_block(float *outl, float *outr, int n)
             float snd = (float)tk_send[c] * (1.0f / 255.0f) * (c == 0 ? 1.0f : duck), gl, gr, pk = tk_pk[c];
             int m = next - pos, j, stem = stems_on && stem_off + n <= STEM_N;
             float *sm = stem ? &stem_m[c][stem_off + pos] : 0;
+            gl = g * (pn > 0.0f ? 1.0f - pn : 1.0f);
+            gr = g * (pn < 0.0f ? 1.0f + pn : 1.0f);
             if (!tails[c].active && !voices[c].active) {
                 if (stem) for (j = 0; j < m; j++) sm[j] = 0.0f;
+                tk_gl[c] = gl; tk_gr[c] = gr;      /* silent: no glide needed */
                 continue;
             }
             for (j = 0; j < m; j++) st_l[j] = st_r[j] = 0.0f;
@@ -750,15 +759,21 @@ static void render_block(float *outl, float *outr, int n)
                 float gi = 0.5f + dv01 * 5.5f, dout = 1.0f / pl_ftanh(gi);
                 for (j = 0; j < m; j++) { st_l[j] = pl_ftanh(st_l[j] * gi) * dout; st_r[j] = pl_ftanh(st_r[j] * gi) * dout; }
             }
-            gl = g * (pn > 0.0f ? 1.0f - pn : 1.0f);
-            gr = g * (pn < 0.0f ? 1.0f + pn : 1.0f);
+            {
+            float cl = tk_gl[c], cr = tk_gr[c];
             for (j = 0; j < m; j++) {
-                float l = st_l[j] * gl, r = st_r[j] * gr, a = pl_absf(l) > pl_absf(r) ? pl_absf(l) : pl_absf(r);
+                float l, r, a;
+                cl += (gl - cl) * 0.004f;          /* (about 6 ms) */
+                cr += (gr - cr) * 0.004f;
+                l = st_l[j] * cl; r = st_r[j] * cr;
+                a = pl_absf(l) > pl_absf(r) ? pl_absf(l) : pl_absf(r);
                 dl[pos + j] += l;
                 dr[pos + j] += r;
                 dv[pos + j] += (l + r) * snd;
                 if (a > pk) pk = a;
                 if (stem) sm[j] = (st_l[j] + st_r[j]) * 0.5f * g;
+            }
+            tk_gl[c] = cl; tk_gr[c] = cr;
             }
             tk_pk[c] = pk;
         }
@@ -841,7 +856,9 @@ static void render_block(float *outl, float *outr, int n)
 
     if ((mask & FXE_FUZZ) || fz_m > 0.0f) {        /* fuzz: hard clip, cheap and nasty */
         float tg = (mask & FXE_FUZZ) ? 1.0f : 0.0f, m = fz_m;
-        float a = pl_clampf(fx_fuzz, 0.0f, 1.0f), gn = 2.0f + a * a * 60.0f;
+        float a, gn;
+        fz_a += (pl_clampf(fx_fuzz, 0.0f, 1.0f) - fz_a) * 0.15f;
+        a = fz_a; gn = 2.0f + a * a * 60.0f;
         for (i = 0; i < n; i++) {
             float l = L[i] * gn, r = R[i] * gn;
             m += (tg - m) * 0.005f;
@@ -853,6 +870,12 @@ static void render_block(float *outl, float *outr, int n)
         fz_m = (tg == 0.0f && m < 0.0005f) ? 0.0f : m;
     }
 
+    if (fmode == 1 && fmode_was == 0) {            /* the low-pass comes in: from where the signal is (else it
+                                                    * starts at zero: a click each time a sweep passes the middle) */
+        fic1l = fic1r = 0.0f;
+        fic2l = L[0]; fic2r = R[0];
+    }
+    fmode_was = fmode;
     if (fmode == 1) {                              /* the morphing filter */
         svf_low(L, n, &fic1l, &fic2l, fa1, fa2, fa3);
         svf_low(R, n, &fic1r, &fic2r, fa1, fa2, fa3);
@@ -864,28 +887,44 @@ static void render_block(float *outl, float *outr, int n)
     if ((mask & FXE_ECHO) || ec_quiet < ECN) {     /* echo: ping-pong, rings out on its own */
         int send = (mask & FXE_ECHO) != 0;
         int ediv = fx_echo_div < 1 ? 1 : fx_echo_div;
-        uint32_t d1 = pl_f2u((float)ediv * step), d2, w = ec_w;
-        float lp = ec_lp, pk = 0.0f, sg = send ? 0.5f : 0.0f;
-        int pp;
-        if (d1 > ECN - 2u) d1 = ECN - 2u;
-        d2 = 2u * d1;
-        pp = d2 <= ECN - 2u;                       /* room for the right tap: ping-pong */
-        if (!pp) d2 = d1;
+        uint32_t tgt = pl_f2u((float)ediv * step), w = ec_w;
+        float lp = ec_lp, pk = 0.0f, sg = send ? 0.5f : 0.0f, x = ec_x;
+        if (tgt > ECN - 2u) tgt = ECN - 2u;
+        if (tgt < 1u) tgt = 1u;
+        if (ec_d == 0u) { ec_d = tgt; x = 1.0f; }   /* (the first time) */
+        if (x >= 1.0f && (tgt > ec_d + 256u || ec_d > tgt + 256u)) {   /* a new time: the old tap fades out, the new in */
+            ec_o = ec_d; ec_d = tgt; x = 0.0f;
+        }
         for (i = 0; i < n; i++) {
-            float yd = (float)ec_buf[w >= d1 ? w - d1 : w + ECN - d1] * (1.0f / EC_SCALE);
-            float y2 = (float)ec_buf[w >= d2 ? w - d2 : w + ECN - d2] * (1.0f / EC_SCALE);
-            float wv, q;
-            lp += 0.4f * (y2 - lp);
-            wv = (L[i] + R[i]) * sg + lp * (pp ? 0.3025f : 0.55f);
+            float yd, yr, fb, wv, q;
+            int ppn = 2u * ec_d <= ECN - 2u;
+            if (x >= 1.0f && (i & 15) == 0 && ec_d != tgt) ec_d += ec_d < tgt ? 1u : (uint32_t)-1;   /* small moves:
+                                                    * a sample at a time (the tempo as it follows a clock) */
+            yd = EC_RD(w, ec_d);
+            yr = ppn ? EC_RD(w, 2u * ec_d) : yd;
+            fb = yr * (ppn ? 0.3025f : 0.55f);
+            yr *= ppn ? 0.55f : 1.0f;
+            if (x < 1.0f) {                        /* fading: the old time too */
+                int ppo = 2u * ec_o <= ECN - 2u;
+                float od = EC_RD(w, ec_o), orr = ppo ? EC_RD(w, 2u * ec_o) : od;
+                float ofb = orr * (ppo ? 0.3025f : 0.55f);
+                orr *= ppo ? 0.55f : 1.0f;
+                yd = od + (yd - od) * x;
+                yr = orr + (yr - orr) * x;
+                fb = ofb + (fb - ofb) * x;
+                x += 1.0f / 1024.0f;
+            }
+            lp += 0.4f * (fb - lp);
+            wv = (L[i] + R[i]) * sg + lp;
             q = wv * EC_SCALE;
             q = q > 32767.0f ? 32767.0f : (q < -32767.0f ? -32767.0f : q);
             ec_buf[w] = (int16_t)q;
             if (++w >= ECN) w = 0;
             if (pl_absf(wv) > pk) pk = pl_absf(wv);
             L[i] += yd * 0.7f;
-            R[i] += (pp ? y2 * 0.55f : yd) * 0.7f;
+            R[i] += yr * 0.7f;
         }
-        ec_w = w; ec_lp = lp;
+        ec_w = w; ec_lp = lp; ec_x = x > 1.0f ? 1.0f : x;
         if (pk < 0.0002f && !send) ec_quiet += (uint32_t)n; else ec_quiet = 0;
         if (ec_quiet >= ECN) { pl_memset(ec_buf, 0, sizeof ec_buf); ec_lp = 0.0f; }
     }

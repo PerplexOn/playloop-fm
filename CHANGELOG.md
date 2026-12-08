@@ -2,6 +2,15 @@
 
 Newest first.
 
+## Next
+
+- **No more clicks when turning:** a track's pan and level on the MIX page now glide (about 6 ms) instead of
+  jumping. The echo time changes without a pop: a new time fades in, and the small moves of a followed clock
+  go a sample at a time. The filter no longer clicks when a sweep or an LFO passes the middle, and an LFO on
+  FUZZ glides too.
+- **Clock follow:** an outside clock whose first ticks came with the same time stamp no longer leaves the tempo
+  stuck (PR #3 by zentreq, for Bluetooth; now for MIDI IN too).
+
 ## 2.0.0
 
 - **LFO page:** press LFO twice, or pick LFO in the page map (after Random; the pages after it move one on).
