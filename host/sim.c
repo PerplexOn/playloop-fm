@@ -235,6 +235,15 @@ static void run_ms(uint32_t dt)
     }
 }
 
+/* the notes as they fire (seq_trigger): hitlog N prints the next N */
+static int hit_log;
+void sim_hit(int ch, float vol, float pit, float pan, float xfm, float morph)
+{
+    if (hit_log <= 0) return;
+    hit_log--;
+    printf("hit %c vol %.2f pit %+.0f pan %+.2f fm %.2f morph %.2f\n", "KSHP"[ch & 3], (double)vol, (double)pit, (double)pan, (double)xfm, (double)morph);
+}
+
 static void shot(const char *name)
 {
     char p[512];
@@ -368,6 +377,14 @@ int main(int argc, char **argv)
             row[16] = 0;
             printf("slot %d track %d: %s len=%d 1/%d\n", Q.cur_slot + 1, t, row, S.pat[Q.cur_slot].t[t].len, trk_note(&S.pat[Q.cur_slot].t[t]));
         }
+        else if (!strcmp(cmd, "hitlog")) hit_log = atoi(a);
+        else if (!strcmp(cmd, "songtrip")) {     /* the song out to bytes and back in (what a save and a load do) */
+            static uint8_t sb[1 << 17];
+            int len = store_song_encode(sb, (int)sizeof sb), r = len > 0 ? store_song_decode(sb, len) : -2;
+            printf("songtrip: %d bytes, decode %d\n", len, r);
+        }
+        else if (!strcmp(cmd, "fxbits")) printf("fx shown %04x\n", Q.shown_bits);
+        else if (!strcmp(cmd, "lfo")) { int k; for (k = 0; k < NLFO; k++) printf("lfo %d: shape %d rate %d tgt %d dep %d\n", k, S.lfo[k].shape, S.lfo[k].rate, S.lfo[k].tgt, S.lfo[k].dep); }
         else if (!strcmp(cmd, "stepv")) {        /* the current track's notes: step:vol/pitch/delay/pan */
             int i, t = a[0] ? atoi(a) : Q.cur;
             printf("track %d:", t);

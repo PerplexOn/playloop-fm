@@ -80,7 +80,7 @@ static void draw_header_h(int hh)
     char b[16];
     int x, ty = (hh - 10) / 2;
     static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN};
+                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO};
     g_fill(0, 0, GW, hh, C_INK);
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
@@ -239,6 +239,17 @@ static void draw_ruler(int y)
     }
 }
 
+static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
+                                       "FILTER", "SWEEP", "CRUSH", "FUZZ", "RING", "FM", "PITCH", "MORPH"};
+/* the LFOs (1.5) */
+static const char *const LSHAPE[NLSHAPE] = {"SINE", "TRI", "RAMP", "SQUARE", "S+H", "DRIFT", "PER HIT"};
+static const char *const LSHAPE_T[NLSHAPE] = {"Sine", "Triangle", "Ramp", "Square", "S+H", "Drift", "Per hit"};
+static const char *const LRATE[NLRATE] = {"1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS", "8 BARS"};
+static const char *const LRATE_T[NLRATE] = {"1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars"};
+static const char *const LTGT[LT_FX] = {"OFF", "LEVEL", "PITCH", "PAN", "DELAY", "DECAY", "TONE", "CHANCE"};
+static const char *lfo_tgt_name(int t) { return t < LT_FX ? LTGT[t] : FXNAME[(t - LT_FX) & 15]; }
+static const char *const *lfo_tgt_icon(int t) { return t < LT_FX ? TGIC[t] : FXIC[(t - LT_FX) & 15]; }
+
 /* ------------------------------------------------------------ the knob bar */
 
 typedef struct { char label[16]; char value[20]; float frac; int bi, empty; } kslot_t;
@@ -323,6 +334,16 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         fill_step_slots(k, cap, capn);
         *hint = U.held_steps ? "" : "hold a step, turn";
         break;
+    case PG_LFO: {
+        const lfo_t *l = &S.lfo[ui_lfo_sel()];
+        slot_label(&k[0], "Shape"); pl_strncpy(k[0].value, LSHAPE[l->shape % NLSHAPE], 20); k[0].frac = l->shape / (float)(NLSHAPE - 1);
+        slot_label(&k[1], "Rate"); pl_strncpy(k[1].value, l->shape == LS_HIT ? "EVERY HIT" : LRATE[l->rate % NLRATE], 20);
+        k[1].frac = l->rate / (float)(NLRATE - 1);
+        slot_label(&k[2], "Target"); pl_strncpy(k[2].value, lfo_tgt_name(l->tgt), 20); k[2].frac = l->tgt / (float)(NLTGT - 1);
+        slot_label(&k[3], "Depth"); g_fmt(k[3].value, 20, "%+d", l->dep); k[3].frac = l->dep / 100.0f; k[3].bi = 1;
+        if (ui_lfo_sel()) g_fmt(cap, capn, "LFO %c", TRK[ui_lfo_sel() - 1]); else pl_strncpy(cap, "LFO all tracks", (size_t)capn);
+        break;
+    }
     case PG_TRACK: {                                  /* TRACKS: a knob per track, its length; a pad held: its speed */
         static const char NM[4] = {'K', 'S', 'H', 'P'};
         int held = tracks_held();
@@ -764,7 +785,7 @@ static void draw_help(void)
          "1 2 3 4: sound of the track", "M: mute   hold M: solo", "M + K S H P: mute that track", "C held: clear   U: undo"},
         {"KNOB 1-4: values of the page", "SELECT: tempo (HOME held: page)", "ALGORITHM: morph all sounds", "PRESETS: browse the sound",
          "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
-        {"HOME steps, again: tracks", "SCL pitch   LFO groove", "ENV sound, again: dice", "EDIT synth   ARP random",
+        {"HOME steps, again: tracks", "SCL pitch   LFO groove, LFO", "ENV sound, again: dice", "EDIT synth   ARP random",
          "FX punch-in   GLO mix, setup", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC: K S H P drum, C held erase", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
          "Library: hold a key to load", "SAVE twice: save the song", "K S H P held + ARP: humanize"},
@@ -819,10 +840,9 @@ static void draw_help(void)
 #define BAND_W 188
 #define BAND_MS 160u
 
-static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
-                                       "FILTER", "SWEEP", "CRUSH", "FUZZ", "RING", "FM", "PITCH", "MORPH"};
+
 static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN};
+                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO};
 
 static int g_cw = 44;
 
@@ -860,8 +880,8 @@ static void pips(int x, int y, int fg)
     int n = 0, at = 0, i;
     (void)x;
     switch (U.page) {
-    case PG_STEP: case PG_MIX: case PG_PATTERN: n = 2; at = 0; break;
-    case PG_TRACK: case PG_SETUP: case PG_SONG: n = 2; at = 1; break;
+    case PG_STEP: case PG_MIX: case PG_PATTERN: case PG_GROOVE: n = 2; at = 0; break;
+    case PG_TRACK: case PG_SETUP: case PG_SONG: case PG_LFO: n = 2; at = 1; break;
     case PG_SYNTH: n = 5; at = U.sub; break;
     default: return;
     }
@@ -895,7 +915,9 @@ static void draw_top(const char *title, int with_pips)
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
     g_caps_r(b, x, 3, 2, C_PAPER);
-    if (Q.ev_amt) draw_die(x - g_caps_w(b, 2) - 8 - 12, 2);
+    x -= g_caps_w(b, 2) + 8;
+    if (Q.ev_amt) { x -= 12; draw_die(x, 2); x -= 5; }
+    if (lfo_any()) g_icon(IC_LFO, 12, x - 12, 2, 1, C_PAPER);   /* an LFO is at work (1.5) */
     if (S.morph > 0.0f) g_fill(0, HH - 2, (int)(S.morph * GW + 0.5f), 2, C_XOR);   /* morph: a hairline */
 }
 
@@ -1359,6 +1381,81 @@ static void draw_slots(void)
 }
 
 /* ---- MIX, SETUP: one row per knob, knob 1 on top */
+/* ---- LFO (1.5): a row each, all tracks first, then K S H P; the one the knobs set framed. A row: the wave as it
+ * runs (a dot where the music is), what it aims at (an effect: inverted, with its key's picture), the depth, the
+ * shape and rate. The rail beside: ALL K S H P, a little wave under each one that moves. */
+#define LF_H 33
+#define LF_G 4
+#define LF_W 188
+static int lf_y(int r) { return GY + r * (LF_H + LF_G); }
+
+static void lfo_scope(int n, int x, int y, int w, int h, int fg)
+{
+    const lfo_t *l = &S.lfo[n];
+    float pos = seq_pos_now(), rs = (float)LFO_RATE[l->rate % NLRATE], span, start, d = (float)l->dep / 100.0f;
+    int i, py = 0, mid = y + h / 2, amp = h / 2 - 3;
+    span = l->shape == LS_SH || l->shape == LS_DRIFT ? 4.0f : 1.0f;     /* cycles in view */
+    if (l->shape == LS_HIT) { rs = 1.0f; span = 8.0f; }                 /* per hit: a step each */
+    start = pos < 0.0f ? 0.0f : pl_floorf(pos / rs / span) * span;
+    for (i = x + 2; i < x + w - 2; i += 3) g_pixel(i, mid, fg);
+    for (i = 0; i < w - 4; i++) {
+        float ph = start + (float)i / (float)(w - 5) * span;
+        int v = mid - (int)(lfo_wave(n, ph * rs) * d * (float)amp + (d < 0 ? -0.5f : 0.5f));
+        if (l->shape == LS_HIT) {
+            if (i % ((w - 4) / 8) == 0) { g_line(x + 2 + i, mid, x + 2 + i, v, fg); g_fill(x + 1 + i, v - 1, 3, 3, fg); }
+            continue;
+        }
+        if (i) g_line(x + 1 + i, py, x + 2 + i, v, fg); else g_pixel(x + 2, v, fg);
+        py = v;
+    }
+    if (pos >= 0.0f) {
+        float f = (pos / rs - start) / span;
+        int px = x + 2 + (int)(pl_clampf(f, 0.0f, 1.0f) * (float)(w - 5));
+        int v = mid - (int)(lfo_wave(n, pos) * d * (float)amp + (d < 0 ? -0.5f : 0.5f));
+        for (i = y + 2; i < y + h - 2; i += 2) g_pixel(px, i, fg);
+        g_disc(px, v, 3, fg);
+        g_disc(px, v, 1, fg == C_INK ? C_PAPER : C_INK);
+    }
+}
+
+static void draw_lfo(void)
+{
+    int r, sel = ui_lfo_sel();
+    char b[24];
+    for (r = 0; r < NLFO; r++) {
+        const lfo_t *l = &S.lfo[r];
+        int x = GX, y = lf_y(r), on = l->tgt != LT_OFF && l->dep != 0, tx = x + 60;
+        g_rect(x, y, LF_W, LF_H, C_INK);
+        g_notch(x, y, LF_W, 7, C_INK);
+        if (r == sel) { g_frame(x, y, LF_W, LF_H, 2, C_INK); g_notch(x, y, LF_W, 7, C_INK); }
+        g_rect(x + 3, y + 3, 52, LF_H - 6, C_INK);
+        if (!on) {
+            g_dither(x + 5, y + 5, 48, LF_H - 10);
+            g_caps("OFF", tx, y + 5, 2, C_INK);
+            g_text(r == sel ? "Knob 3: aim it" : (r ? "its own: none" : "all tracks: none"), tx, y + 16, C_INK);
+        } else {
+            int fx = l->tgt >= LT_FX, nw = g_caps_w(lfo_tgt_name(l->tgt), 2);
+            lfo_scope(r, x + 3, y + 3, 52, LF_H - 6, C_INK);
+            if (fx) g_fill(tx - 2, y + 3, nw + 15, 12, C_INK);          /* an effect: inverted, as a key held */
+            g_icon(lfo_tgt_icon(l->tgt), 8, tx, y + 5, 1, fx ? C_PAPER : C_INK);
+            g_caps(lfo_tgt_name(l->tgt), tx + 11, y + 4, 2, fx ? C_PAPER : C_INK);
+            g_fmt(b, sizeof b, "%+d", l->dep);
+            g_caps_r(b, x + LF_W - 6, y + 4, 2, C_INK);
+            if (l->shape == LS_HIT) pl_strncpy(b, "Per hit", sizeof b);
+            else g_fmt(b, sizeof b, "%s, %s", LSHAPE_T[l->shape % NLSHAPE], LRATE_T[l->rate % NLRATE]);
+            g_text(b, tx, y + 16, C_INK);
+        }
+    }
+    for (r = 0; r < NLFO; r++) {                       /* the rail: ALL K S H P */
+        int y = lf_y(r), cur = r == sel, fg = cur ? C_PAPER : C_INK, cx = RAIL_X + RAIL_W / 2;
+        char L[4];
+        if (r) { L[0] = TRK[r - 1]; L[1] = 0; } else pl_strncpy(L, "ALL", sizeof L);
+        if (cur) g_fill(RAIL_X, y, RAIL_W, LF_H, C_INK); else g_rect(RAIL_X, y, RAIL_W, LF_H, C_INK);
+        g_caps_c(L, cx, y + (r ? 4 : 6), r ? 3 : 2, fg);
+        if (S.lfo[r].tgt != LT_OFF && S.lfo[r].dep != 0) g_icon(IC_LFO, 12, cx - 6, y + 19, 1, fg);   /* it is on */
+    }
+}
+
 static void draw_knob_rows(const char *const info[4], int meters)
 {
     kslot_t k[4];
@@ -1608,6 +1705,19 @@ static void draw_band_content(int kind, int y)
         char cap[48];
         const char *hint;
         knob_slots(k, cap, sizeof cap, &hint);
+        if (kind == BD_KNOB && U.page == PG_LFO && (U.kb_last & 3) == 2) {   /* LFO target: the row of them, as pictures */
+            int t = S.lfo[ui_lfo_sel()].tgt, o, cx = BAND_X + BAND_W / 2;
+            for (o = -4; o <= 4; o++) {
+                int u = t + o, ix = cx - 8 + o * 21;
+                if (u < 0 || u >= NLTGT) continue;
+                if (o == 0) { g_fill(ix - 3, y, 22, 20, C_INK); g_icon(lfo_tgt_icon(u), 8, ix, y + 2, 2, C_PAPER); }
+                else g_icon(lfo_tgt_icon(u), 8, ix, y + 2, 2, C_INK);
+                if (u == LT_FX && o > -4) g_fill(ix - 6, y + 1, 1, 18, C_INK);    /* where the effects begin */
+            }
+            g_caps(lfo_tgt_name(t), BAND_X, y + 24, 2, C_INK);
+            g_caps_r(t == LT_OFF ? "" : t >= LT_FX ? "PUNCH-IN" : "NOTES", BAND_X + BAND_W, y + 26, 1, C_INK);
+            break;
+        }
         if (kind == BD_KNOB) {                         /* the knob you turn: its name, its value, a bar */
             kslot_t *q = &k[U.kb_last & 3];
             int sc = g_caps_w(q->value, 3) <= BAND_W - 8 - g_text_w(q->label) ? 3 : 2;
@@ -1683,6 +1793,11 @@ static void draw_band_content(int kind, int y)
             if (late || fl) g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
             else pl_strncpy(b, "hold K S H P: its mix", sizeof b);
             g_text(b, BAND_X, y + 18, C_INK);
+        } else if (U.page == PG_LFO) {                 /* LFO at rest: whose LFO the knobs set, how to change it */
+            int sl = ui_lfo_sel();
+            if (sl) g_fmt(b, sizeof b, "Track %c: its own LFO", TRK[sl - 1]); else pl_strncpy(b, "All tracks", sizeof b);
+            g_text(b, BAND_X, y + 2, C_INK);
+            g_text(sl && tracks_held() < 0 ? "tap again: all tracks" : "tap K S H P: one track", BAND_X, y + 18, C_INK);
         } else if (U.page == PG_TRACK) {               /* TRACKS at rest: what the knobs do; a track held: its clock */
             int h = tracks_held();
             if (h >= 0) {
@@ -1738,7 +1853,7 @@ static void draw_band(int kind)
 static void draw_nav(void)
 {
     static const char *const SHORT[NPAGES] = {"STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "FX",
-                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP"};
+                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP", "LFO"};
     char b[12];
     int i;
     for (i = 0; i < 16; i++) {
@@ -1795,6 +1910,7 @@ void ui_draw(void)
         break;
     }
     case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
+    case PG_LFO: draw_lfo(); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
     case PG_TRACK: draw_tracks(); break;

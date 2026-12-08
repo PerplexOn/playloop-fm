@@ -91,6 +91,13 @@ typedef struct {
 } fxdef_t;
 extern const fxdef_t FXDEF[NFX];
 
+/* ------------------------------------------------------------ LFOs (1.5): one for all tracks, one per track */
+enum { LS_SINE, LS_TRI, LS_RAMP, LS_SQUARE, LS_SH, LS_DRIFT, LS_HIT, NLSHAPE };
+enum { LT_OFF, LT_LEVEL, LT_PITCH, LT_PAN, LT_DELAY, LT_DECAY, LT_TONE, LT_CHANCE, LT_FX, NLTGT = LT_FX + NFX };
+#define NLFO (NTRK + 1)                  /* 0: all tracks; 1..4: K S H P */
+#define NLRATE 8                         /* 1/16 1/8 1/4 1/2 1 2 4 8 bars, always on the tempo */
+typedef struct { uint8_t shape, rate, tgt; int8_t dep; } lfo_t;   /* tgt LT_*; dep -100..100 */
+
 /* ------------------------------------------------------------ the song state (saved) */
 typedef struct {
     uint8_t vol, comp, drive, verb;      /* 0..100 */
@@ -118,6 +125,7 @@ typedef struct {
     uint8_t swing;                       /* 50 straight .. 75: every second 16th comes late */
     uint8_t rep[SLOTS];                  /* song: how often each position plays, 1..8 */
     tmix_t tmix[NTRK];                   /* the track mixer (MIX, a track key held) */
+    lfo_t lfo[NLFO];                     /* 1.5: the LFOs (song-wide) */
 } song_t;
 
 /* the kit of the pattern in use */
@@ -290,6 +298,12 @@ void pattern_copy(int dst, int src);
 void track_clear(int slot, int ch);
 void song_new(void);                     /* an empty song: demo pattern in 1 */
 void mix_send(void);
+void lfo_default(void);                  /* every LFO off: sine, a bar, depth 50 */
+int lfo_any(void);                       /* an LFO aims at something */
+int lfo_of_track(int ch);                /* 1 an LFO plays on this track (its own or the one for all) */
+float lfo_wave(int n, float pos);        /* LFO n's wave at pos (steps since the start), -1..1 */
+float seq_pos_now(void);                 /* where the music is now, in steps; -1 stopped */
+extern const uint8_t LFO_RATE[NLRATE];   /* a cycle, in steps */
 void tmix_default(void);                 /* every track as before: full level, centre, no drive, full send */
 
 /* persistence (pl_store.c) */

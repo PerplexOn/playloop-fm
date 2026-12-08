@@ -250,6 +250,10 @@ int store_song_encode(uint8_t *buf, int cap)
     for (i = 0; i < NTRK; i++) {
         w8(&w, S.tmix[i].lev); w8(&w, (uint8_t)S.tmix[i].pan); w8(&w, S.tmix[i].drive); w8(&w, S.tmix[i].verb);
     }
+    w8(&w, 'L');                                   /* 1.5: the LFOs (older versions stop before them) */
+    for (i = 0; i < NLFO; i++) {
+        w8(&w, S.lfo[i].shape); w8(&w, S.lfo[i].rate); w8(&w, S.lfo[i].tgt); w8(&w, (uint8_t)S.lfo[i].dep);
+    }
     return w.bad ? -1 : w.n;
 }
 
@@ -377,6 +381,15 @@ int store_song_decode(const uint8_t *buf, int len)
             S.tmix[i].pan = (int8_t)pl_clampi((int8_t)r8(&r), -8, 8);
             S.tmix[i].drive = (uint8_t)pl_clampi(r8(&r), 0, 100);
             S.tmix[i].verb = (uint8_t)pl_clampi(r8(&r), 0, 100);
+        }
+    }
+    if (!r.bad && r.at + 1 + NLFO * 4 <= len && buf[r.at] == 'L') {   /* 1.5: the LFOs (else: all off) */
+        r.at++;
+        for (i = 0; i < NLFO; i++) {
+            S.lfo[i].shape = (uint8_t)pl_clampi(r8(&r), 0, NLSHAPE - 1);
+            S.lfo[i].rate = (uint8_t)pl_clampi(r8(&r), 0, NLRATE - 1);
+            S.lfo[i].tgt = (uint8_t)pl_clampi(r8(&r), 0, NLTGT - 1);
+            S.lfo[i].dep = (int8_t)pl_clampi((int8_t)r8(&r), -100, 100);
         }
     }
     return r.bad ? -1 : 0;

@@ -33,15 +33,15 @@ static uint32_t undo_at;
 
 static const char *const PAGE_NAMES[NPAGES] = {
     "STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
-    "LIBRARY", "SETUP"};
+    "LIBRARY", "SETUP", "LFO"};
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 
 /* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
 const int8_t NAV_SLOT[16] = {
     PG_STEP, PG_TRACK, PG_PITCH, PG_GROOVE,
     PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX,
-    PG_MIX, NAV_TEMPO, PG_SETUP, NAV_HELP,
-    PG_PATTERN, PG_SONG, PG_LIB, NAV_EMPTY,
+    PG_MIX, NAV_TEMPO, PG_SETUP, PG_LIB,
+    PG_PATTERN, PG_SONG, PG_LFO, NAV_HELP,
 };
 
 const char *nav_info(int slot)
@@ -62,6 +62,7 @@ const char *nav_info(int slot)
     case PG_PATTERN: return "16 patterns, copy";
     case PG_SONG: return "Chain patterns";
     case PG_LIB: return "Save and load songs";
+    case PG_LFO: return "Waves on tracks, effects";
     default: return "";
     }
 }
@@ -73,7 +74,8 @@ const char *page_button(int p, int *twice)
     switch (p) {
     case PG_STEP: *twice = 2; return "HOME";
     case PG_PITCH: return "SCL";
-    case PG_GROOVE: return "LFO";
+    case PG_GROOVE: *twice = 2; return "LFO";
+    case PG_LFO: *twice = 2; return "LFO";
     case PG_TRACK: *twice = 2; return "HOME";
     case PG_SOUND: *twice = 1; return "ENV";
     case PG_SYNTH: *twice = 1; return "EDIT";
@@ -101,6 +103,8 @@ const char *page_again(int p)
     case PG_SONG: return "SEQ again: Patterns, hold: fill";
     case PG_LIB: return "SAVE again: save";
     case PG_STEP: return "HOME again: Tracks";
+    case PG_GROOVE: return "LFO again: LFO";
+    case PG_LFO: return "LFO again: Groove";
     default: return "";
     }
 }
@@ -171,12 +175,17 @@ void ui_init(void)
     U.full_redraw = 1;
 }
 
+static int8_t lfo_pick PL_POOL;                      /* LFO: 0 all tracks, 1..4 the track picked */
+int ui_lfo_pick(void) { return lfo_pick; }
+int ui_lfo_sel(void) { int h = tracks_held(); return h >= 0 ? h + 1 : lfo_pick; }   /* (a track key held: that one) */
+
 static void go_page(int p)
 {
     if (p == U.page) return;
     U.hdr_focus_t = now_ms;                           /* a cut; the header shows the new page's name, big, the pip glides */
     U.page = p;
     U.full_redraw = 1;
+    if (p == PG_LFO) lfo_pick = 0;                    /* LFO: all tracks, until K S H P picks one */
     if (p == PG_LIB) {                                 /* the open song, else the first free slot */
         int k, bpm, pats;
         U.lib_sel = SET.lib_open ? SET.lib_open - 1 : 0;
@@ -320,6 +329,18 @@ static void knob(int k, int d)
         if (k == 0) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
         else if (k == 3) { fx_bend(Q.focus_fx, (float)d / 24.0f); ui_mark_dirty(); }
         break;
+    case PG_LFO: {                                   /* the LFO picked (all tracks, or K S H P): shape, rate, target, depth */
+        lfo_t *l = &S.lfo[ui_lfo_sel()];
+        int h = tracks_held();
+        if (h >= 0) key_used[BLACK_KEY[BK_K + h]] = 1;
+        if (k == 0) l->shape = (uint8_t)pl_clampi(l->shape + d, 0, NLSHAPE - 1);
+        else if (k == 1) l->rate = (uint8_t)pl_clampi(l->rate + d, 0, NLRATE - 1);
+        else if (k == 2) l->tgt = (uint8_t)pl_clampi(l->tgt + d, 0, NLTGT - 1);
+        else l->dep = (int8_t)pl_clampi(l->dep + d * 5, -100, 100);
+        ui_mark_dirty();
+        U.full_redraw = 1;
+        break;
+    }
     case PG_MIX: {                                   /* the sum; a track key held: that track (level, pan, drive, reverb) */
         int h = tracks_held(), step = (d > 1 || d < -1) ? d * 4 : d * 2;
         if (h >= 0) {
@@ -780,6 +801,7 @@ static void white_down(int w, int key)
     }
     case PG_SONG: case PG_LIB:
         return;                                       /* on release (LIB: hold loads) */
+    case PG_LFO: return;
     default:
         break;
     }
@@ -805,7 +827,7 @@ static void white_up(int w, int key, uint32_t held)
     if (Q.fx_live[w] && fx_mode()) { Q.fx_live[w] = 0; return; }
     Q.fx_live[w] = 0;
     switch (U.page) {
-    case PG_TRACK: return;
+    case PG_TRACK: case PG_LFO: return;
     case PG_PATTERN:
         if (key_used[key]) return;
         if (Q.playing && !S.song_on) {
@@ -864,6 +886,10 @@ static void black_down(int b, int key)
 {
     (void)key;
     U.bk_last = b;
+    if (b <= BK_P && U.page == PG_LFO) {               /* LFO: a track's own LFO; again: all tracks (on release) */
+        U.full_redraw = 1;
+        return;
+    }
     if (b <= BK_P) track_pad(b, 1);
     else if (b <= BK_S4) sound_pad(b - BK_S1);
     else if (b == BK_CLEAR) {
@@ -881,6 +907,16 @@ static void black_down(int b, int key)
 
 static void black_up(int b, int key, uint32_t held)
 {
+    if (b <= BK_P && U.page == PG_LFO) {               /* a tap picks the track, again: all tracks (a hold: knobs) */
+        static const char TR[4] = {'K', 'S', 'H', 'P'};
+        char msg[24];
+        if (key_used[key]) return;
+        lfo_pick = (int8_t)(lfo_pick == b + 1 ? 0 : b + 1);
+        if (lfo_pick) g_fmt(msg, sizeof msg, "LFO: track %c", TR[b]); else pl_strncpy(msg, "LFO: all tracks", sizeof msg);
+        toast(msg);
+        U.full_redraw = 1;
+        return;
+    }
     if (b == BK_MUTE && !key_used[key]) {        /* tap: mute <-> play; hold: solo <-> play (solo keeps the other mutes) */
         static const char TR[4] = {'K', 'S', 'H', 'P'};
         char msg[24];
@@ -914,7 +950,7 @@ static void button_down(int b)
         break;
     case B_HOME: break;                               /* on release: STEP; held: the page map */
     case B_SCL: go_page(PG_PITCH); break;
-    case B_LFO: go_page(PG_GROOVE); break;
+    case B_LFO: go_page(U.page == PG_GROOVE ? PG_LFO : PG_GROOVE); break;
     case B_ENV:
         if (U.page == PG_SOUND) dice();               /* again: roll the dice on this sound */
         else go_page(PG_SOUND);
@@ -1267,7 +1303,7 @@ static int playhead_step(int ch)
 void ui_leds(void)
 {
     static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ,
-                                              B_SAVE, B_GLO};
+                                              B_SAVE, B_GLO, B_LFO};
     int i, w, beat;
     uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();
     uint8_t back = SET.leds ? LED_MID : LED_OFF;        /* the buttons' backlight: the printing reads on the black case (the glow is too faint) */

@@ -3,4 +3,4 @@
 set -e
 cd "$(dirname "$0")"
 SRC="../app/pl_engine.c ../app/pl_gfx.c ../app/pl_data.c ../app/pl_rand.c ../app/pl_seq.c ../app/pl_lab.c ../app/pl_undo.c ../app/pl_store.c ../app/pl_ui.c ../app/pl_draw.c ../app/pl_splash.c ../app/pl_grid.c ../app/pl_main.c"
-${CC:-clang} ${CFLAGS:--O2 -g} -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wshadow -Wdouble-promotion -fno-builtin -o sim sim.c $SRC
+${CC:-clang} ${CFLAGS:--O2 -g} -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wshadow -Wdouble-promotion -fno-builtin -DPL_SIM -o sim sim.c $SRC

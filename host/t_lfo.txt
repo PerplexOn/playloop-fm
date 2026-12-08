@@ -1,0 +1,72 @@
+# LFO page (1.5): LFO twice; the one for all tracks until K S H P picks one; targets on the notes, on an effect
+# that sweeps the mix and one that switches; the header mark; the page map; saved with the song
+wait 3600
+tap LFO
+tap LFO
+stat
+shot lfo_off
+echo --- all tracks: PAN, square 1/4, +100: right for two steps, then left
+turn K3 3
+turn K1 3
+turn K2 -2
+turn K4 10
+lfo
+tap PLAY
+wait 600
+hitlog 6
+wait 700
+echo --- pick H, its own: PITCH, sine 1 bar, +100 (H only; the pan stays on all)
+tap H
+turn K3 2
+turn K4 10
+lfo
+hitlog 8
+wait 1500
+echo --- tap H again: all tracks
+tap H
+stat
+echo --- S held + KNOB 3: FILTER (sweeps the mix, all the time)
+down S
+turn K3 16
+up S
+wait 300
+fxbits
+wait 500
+fxbits
+echo --- K: REPEAT, square 1/4, +100 (switches on every other beat)
+tap K
+turn K3 8
+turn K1 3
+turn K2 -2
+turn K4 10
+lfo
+wait 700
+fxbits
+wait 125
+fxbits
+wait 125
+fxbits
+wait 125
+fxbits
+shot lfo_all
+echo --- H: MORPH instead (on its notes only), then the target strip
+tap H
+turn K3 21
+hitlog 8
+wait 800
+wait 1500
+turn K3 -1
+turn K3 1
+wait 250
+shot lfo_strip
+echo --- the header mark on another page, the page map
+tap HOME
+wait 300
+shot lfo_hdr
+down HOME
+wait 600
+shot lfo_nav
+up HOME
+echo --- saved and loaded with the song
+songtrip
+lfo
