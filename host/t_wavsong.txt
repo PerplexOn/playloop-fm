@@ -1,0 +1,10 @@
+# The song for a WAV (2.0.2): a rolled pattern in a song; the viewer page renders it (tools/mirror/test-wav.mjs)
+wait 4600
+tap ARP
+tap ARP 900
+tap SEQ
+tap SEQ
+tap w1
+tap w1
+songmode
+songout /tmp/wav_song.bin

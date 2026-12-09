@@ -206,6 +206,7 @@ void seq_start(void);
 void seq_stop(void);
 void seq_toggle(void);
 void seq_schedule(uint32_t extra);       /* call often: schedules notes up to Q.look ahead */
+extern uint32_t seq_stop_at;             /* stop the sequencer at this 16th (the browser's WAV), 0 never */
 void seq_apply_fx(void);                 /* live / recorded fx to the engine, every frame */
 float seq_step_samples(void);
 /* an outside MIDI clock (Sync FOLLOW, BT FOLLOW; the platform's main loop hands in F8 FA FB FC with their time) */
@@ -313,6 +314,8 @@ void tmix_default(void);                 /* every track as before: full level, c
 int store_song_size(void);
 int store_song_encode(uint8_t *buf, int cap);
 int store_song_decode(const uint8_t *buf, int n);
+int store_snap(void);                    /* the song encoded for the viewer page: its length (<0: none) */
+const uint8_t *store_snap_bytes(void);
 int store_user_encode(uint8_t *buf, int cap);
 int store_user_decode(const uint8_t *buf, int n);
 

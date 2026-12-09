@@ -71,6 +71,8 @@
   body.live #screen { display: block; }
   body.touch #screen { touch-action: none; -webkit-touch-callout: none; }
   body:not(.kits) #bar .kit { display: none; }        /* kits: PlayLoop FM 2.0.2 and later */
+  #bar .ask, body.wavask #bar button:not(.ask) { display: none; }   /* WAV: pattern or song? */
+  body.wavask #bar .ask { display: inline-block; }
   body.soft #screen { image-rendering: auto; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -340,6 +342,13 @@
       tune, decay, tone and morph target) as a file on your computer or iPad. <b>LOAD KIT</b> puts a saved kit into
       the pattern on screen; its notes stay, and <kbd>UNDO</kbd> on the FM-1 brings back the kit it had. Share kit
       files with other PlayLoop FM users.</p>
+    <p><b>WAV:</b> <b>WAV</b> in the bar takes the song from the FM-1 and plays it here, with PlayLoop's own sound
+      engine, faster than real time. If the song has a song chain, choose <b>PATTERNS</b> or <b>SONG</b>.
+      PATTERNS gives each pattern in use as its own WAV, exactly one loop long and seamless: the start already
+      holds the reverb and echo of the loop before, so it loops cleanly in a sampler or DAW (several come as a zip).
+      SONG gives the chain once through from its first step, with 5 seconds after it to ring out. 44.1 kHz, 24 bit,
+      the mutes as on the FM-1. What is saved is in it: notes, kits, mix, recorded punch-ins, LFOs. What your hands
+      do live (a held punch-in, a knob turned while it plays) is not, and evolve stays off.</p>
   </section>
 
   <section>
@@ -364,6 +373,10 @@
   <button id="kitsave" class="kit" aria-label="Save the kit to a file"></button>
   <button id="kitload" class="kit" aria-label="Load a kit from a file"></button>
   <input id="kitfile" type="file" accept=".json,application/json" hidden>
+  <button id="wav" class="kit" aria-label="Download the patterns or the song as WAV"></button>
+  <button id="wavpat" class="ask" aria-label="WAV of each pattern, one loop each"></button>
+  <button id="wavsong" class="ask" aria-label="WAV of the song, once through"></button>
+  <button id="wavno" class="ask" aria-label="No WAV"></button>
 </div>
 <script>
 "use strict";
@@ -640,7 +653,8 @@ if (typeof document !== "undefined") {
     setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
     const u = innerWidth < 520 ? 2 : 3;
     pixCaps($("soft"), "PIXEL", u); pixCaps($("full"), "FULL", u); pixCaps($("connect2"), "RESET", u);
-    pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u);
+    pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u); pixCaps($("wav"), "WAV", u);
+    pixCaps($("wavpat"), "PATTERNS", u); pixCaps($("wavsong"), "SONG", u); pixCaps($("wavno"), "X", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
 
@@ -973,6 +987,150 @@ if (typeof document !== "undefined") {
     } catch (e) { note(e.message); }
     kitBusy = false;
   }
+  // ---- WAV (2.0.2): the song comes over (F0 7D 'F' 'K' 07 / 09, see fm1_mirror.h), this page plays it with
+  // PlayLoop's own engine (playloop.wasm, the same C) as fast as it renders, and saves it. Loopable: a whole
+  // loop is played first and the second one kept, so its start holds the tails of the end (reverb, echo).
+  let wasmBytes = null, wavSong = null;
+  async function songFetch() {
+    const h = await ask([0xF0, 0x7D, 0x46, 0x4B, 7, 0xF7], 8);
+    const len = h[5] | h[6] << 7 | h[7] << 14, sum = h[8] | h[9] << 7 | h[10] << 14;
+    if (!len) throw new Error("The FM-1 had no song to give.");
+    const b = new Uint8Array(len);
+    for (let off = 0; off < len;) {
+      note("WAV: getting the song, " + Math.round(off / len * 100) + "%");
+      let m = null;
+      for (let t = 0; t < 3 && !m; t++) {
+        const r = await ask([0xF0, 0x7D, 0x46, 0x4B, 9, off & 127, off >> 7 & 127, off >> 14 & 127, 0xF7], 10);
+        if ((r[5] | r[6] << 7 | r[7] << 14) === off) m = r;    // (a late answer to an earlier piece: again)
+      }
+      if (!m) throw new Error("The FM-1 did not answer.");
+      const part = unpack7([...m.slice(8, -1)]);
+      b.set(part.slice(0, len - off), off);
+      off += Math.min(part.length, len - off);
+      if (!part.length) throw new Error("The song came over incomplete.");
+    }
+    if ((b.reduce((a, v) => a + v, 0) & 0x1FFFFF) !== sum) throw new Error("The song changed on the way. Try again.");
+    return { bytes: b, pattern: h[11], mutes: h[12] };
+  }
+  async function engine() {
+    if (!wasmBytes) wasmBytes = await (await fetch("playloop.wasm")).arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+    const W = instance.exports;
+    W.emu_flash_blank(); W.emu_init(44100, 0);
+    return W;
+  }
+  async function wavStart() {
+    if (kitBusy || !outs.length) return;
+    kitBusy = true;
+    try {
+      const sg = await songFetch(), W = await engine();
+      new Uint8Array(W.memory.buffer, W.emu_export_buf(), sg.bytes.length).set(sg.bytes);
+      const chain = W.emu_export_info(sg.bytes.length);
+      if (chain < 0) throw new Error("This song could not be read.");
+      sg.used = W.emu_export_used() || 1 << sg.pattern;
+      const np = [...Array(16).keys()].filter((i) => sg.used >> i & 1).length;
+      wavSong = sg;
+      if (chain > 0) {                           // both are there: ask
+        body.classList.add("wavask");
+        note("WAV: the patterns (" + np + ", each its own loop) or the song?");
+      } else { kitBusy = false; await wavPick(0); return; }
+    } catch (e) { note(e.message); }
+    kitBusy = false;
+  }
+  // a pattern: a whole loop first, the second kept (it loops). The song: from its first step, once through, then
+  // 5 s to ring out.
+  async function wavRender(sg, song, slot) {
+    const W = await engine(), SR = 44100, TAIL = 5 * SR;
+    new Uint8Array(W.memory.buffer, W.emu_export_buf(), sg.bytes.length).set(sg.bytes);
+    const ticks = W.emu_export_start(sg.bytes.length, song, slot, sg.mutes);
+    if (ticks <= 0) throw new Error("This song could not be read.");
+    const lead = W.emu_export_lead(), loop = Math.round(ticks * W.emu_export_step()), bpm = W.emu_export_bpm();
+    const skip = song ? lead : lead + loop, n = song ? loop + TAIL : loop, total = skip + n;
+    const L = new Float32Array(n), R = new Float32Array(n);
+    for (let at = 0; at < total;) {
+      const k = Math.min(4096, total - at), from = at - skip;
+      W.emu_export_audio(k);
+      if (from + k > 0) {
+        const s0 = Math.max(0, -from);
+        L.set(new Float32Array(W.memory.buffer, W.emu_left(), k).subarray(s0), from + s0);
+        R.set(new Float32Array(W.memory.buffer, W.emu_right(), k).subarray(s0), from + s0);
+      }
+      at += k;
+      if ((at & 0x3FFFF) < 4096) await new Promise((ok) => setTimeout(ok, 0));
+    }
+    const bars = ticks / 16, len = (Number.isInteger(bars) ? bars : bars.toFixed(2)) + (bars === 1 ? " bar" : " bars");
+    return { name: "PlayLoop " + (song ? "song" : "P" + String(slot + 1).padStart(2, "0")) + " " + bpm + "bpm " + len + ".wav",
+      data: wav24(L, R, SR) };
+  }
+  function download(name, bytes, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  function wav24(L, R, sr) {                     // 24-bit PCM stereo, as bytes
+    const n = L.length, buf = new ArrayBuffer(44 + n * 6), v = new DataView(buf), b = new Uint8Array(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 6, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 6, true);
+    v.setUint16(32, 6, true); v.setUint16(34, 24, true); str(36, "data"); v.setUint32(40, n * 6, true);
+    for (let i = 0, o = 44; i < n; i++) for (const x of [L[i], R[i]]) {
+      const s = Math.round(Math.max(-1, Math.min(1, x)) * 8388607);
+      b[o++] = s & 255; b[o++] = s >> 8 & 255; b[o++] = s >> 16 & 255;
+    }
+    return b;
+  }
+  const CRC = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; return c; });
+  function zip(files) {                          // stored (WAVs barely shrink): local headers, the directory, its end
+    const parts = [], dir = [], enc = new TextEncoder();
+    let off = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name); let c = -1;
+      for (let i = 0; i < f.data.length; i++) c = CRC[(c ^ f.data[i]) & 255] ^ c >>> 8;
+      c = ~c >>> 0;
+      const h = new DataView(new ArrayBuffer(30)), d = new DataView(new ArrayBuffer(46));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, c, true);
+      h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, name.length, true);
+      d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x0800, true);
+      d.setUint32(16, c, true); d.setUint32(20, f.data.length, true); d.setUint32(24, f.data.length, true);
+      d.setUint16(28, name.length, true); d.setUint32(42, off, true);
+      parts.push(new Uint8Array(h.buffer), name, f.data); dir.push(new Uint8Array(d.buffer), name);
+      off += 30 + name.length + f.data.length;
+    }
+    const size = dir.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, size, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...dir, new Uint8Array(e.buffer)], { type: "application/zip" });
+  }
+  async function wavPick(song) {
+    body.classList.remove("wavask");
+    const sg = wavSong; wavSong = null;
+    if (!sg || kitBusy) return;
+    kitBusy = true;
+    try {
+      if (song) {
+        note("WAV: playing the song");
+        const f = await wavRender(sg, 1, 0);
+        download(f.name, f.data, "audio/wav");
+        note("Saved " + f.name);
+      } else {
+        const slots = [...Array(16).keys()].filter((i) => sg.used >> i & 1), files = [];
+        for (const [j, i] of slots.entries()) {
+          note("WAV: pattern " + (i + 1) + " (" + (j + 1) + " of " + slots.length + ")");
+          files.push(await wavRender(sg, 0, i));
+        }
+        if (files.length === 1) download(files[0].name, files[0].data, "audio/wav");
+        else download("PlayLoop patterns.zip", zip(files), "application/zip");
+        note("Saved " + (files.length === 1 ? files[0].name : files.length + " pattern loops (zip)"));
+      }
+    } catch (e) { note(e.message); }
+    kitBusy = false;
+  }
+  $("wav").onclick = (e) => { e.stopPropagation(); wavStart(); };
+  $("wavpat").onclick = (e) => { e.stopPropagation(); wavPick(0); };
+  $("wavsong").onclick = (e) => { e.stopPropagation(); wavPick(1); };
+  $("wavno").onclick = (e) => { e.stopPropagation(); body.classList.remove("wavask"); wavSong = null; note("No WAV"); };
   $("kitsave").onclick = (e) => { e.stopPropagation(); kitSave(); };
   $("kitload").onclick = (e) => { e.stopPropagation(); $("kitfile").value = ""; $("kitfile").click(); };
   $("kitfile").onchange = () => { const f = $("kitfile").files[0]; if (f) kitLoad(f); };

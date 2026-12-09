@@ -8,4 +8,5 @@ clang --target=wasm32-unknown-unknown -std=gnu99 -O2 -ffp-contract=off -fno-buil
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all -Wl,-z,stack-size=262144 -Wl,--initial-memory=4194304 \
   -o playloop.wasm.tmp emu.c $SRC
 mv playloop.wasm.tmp playloop.wasm   # (a failed link keeps the old playloop.wasm)
+cp playloop.wasm ../docs/playloop.wasm   # (the viewer page renders WAVs with it)
 ls -la playloop.wasm

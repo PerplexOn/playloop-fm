@@ -737,6 +737,11 @@ int store_bg_step(void)
 
 int store_bg_busy(void) { return BG.on; }
 
+/* the viewer page's WAV export (2.0.2): the song as a save has it, in the blob, read out in pieces. An autosave
+ * on its way already holds it there (the song of a moment ago); its length, else <0 */
+int store_snap(void) { return BG.on ? BG.len : store_song_encode(blob, BLOB_MAX); }
+const uint8_t *store_snap_bytes(void) { return blob; }
+
 /* while stopped and quiet: erase one sector the next background autosave can use; 1 erased one, 0 all set */
 int store_prep_step(void)
 {

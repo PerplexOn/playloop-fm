@@ -826,6 +826,8 @@ int seq_live_pad(int ch)
     return 1;
 }
 
+uint32_t seq_stop_at;                          /* (the viewer's WAV of a song: stop at this 16th, 0 never) */
+
 void seq_schedule(uint32_t extra)
 {
     uint32_t now, horizon;
@@ -840,6 +842,7 @@ void seq_schedule(uint32_t extra)
         float acc;
         uint32_t whole;
         float plain = seq_step_samples();
+        if (seq_stop_at && Q.tick_count >= seq_stop_at) { Q.playing = 0; break; }
         tick(Q.next_sample);
         whole = ext_step_time(Q.next_sample, plain);   /* following: where the outside clock puts the next step */
         if (whole) { Q.next_sample += whole; Q.frac = 0.0f; continue; }

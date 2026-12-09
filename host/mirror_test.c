@@ -145,6 +145,22 @@ int main(int argc, char **argv)
         CHECK(n == 8u && m[4] == 4u && m[5] == 7u && m[6] == 1u && m[7] == 0xF7u);
         CHECK(mir_kit_reply(m, 6u, 3u, 0u) == 7u);
     }
+    {   /* the song for a WAV (2.0.2): the requests, the head, a piece back as it went */
+        uint8_t m[MIR_KIT_MSG + 4u], raw[MIR_SONG_CHUNK], back[MIR_SONG_CHUNK];
+        uint32_t si = 0, dn = 0;
+        const uint8_t *d = 0;
+        static const uint8_t sn[] = {0x7D, 'F', 'K', 7}, rd[] = {0x7D, 'F', 'K', 9, 0x05, 0x02, 0x01};
+        CHECK(mir_kit_parse(sn, sizeof sn, &si, &d, &dn) == MIR_SONG_SNAP);
+        CHECK(mir_kit_parse(rd, sizeof rd, &si, &d, &dn) == MIR_SONG_READ && si == (5u | 2u << 7 | 1u << 14));
+        n = mir_song_head(m, 12046u, 0x1ABCDEu, 15u, 0x23u);
+        CHECK(n == 14u && m[4] == 8u && (m[5] | m[6] << 7 | m[7] << 14) == 12046u && (m[8] | m[9] << 7 | (uint32_t)m[10] << 14) == 0x1ABCDEu);
+        CHECK(m[11] == 15u && m[12] == 0x23u && m[13] == 0xF7u);
+        for (i = 0; i < sizeof raw; i++) raw[i] = (uint8_t)(i * 91u + 7u);
+        n = mir_song_chunk(m, 300u, raw, sizeof raw);
+        CHECK(n <= sizeof m && m[4] == 0x0Au && (m[5] | m[6] << 7) == 300u && m[n - 1u] == 0xF7u);
+        for (i = 1; i < n - 1u; i++) CHECK(m[i] < 0x80u);
+        CHECK(mir_unpack7(back, m + 8, n - 9u, sizeof back) == sizeof raw && !memcmp(back, raw, sizeof raw));
+    }
     if (out) fclose(out);
     printf(fails ? "mirror: %d failed\n" : "mirror: ok\n", fails);
     return fails != 0;

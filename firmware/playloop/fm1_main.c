@@ -368,6 +368,7 @@ static int mir_put(const uint8_t *b, uint32_t n)   /* a whole frame into the rin
 
 static mir_fingers_t fingers;                  /* the viewer's fingers on the screen (fm1_mirror.h), and when it said so */
 static uint32_t touch_at;
+static int snap_len;                           /* the song for a WAV: its length (fm1_mirror.h) */
 static int32_t touch_up;                       /* their way up since the last frame, in pixels */
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {
@@ -392,6 +393,23 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
                 ok = ui_kit_in((int)ki, raw, (int)rn);
                 ota_frame_done();
                 (void)mir_put(mir_msg, mir_kit_reply(mir_msg, 4u, ki, (uint32_t)ok));
+            } else if (k == MIR_SONG_SNAP) {      /* the song for a WAV: encoded, its length and sum */
+                int len = store_snap(), j, mu = 0;
+                snap_len = len < 0 ? 0 : len;
+                uint32_t sum = 0;
+                const uint8_t *b = store_snap_bytes();
+                ota_frame_done();
+                if (len < 0) len = 0;
+                for (j = 0; j < len; j++) sum += b[j];
+                for (j = 0; j < NTRK; j++) if (CH[j].mute) mu |= 1 << j;
+                if (Q.solo >= 0 && Q.solo < NTRK) mu |= (Q.solo + 1) << 4;
+                (void)mir_put(mir_msg, mir_song_head(mir_msg, (uint32_t)len, sum & 0x1FFFFFu, (uint32_t)Q.cur_slot, (uint32_t)mu));
+            } else if (k == MIR_SONG_READ) {      /* a piece of it */
+                int len = snap_len;
+                uint32_t bn = ki < (uint32_t)len ? (uint32_t)len - ki : 0u;
+                ota_frame_done();
+                if (bn > MIR_SONG_CHUNK) bn = MIR_SONG_CHUNK;
+                (void)mir_put(mir_msg, mir_song_chunk(mir_msg, ki, store_snap_bytes() + ki, bn));
             } else {
                 ota_frame_done();
                 ui_kit_in_done();

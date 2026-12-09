@@ -384,6 +384,13 @@ int main(int argc, char **argv)
             int len = store_song_encode(sb, (int)sizeof sb), r = len > 0 ? store_song_decode(sb, len) : -2;
             printf("songtrip: %d bytes, decode %d\n", len, r);
         }
+        else if (!strcmp(cmd, "songout")) {      /* the song as the viewer page gets it for a WAV, to a file */
+            int len = store_snap();
+            FILE *f = fopen(a, "wb");
+            if (f && len > 0) { fwrite(store_snap_bytes(), 1, (size_t)len, f); }
+            if (f) fclose(f);
+            printf("songout: %d bytes\n", len);
+        }
         else if (!strcmp(cmd, "kitsave") || !strcmp(cmd, "kitload")) {   /* the viewer page's kit file, as bytes */
             static uint8_t kb[16][128];
             static int kn[16];
