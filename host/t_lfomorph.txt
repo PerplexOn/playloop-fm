@@ -4,9 +4,9 @@ wait 4600
 turn ALGO 40
 tap LFO
 tap LFO
-turn K3 30
-turn K1 3
-turn K2 -2
+turn K1 30
+turn K2 3
+turn K3 -2
 turn K4 10
 lfo
 tap PLAY

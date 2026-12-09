@@ -260,7 +260,14 @@ static int family_list(int fam, int *out)
     return c;
 }
 
-static void wild(int fam, float *p)                /* every value new, inside what the family uses */
+static float clamp_row(int k, float v)             /* inside what the parameter allows */
+{
+    const labp_t *r = &LABP[k];
+    if (r->list || r->lo >= r->hi) return v;
+    return pl_clampf(v, r->lo, r->hi);
+}
+
+static void wild(int fam, float *p, float wide)    /* every value new, inside what the family uses (+ wide) */
 {
     int ids[24], n = family_list(fam, ids), k, j, ns = 0, same[24];
     for (k = 0; k < ENG_NPARAM; k++) {
@@ -269,6 +276,11 @@ static void wild(int fam, float *p)                /* every value new, inside wh
             float v = LAB_F[ids[j]].p[k];
             if (v < lo) lo = v;
             if (v > hi) hi = v;
+        }
+        if (wide > 0.0f && hi > lo) {              /* past the family's edges, a share of its span */
+            if (lo > 0.0f && hi / lo > 3.0f) { float r = pl_powf(hi / lo, wide); lo /= r; hi *= r; }
+            else { float d = (hi - lo) * wide; lo -= d; hi += d; }
+            if (k != 4 && k != 0 && k != 7 && k != 10) { lo = clamp_row(k, lo); hi = clamp_row(k, hi); }
         }
         p[k] = rnd_between(lo, hi);
     }
@@ -292,6 +304,59 @@ static void wild(int fam, float *p)                /* every value new, inside wh
     p[17] = pl_clampf(p[17], 0.6f, 1.2f);          /* no silent or blasting dice */
 }
 
+/* the kit dice (2.0.2, held ENV on SOUND): one slot made from anywhere in its track's family, and a bit beyond.
+ * Each slot draws its own recipe: a preset pushed hard, two presets crossed, or every value new (wild). Perc,
+ * hats and snares sometimes cross with another family (a tom-ish perc, a metallic snare); a kick stays a kick.
+ * Faders roll over most of their range and the morph target is one of the other slots. No audition: 16 at once. */
+static const float CROSS[NTRK] = {0.0f, 0.12f, 0.12f, 0.3f};
+
+void lab_roll(int ch, int snd)
+{
+    sound_t *v = &KIT(ch, snd);
+    shape_t *k = &SHAPE(ch, snd);
+    int ids[24], n = family_list(ch, ids), r = pl_rng_range(&RNG, 0, 99), j;
+    const float *a = LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p;
+    if (r < 25) {                                  /* a preset, pushed hard */
+        pl_memcpy(v->p, a, sizeof v->p);
+        for (j = 0; j < ENG_NPARAM; j++) {
+            const labp_t *row = &LABP[j];
+            if (!row->list && j != 17 && pl_rng_unit(&RNG) < 0.6f && !(j == 15 && v->p[j] <= 0.0f))
+                v->p[j] = step_val(spec(row, v->p), v->p[j], pl_rng_range(&RNG, -8, 8));
+        }
+    } else if (r < 55) {                           /* two crossed, now and then with another family */
+        const float *b;
+        if (pl_rng_unit(&RNG) < CROSS[ch]) {
+            int fam = pl_rng_range(&RNG, 1, 3), oi[24], on;
+            if (fam == ch) fam = ch == 3 ? 1 : 3;
+            on = family_list(fam, oi);
+            b = LAB_F[oi[pl_rng_range(&RNG, 0, on - 1)]].p;
+        } else {
+            b = LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p;
+        }
+        blend(v->p, a, b, 0.2f + 0.6f * pl_rng_unit(&RNG));
+        for (j = 0; j < ENG_NPARAM; j++) {
+            const labp_t *row = &LABP[j];
+            if (!row->list && j != 17 && pl_rng_unit(&RNG) < 0.35f && !(j == 15 && v->p[j] <= 0.0f))
+                v->p[j] = step_val(spec(row, v->p), v->p[j], pl_rng_range(&RNG, -4, 4));
+        }
+    } else {                                       /* every value new, a little past the family */
+        wild(ch, v->p, 0.3f);
+    }
+    v->p[17] = pl_clampf(v->p[17], 0.6f, 1.2f);
+    if (ch == 0) {                                 /* a kick you hear, that ends */
+        v->p[1] = pl_clampf(v->p[1], 32.0f, 160.0f);
+        v->p[3] = pl_clampf(v->p[3], 0.08f, 2.0f);
+    }
+    pl_strncpy(v->name, "dice", NAME_N);
+    for (j = 0; j < 3; j++) {
+        int8_t *x = j == 0 ? &k->tune : j == 1 ? &k->dec : &k->tone;
+        int lo = SH_LO[j] * 3 / 4, hi = SH_HI[j] * 3 / 4;
+        if (ch == 0 && j == 0) { lo = -7; hi = 5; }   /* a kick keeps its floor */
+        *x = (int8_t)pl_rng_range(&RNG, lo, hi);
+    }
+    k->to = (int8_t)((snd + pl_rng_range(&RNG, 1, 3)) & 3);
+}
+
 void lab_dice(int ch, int snd, int str)            /* 1 nudge, 2 mix of two presets, 3 wild */
 {
     sound_t *v = &KIT(ch, snd);
@@ -302,7 +367,7 @@ void lab_dice(int ch, int snd, int str)            /* 1 nudge, 2 mix of two pres
         blend(v->p, LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p, LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p,
               pl_rng_unit(&RNG));
     } else if (str == 3) {
-        wild(ch, v->p);
+        wild(ch, v->p, 0.0f);
     }
     if (str < 3) {                                 /* a little drift on the continuous values */
         int j;

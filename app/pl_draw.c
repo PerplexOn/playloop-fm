@@ -335,10 +335,10 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         break;
     case PG_LFO: {
         const lfo_t *l = &S.lfo[ui_lfo_sel()];
-        slot_label(&k[0], "Shape"); pl_strncpy(k[0].value, LSHAPE[l->shape % NLSHAPE], 20); k[0].frac = l->shape / (float)(NLSHAPE - 1);
-        slot_label(&k[1], "Rate"); pl_strncpy(k[1].value, l->shape == LS_HIT ? "EVERY HIT" : LRATE[l->rate % NLRATE], 20);
-        k[1].frac = l->rate / (float)(NLRATE - 1);
-        slot_label(&k[2], "Target"); pl_strncpy(k[2].value, lfo_tgt_name(l->tgt), 20); k[2].frac = l->tgt / (float)(NLTGT - 1);
+        slot_label(&k[1], "Shape"); pl_strncpy(k[1].value, LSHAPE[l->shape % NLSHAPE], 20); k[1].frac = l->shape / (float)(NLSHAPE - 1);
+        slot_label(&k[2], "Rate"); pl_strncpy(k[2].value, l->shape == LS_HIT ? "EVERY HIT" : LRATE[l->rate % NLRATE], 20);
+        k[2].frac = l->rate / (float)(NLRATE - 1);
+        slot_label(&k[0], "Target"); pl_strncpy(k[0].value, lfo_tgt_name(l->tgt), 20); k[0].frac = l->tgt / (float)(NLTGT - 1);
         slot_label(&k[3], "Depth"); g_fmt(k[3].value, 20, "%+d", l->dep); k[3].frac = l->dep / 100.0f; k[3].bi = 1;
         if (ui_lfo_sel()) g_fmt(cap, capn, "LFO %c", TRK[ui_lfo_sel() - 1]); else pl_strncpy(cap, "LFO all tracks", (size_t)capn);
         break;
@@ -1467,7 +1467,7 @@ static void draw_lfo(void)
         if (!on) {
             g_dither(x + 5, y + 5, 48, LF_H - 10);
             g_caps("OFF", tx, y + 5, 2, C_INK);
-            g_text(r == sel ? "Knob 3: aim it" : (r ? "its own: none" : "all tracks: none"), tx, y + 16, C_INK);
+            g_text(r == sel ? "Knob 1: aim it" : (r ? "its own: none" : "all tracks: none"), tx, y + 16, C_INK);
         } else {
             int fx = l->tgt >= LT_FX, nw = g_caps_w(lfo_tgt_name(l->tgt), 2);
             lfo_scope(r, x + 3, y + 3, 52, LF_H - 6, C_INK);
@@ -1740,7 +1740,7 @@ static void draw_band_content(int kind, int y)
         char cap[48];
         const char *hint;
         knob_slots(k, cap, sizeof cap, &hint);
-        if (kind == BD_KNOB && U.page == PG_LFO && (U.kb_last & 3) == 2) {   /* LFO target: the row of them, as pictures */
+        if (kind == BD_KNOB && U.page == PG_LFO && (U.kb_last & 3) == 0) {   /* LFO target: the row of them, as pictures */
             int n = ui_lfo_sel(), t = S.lfo[n].tgt, o, cx = BAND_X + BAND_W / 2, nb[9], j, u;
             for (j = 0; j < 9; j++) nb[j] = -1;      /* the targets this LFO may have, four each side */
             nb[4] = t;

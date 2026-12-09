@@ -6,9 +6,9 @@ tap LFO
 stat
 shot lfo_off
 echo --- all tracks: PAN, square 1/4, +100: right for two steps, then left
-turn K3 3
 turn K1 3
-turn K2 -2
+turn K2 3
+turn K3 -2
 turn K4 10
 lfo
 tap PLAY
@@ -17,7 +17,7 @@ hitlog 6
 wait 700
 echo --- pick H, its own: PITCH, sine 1 bar, +100 (H only; the pan stays on all)
 tap H
-turn K3 2
+turn K1 2
 turn K4 10
 lfo
 hitlog 8
@@ -25,24 +25,24 @@ wait 1500
 echo --- tap H again: all tracks
 tap H
 stat
-echo --- S held + KNOB 3 up all the way: a track's own LFO stops at MORPH (no mix effects on one track)
+echo --- S held + KNOB 1 up all the way: a track's own LFO stops at MORPH (no mix effects on one track)
 down S
-turn K3 30
+turn K1 30
 up S
 lfo
 echo --- K's own: ROLL, square 1/4, -100: on in the 2nd half of each beat, where K has no note:
 echo     it rolls K's last note (not silence), and only K
 tap K
-turn K3 9
-turn K1 3
-turn K2 -2
+turn K1 9
+turn K2 3
+turn K3 -2
 turn K4 -40
 lfo
 hitlog 14
 wait 1000
 echo --- all tracks: FILTER (sweeps the mix, all the time)
 tap K
-turn K3 13
+turn K1 13
 lfo
 wait 300
 fxbits
@@ -51,12 +51,12 @@ fxbits
 shot lfo_all
 echo --- H: MORPH instead (on its notes only), then the target strip
 tap H
-turn K3 21
+turn K1 21
 hitlog 8
 wait 800
 wait 1500
-turn K3 -1
-turn K3 1
+turn K1 -1
+turn K1 1
 wait 250
 shot lfo_strip
 echo --- the header mark on another page, the page map

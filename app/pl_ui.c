@@ -330,9 +330,10 @@ static void knob(int k, int d)
         if (k == 0) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
         else if (k == 3) { fx_bend(Q.focus_fx, (float)d / 24.0f); ui_mark_dirty(); }
         break;
-    case PG_LFO: {                                   /* the LFO picked (all tracks, or K S H P): shape, rate, target, depth */
+    case PG_LFO: {                                   /* the LFO picked (all tracks, or K S H P): target, shape, rate, depth */
         lfo_t *l = &S.lfo[ui_lfo_sel()];
         int h = tracks_held();
+        k = k == 0 ? 2 : k == 1 ? 0 : k == 2 ? 1 : 3;  /* (2.0.2: the target first) */
         if (h >= 0) key_used[BLACK_KEY[BK_K + h]] = 1;
         if (k == 0) l->shape = (uint8_t)pl_clampi(l->shape + d, 0, NLSHAPE - 1);
         else if (k == 1) l->rate = (uint8_t)pl_clampi(l->rate + d, 0, NLRATE - 1);
@@ -439,16 +440,22 @@ static void roll(int all)
     ui_mark_dirty();
 }
 
-/* ENV held on SOUND (2.0.2): the whole kit of this pattern rolled, from the style on RANDOM (all four tracks,
- * their four sounds each, tuned and shaped as the style likes). The notes stay. One undo step. */
+/* ENV held on SOUND (2.0.2): the whole kit of this pattern rolled wide (all four tracks, four sounds each, see
+ * lab_roll). The notes stay. One undo step. */
 static void kit_roll(void)
 {
     char msg[32];
     undo_break();                                /* (its own step, also after another roll) */
     undo_touch(U_RANDOM, Q.cur_slot, 0);
-    rnd_kit(-1);
+    {
+        int i, s;
+        for (i = 0; i < NTRK; i++)
+            for (s = 0; s < 4; s++) lab_roll(i, s);
+        S.kown[Q.cur_slot] = 1;
+        kit_send_slot(Q.cur_slot);
+    }
     U.rolled_at = now_ms;
-    g_fmt(msg, sizeof msg, "kit rolled: %s", style_name(SET.rnd_style));
+    g_fmt(msg, sizeof msg, "kit rolled");
     toast(msg);
     ui_mark_dirty();
 }

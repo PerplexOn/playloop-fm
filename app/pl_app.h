@@ -243,6 +243,7 @@ int lab_first(int fam);                  /* first factory sound of a family 0..3
 int lab_family(char f);
 void lab_changed(int ch, int snd);       /* a value moved: mark, send, audition */
 void lab_dice(int ch, int snd, int strength);   /* 1 nudge, 2 mix, 3 wild */
+void lab_roll(int ch, int snd);                  /* the kit dice: one slot, wide */
 void lab_revert(int ch, int snd);
 int lab_store_user(int ch, int snd, int slot);  /* -1: no free slot */
 int lab_browse(int ch, int snd, int dir);       /* PRESETS: next / previous sound; returns the list index */

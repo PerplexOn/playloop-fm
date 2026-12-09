@@ -8,14 +8,17 @@ Newest first.
   kit to all 16 patterns. The notes stay. Any other key keeps the kits (no undo for this one, hence the question).
 - **Kits on the mirror page:** SAVE KIT saves the kit of the pattern on screen as a file, LOAD KIT puts one into
   it (notes kept; UNDO brings the old kit back). Kit files can be shared.
-- **Kit dice:** on SOUND, hold ENV: the whole kit of the pattern is rolled (all four tracks, four sounds each, in
-  the style set on Random). The notes stay; UNDO brings the old kit back. A tap on ENV still rolls one sound
+- **Kit dice:** on SOUND, hold ENV: the whole kit of the pattern is rolled, wide: each of the 16 sounds takes
+  its own recipe (a preset pushed hard, two crossed, or all new, a little past the usual), perc, hats and snares
+  now and then cross with another family, and tune, decay, tone and morph target roll over most of their range.
+  Kicks stay kicks. The notes stay; UNDO brings the old kit back. A tap on ENV still rolls one sound
   (now on release).
 - **LFO on MORPH:** where the wave is at its low end, the morph is now 0. It jumped to the MORPH knob's value
   there (the knob up: a square on MORPH seemed to stay on).
 - **Intro:** the new logo: a small raised FM after PLAYLOOP, the two lines under it spaced to its width. The
   grid no longer flashes on the downbeat. The version number stands small at the bottom, so you see which one runs. The finished logo now stands for a second before the
   steps come (any key still skips).
+- **LFO knobs:** the target is now on KNOB 1 (it decides the most), then shape, rate, depth.
 - **Header:** the page pips no longer run into the LFO and evolve marks.
 
 ## 2.0.1

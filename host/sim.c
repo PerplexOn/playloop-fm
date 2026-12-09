@@ -392,6 +392,13 @@ int main(int argc, char **argv)
             else { for (i = 0; i < 16; i++) ok += ui_kit_in(i, kb[i], kn[i]); ui_kit_in_done(); }
             printf("%s %d bytes a sound%s\n", cmd, kn[0], cmd[3] == 'l' ? (ok == 16 ? ", 16 taken" : ", not all taken") : "");
         }
+        else if (!strcmp(cmd, "kitdump")) {  /* the current kit: per sound pitch, decay, mod, noise, cutoff, tune/dec/tone */
+            int t, k;
+            for (t = 0; t < NTRK; t++) for (k = 0; k < 4; k++) {
+                const sound_t *v = &KIT(t, k); const shape_t *h = &SHAPE(t, k);
+                printf("snd %d %d %.1f %.3f %.0f %.2f %.0f %d %d %d\n", t, k, (double)v->p[1], (double)v->p[3], (double)v->p[4], (double)v->p[13], (double)v->p[8], h->tune, h->dec, h->tone);
+            }
+        }
         else if (!strcmp(cmd, "kits")) {     /* each pattern's kit: a checksum, and whether it has its own */
             int nn; printf("kits");
             for (nn = 0; nn < SLOTS; nn++) {
