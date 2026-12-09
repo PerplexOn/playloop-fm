@@ -388,6 +388,10 @@ static void knob(int k, int d)
         }
         else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 4); plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only); }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
+        else if (tracks_held() >= 0) {   /* a track key held: KNOB 4 the notes in channel */
+            SET.notes_ch = (uint8_t)pl_clampi(SET.notes_ch + d, 0, 16);
+            key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
+        }
         else { SET.sync = SYNC_ORDER[pl_clampi(sync_pos(SET.sync) + d, 0, plat_bt_avail() ? 4 : 2)]; sync_apply(); }
         U.full_redraw = 1;
         break;
@@ -725,6 +729,38 @@ void ui_grid_pad(int ch, int vel)
     track_pad(ch, 0);
     seq_hit_vol(0);
 }
+/* Notes in (2.0.1): a pad controller (an SPD, a drum module, a DAW) on MIDI IN or over USB plays the tracks, on
+ * the channel SET.notes_ch. The General MIDI drum notes go to the track and sound they stand for; any other note
+ * to note % 16 (K 1..4, S 1..4, H 1..4, P 1..4). The velocity counts; REC on: recorded, as the black keys. */
+uint8_t notes_last[3];
+static int gm_note(int n)                /* track * 4 + sound, -1: not a GM drum this knows */
+{
+    switch (n) {
+    case 36: return 0;  case 35: return 1;  case 33: return 2;  case 34: return 3;    /* K */
+    case 38: return 4;  case 40: return 5;  case 37: return 6;  case 39: return 7;    /* S: snare, rim, clap */
+    case 42: return 8;  case 44: return 9;  case 46: return 10; case 49: case 57: case 55: case 52: return 11;   /* H, crash */
+    case 41: case 43: return 12; case 45: case 47: return 13; case 48: case 50: return 14;   /* P: toms low to high */
+    case 51: case 53: case 59: case 54: case 56: case 58: return 15;               /* ride, bell, perc */
+    default: return -1;
+    }
+}
+void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel)
+{
+    int m, tr, snd, v;
+    int8_t keep;
+    if (!SET.notes_ch || (status & 0xF0u) != 0x90u || vel == 0 || (status & 15u) + 1u != SET.notes_ch) return;
+    m = gm_note(note & 0x7F);
+    if (m < 0) m = note % 16;
+    tr = m / 4; snd = m % 4;
+    notes_last[0] = note; notes_last[1] = vel; notes_last[2] = (uint8_t)(m + 1);
+    if (U.page == PG_SETUP) U.full_redraw = 1;
+    v = 1 + (int)(7.0f * pl_powf((float)vel / 127.0f, 0.7f) + 0.5f);
+    keep = CH[tr].last.snd;
+    CH[tr].last.snd = (int8_t)snd;       /* (this hit's sound: what it records and plays) */
+    ui_grid_pad(tr, v);
+    CH[tr].last.snd = keep;
+}
+
 void ui_grid_padmode(void)               /* the pad controller: punch-ins <-> finger drumming */
 {
     if (SET.usb_only < 3) return;

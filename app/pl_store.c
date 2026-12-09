@@ -403,7 +403,7 @@ int store_user_encode(uint8_t *buf, int cap)
     int u, k;
     w8(&w, 'P'); w8(&w, 'L'); w8(&w, 'U'); w8(&w, '1');
     w8(&w, (uint8_t)(SET.palette | 0x80u)); w8(&w, SET.invert); w8(&w, SET.leds); w8(&w, SET.sync >= 3 ? SET.sync + 3 : SET.sync);
-    w8(&w, SET.rnd_style); w8(&w, SET.rnd_density); w8(&w, SET.lib_open); w8(&w, (uint8_t)((SET.usb_only == 1) | SET.screen_safe << 1 | (SET.usb_only == 2) << 2));
+    w8(&w, SET.rnd_style); w8(&w, SET.rnd_density); w8(&w, SET.lib_open); w8(&w, (uint8_t)((SET.usb_only == 1) | SET.screen_safe << 1 | (SET.usb_only == 2) << 2 | ((SET.notes_ch + 7) % 17) << 3));
     for (u = 0; u < NUSER; u++) if (user_used[u]) m |= 1u << u;
     w32(&w, m);
     for (u = 0; u < NUSER; u++) {
@@ -443,6 +443,7 @@ int store_user_decode(const uint8_t *buf, int len)
         int b = r8(&r);
         SET.usb_only = (uint8_t)((b & 4) ? 2 : (b & 1));
         SET.screen_safe = (uint8_t)((b >> 1) & 1);
+        SET.notes_ch = (uint8_t)(((b >> 3) + 10) % 17);   /* (bits 3..7, kept so that older saves, 0 there, get 10) */
     }
     m = r32(&r);
     for (u = 0; u < NUSER; u++) {

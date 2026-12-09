@@ -839,6 +839,11 @@ static void host_service(uint32_t m)
             seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
             continue;
         }
+        if (((p & 15u) == 8u || (p & 15u) == 9u) && (src == 2u || (src == 1u && !host_on))) {
+            /* a note from the MIDI IN jack, or from a computer (device mode; a hosted grid keeps its own) */
+            ui_notes_in((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));
+            continue;
+        }
         if (host_on && src == 1u) grid_event((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));
         else if (host_on && src == 5u && mono_k)          /* a monome key: x, y (bit 7 down) */
             grid_mono_key((int)((p >> 16) & 0xFFu), (int)((p >> 24) & 0x7Fu), (int)((p >> 31) & 1u));

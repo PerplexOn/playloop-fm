@@ -1,0 +1,40 @@
+# Notes in (2.0.1): MIDI notes on the set channel (default 10) play the tracks; GM drum notes to their track and
+# sound, others note % 16; other channels and note-offs do nothing; REC on: recorded; SETUP, K held + KNOB 4: channel
+wait 3600
+echo --- channel 10 (99): kick 36, snare 38, closed hat 42, tom 45, note 61 (61 % 16 = 13: P2)
+note 99 36 100
+note 99 38 64
+note 99 42 20
+note 99 45 127
+note 99 61 90
+echo --- channel 1 (90), a note-off (89), velocity 0: nothing
+note 90 38 100
+note 89 38 0
+note 99 36 0
+echo --- REC on, playing: snare hits recorded
+tap PLAY
+tap REC
+wait 300
+note 99 38 120
+wait 250
+note 99 40 40
+wait 300
+tap REC
+tap PLAY
+stepv
+echo --- SETUP, K held, KNOB 4 down to OFF, then channel 1
+tap GLO
+tap GLO
+shot setup_notes
+down K
+turn K4 -20
+shot setup_notes_off
+turn K4 1
+up K
+shot setup_notes_ch1
+note 99 36 100
+note 90 36 100
+tap SAVE
+tap SAVE
+wait 500
+flash save /tmp/notes.bin

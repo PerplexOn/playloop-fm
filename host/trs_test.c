@@ -36,6 +36,19 @@ int main(void)
     for (i = 0; i < (int)nq; i++) ticks += ((q[i] >> 8) & 0xFFu) == 0xF8u;
     if (nq < 1 || ((q[0] >> 8) & 0xFFu) != 0xFAu) { puts("trs: start missing"); fail = 1; }
     if (ticks != 48) { printf("trs: %d ticks, want 48\n", ticks); fail = 1; }
-    if (!fail) puts("trs: ok (48 ticks once each)");
+    {   /* notes (2.0.1): each once, as USB packets */
+        int notes = 0;
+        for (i = 0; i < (int)nq; i++) notes += q[i] == (0x09u | 0x90u << 8 | 60u << 16 | 100u << 24);
+        if (notes != 7) { printf("trs: %d notes, want 7\n", notes); fail = 1; }
+    }
+    {   /* running status, a clock inside a note, a CC and a program change in between, a SysEx ending it */
+        static const uint8_t m[] = {0x99, 36, 0xF8, 90, 38, 64, 0xB9, 7, 100, 0xC9, 5, 0x89, 36, 0, 0xF0, 1, 2, 0xF7, 42, 99};
+        nq = 0;
+        arrive(m, sizeof m); trs_midi_poll();
+        if (nq != 4 || q[0] != 0xF80Fu || q[1] != (0x9u | 0x99u << 8 | 36u << 16 | 90u << 24) || q[2] != (0x9u | 0x99u << 8 | 38u << 16 | 64u << 24) || q[3] != (0x8u | 0x89u << 8 | 36u << 16)) {
+            printf("trs: running status: %u packets\n", (unsigned)nq); fail = 1;
+        }
+    }
+    if (!fail) puts("trs: ok (48 ticks once each, notes, running status)");
     return fail;
 }

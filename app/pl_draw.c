@@ -510,6 +510,12 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
                 pl_strncpy(cap, plat_version(), (size_t)capn);
             }
         }
+        if (tracks_held() >= 0) {      /* a track key held: KNOB 4 the notes in channel */
+            slot_label(&k[3], "Notes in");
+            if (SET.notes_ch) g_fmt(k[3].value, 20, "CH %d", SET.notes_ch); else pl_strncpy(k[3].value, "OFF", 20);
+            k[3].frac = SET.notes_ch / 16.0f;
+            pl_strncpy(cap, "Pads: MIDI IN jack or USB", (size_t)capn);
+        }
         break;
     }
     {   /* an effect held: KNOB 4 is its amount, on every page */
@@ -1823,8 +1829,14 @@ static void draw_band_content(int kind, int y)
                 g_text(plat_grid_why()[0] ? plat_grid_why() : plat_grid_model() == 3 ? grid_pad_line()
                        : plat_grid_model() == 4 ? (plat_grid_cols() >= 16 ? "right half: morph, play, rec" : "play, rec: FM-1 keys") : "needs a powered hub", BAND_X, y + 18, C_INK);
             } else {
-                g_text("PlayLoop by Perplex On", BAND_X, y + 2, C_INK);
-                g_text("OCT- + OCT+: help, about", BAND_X, y + 18, C_INK);
+                if (notes_last[2] && SET.notes_ch)       /* the last note in: what it played */
+                    g_fmt(b, sizeof b, "Note %d vel %d: %c%d", notes_last[0], notes_last[1], TRK[(notes_last[2] - 1) / 4], (notes_last[2] - 1) % 4 + 1);
+                else pl_strncpy(b, "PlayLoop by Perplex On", sizeof b);
+                g_text(b, BAND_X, y + 2, C_INK);
+                if (tracks_held() >= 0) pl_strncpy(b, "KNOB 4: notes in channel", sizeof b);
+                else if (SET.notes_ch) g_fmt(b, sizeof b, "Notes in: ch %d, hold K: set", SET.notes_ch);
+                else pl_strncpy(b, "hold K S H P: notes in", sizeof b);
+                g_text(b, BAND_X, y + 18, C_INK);
             }
         } else draw_keymap(y);                         /* at rest: the keyboard and what its keys do */
     }
@@ -1887,6 +1899,7 @@ void ui_draw(void)
 {
     fx_clocks_run();
     static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Midi In, PO, Volca"};
+    static const char *const SETUP_INFO_N[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Pads play K S H P"};
     char t[24];
     g_noclip();
     if (U.help) { draw_help(); return; }
@@ -1914,7 +1927,7 @@ void ui_draw(void)
         draw_knob_rows(tracks_held() >= 0 ? TRK_INFO : MIX_INFO, 1);
         break;
     }
-    case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
+    case PG_SETUP: draw_knob_rows(tracks_held() >= 0 ? SETUP_INFO_N : SETUP_INFO, 0); break;
     case PG_LFO: draw_lfo(); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;

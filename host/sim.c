@@ -4,7 +4,7 @@
  * (PPM + the LEDs), a WAV of the output and the flash image.
  *   sim SCRIPT [OUTDIR]
  * Script lines:  wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 |
- *                shot NAME | wav FILE|off | flash load|save FILE | echo TEXT | stat | tmix | songmode
+ *                shot NAME | wav FILE|off | flash load|save FILE | echo TEXT | stat | tmix | songmode | note ST N V
  * CTRL: PLAY REC FX SCL ENV LFO EDIT GLO HOME SAVE ARP SEQ OCT- OCT+ | w1..w16 (white keys) |
  *       K S H P S1 S2 S3 S4 MUTE CLEAR UNDO (black keys);  ENC: SELECT ALGO PRESETS K1 K2 K3 K4 */
 #include <stdio.h>
@@ -385,6 +385,10 @@ int main(int argc, char **argv)
             printf("songtrip: %d bytes, decode %d\n", len, r);
         }
         else if (!strcmp(cmd, "fxbits")) printf("fx shown %04x\n", Q.shown_bits);
+        else if (!strcmp(cmd, "note")) {     /* note STATUS NOTE VEL (hex status): MIDI IN, as the jack or USB gives it */
+            ui_notes_in((uint8_t)strtol(a, 0, 16), (uint8_t)atoi(b), (uint8_t)atoi(arg3));
+            printf("note %s %s %s -> last %d %d %d sel %c\n", a, b, arg3, notes_last[0], notes_last[1], notes_last[2], "KSHP"[Q.cur]);
+        }
         else if (!strcmp(cmd, "lfo")) { int k; for (k = 0; k < NLFO; k++) printf("lfo %d: shape %d rate %d tgt %d dep %d\n", k, S.lfo[k].shape, S.lfo[k].rate, S.lfo[k].tgt, S.lfo[k].dep); }
         else if (!strcmp(cmd, "stepv")) {        /* the current track's notes: step:vol/pitch/delay/pan */
             int i, t = a[0] ? atoi(a) : Q.cur;

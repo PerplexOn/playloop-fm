@@ -4,6 +4,10 @@ Newest first.
 
 ## Next
 
+- **Notes in:** a drum pad (Roland SPD, a drum module) on the MIDI IN jack, or a computer over USB, plays K S H P
+  with velocity, and with REC on records the hits. Channel in SETUP: hold K and turn KNOB 4 (OFF, 1-16; default 10).
+  General MIDI drum notes go to their track and sound (36 kick, 38 snare, 42 hat, toms on P ...), any other note
+  to note mod 16. A Launchpad or grid on the USB port works as before.
 - **No more clicks when turning:** a track's pan and level on the MIX page now glide (about 6 ms) instead of
   jumping. The echo time changes without a pop: a new time fades in, and the small moves of a followed clock
   go a sample at a time. The filter no longer clicks when a sweep or an LFO passes the middle, and an LFO on
