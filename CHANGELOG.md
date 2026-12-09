@@ -21,6 +21,8 @@ Newest first.
 - **Intro:** the new logo: a small raised FM after PLAYLOOP, the two lines under it spaced to its width. The
   grid no longer flashes on the downbeat. The version number stands small at the bottom, so you see which one runs. The finished logo now stands for a second before the
   steps come (any key still skips).
+- **Sound browser (PRESETS):** the name keeps one size while you turn (it jumped from size to size to fit one
+  line); above it the place in the list (K10), under it the family's 12 sounds with this one filled.
 - **LFO knobs:** the target is now on KNOB 1 (it decides the most), then shape, rate, depth.
 - **Header:** the page pips no longer run into the LFO and evolve marks.
 

@@ -681,22 +681,6 @@ static int toast_y = CY1, zone_on;      /* (the grid shows its messages in its b
 
 /* tempo, morph, a sound: a layer over the whole screen, ink, the value as big as it goes. It slides up
  * when it comes; it goes when the encoder rests (1.4 s). */
-static void two_lines(const char *name, int y, int maxsc)   /* a name, as big as fits, on one or two lines */
-{
-    char a[40], *sp = 0, *p;
-    int sc;
-    for (sc = maxsc; sc > 2; sc--) if (g_caps_w(name, sc) <= GW - 24) { g_caps(name, 12, y, sc, C_PAPER); return; }
-    pl_strncpy(a, name, sizeof a);
-    for (p = a; *p; p++) if (*p == ' ') sp = p;
-    if (sp) {
-        *sp = 0;
-        for (sc = maxsc - 1; sc > 2; sc--)
-            if (g_caps_w(a, sc) <= GW - 24 && g_caps_w(sp + 1, sc) <= GW - 24) break;
-        g_caps(a, 12, y, sc, C_PAPER);
-        g_caps(sp + 1, 12, y + 6 * sc + 4, sc, C_PAPER);
-    } else g_caps(name, 12, y, 2, C_PAPER);
-}
-
 static void scene_big(int fx, float b, int y0);
 static float fx_clock[NFX + 1];
 
@@ -733,9 +717,21 @@ static void draw_layer(int kind)
         int snd = CH[Q.cur].last.snd & 3;
         g_fmt(b, sizeof b, "SOUND %c%d", TRK[Q.cur], snd + 1);
         g_caps(b, 12, off + 14, 3, C_PAPER);
-        lab_browse_name(Q.cur, snd, b, sizeof b);
+        /* its place in the list, then its name: one size for every name (the longest, 11 letters, fits at 5), so
+         * turning only changes the letters, never the type (2.0.2) */
+        if (!lab_browse_tag(Q.cur, snd, b, sizeof b)) pl_strncpy(b, "UNSAVED", sizeof b);
+        g_caps(b, 12, off + 84, 3, C_PAPER);
+        if (b[0] != 'U' && b[1] >= '0' && b[1] <= '9') {   /* its family's 12 sounds: where this one is */
+            int at = (b[1] - '0') * 10 + (b[2] - '0') - 1, k;
+            for (k = 0; k < 12; k++) {
+                int cx = 12 + k * 18;
+                if (k == at) g_fill(cx, off + 158, 16, 8, C_PAPER); else g_rect(cx, off + 158, 16, 8, C_PAPER);
+            }
+        }
+        pl_strncpy(b, KIT(Q.cur, snd).name, sizeof b);
         upcase(b);
-        two_lines(b, off + 70, 7);
+        if (g_caps_w(b, 5) <= GW - 24) g_caps(b, 12, off + 106, 5, C_PAPER);
+        else fit_value(b, 12, off + 106, off + 112, GW - 24, 5, C_PAPER);
         g_text("Turn PRESETS to browse", 12, off + 214, C_PAPER);
     }
     g_noclip();

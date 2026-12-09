@@ -249,6 +249,7 @@ void lab_revert(int ch, int snd);
 int lab_store_user(int ch, int snd, int slot);  /* -1: no free slot */
 int lab_browse(int ch, int snd, int dir);       /* PRESETS: next / previous sound; returns the list index */
 void lab_browse_name(int ch, int snd, char *buf, int cap);
+int lab_browse_tag(int ch, int snd, char *tag, int cap);
 
 /* the sound lab's 18 values */
 typedef struct {

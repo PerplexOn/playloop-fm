@@ -208,6 +208,14 @@ void lab_browse_name(int ch, int snd, char *buf, int cap)
     g_fmt(buf, cap, "%s %s", tag, KIT(ch, snd).name);
 }
 
+int lab_browse_tag(int ch, int snd, char *tag, int cap)   /* its place in the list (K10, U03), 0 if not there */
+{
+    int i = list_find(KIT(ch, snd).name);
+    if (i < 0) return 0;
+    list_get(i, tag, cap);
+    return 1;
+}
+
 void lab_revert(int ch, int snd)
 {
     int i = list_find(KIT(ch, snd).name);
