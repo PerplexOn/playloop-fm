@@ -71,9 +71,10 @@
   body.live #screen { display: block; }
   body.touch #screen { touch-action: none; -webkit-touch-callout: none; }
   body:not(.kits) #bar .kit { display: none; }        /* kits: PlayLoop FM 2.0.2 and later */
-  #bar .ask, body.wavask #bar button:not(.ask) { display: none; }   /* WAV: pattern or song? */
-  body.wavask #bar .ask { display: inline-block; }
-  body.soft #screen { image-rendering: auto; }
+  /* KIT, SONG, WAV open their choices in the bar (X closes them) */
+  #bar .ask, body.menu #bar button:not(.ask) { display: none; }
+  body.m-kit #bar .m-kit, body.m-song #bar .m-song, body.m-wav #bar .m-wav, body.menu #bar #menuno { display: inline-block; }
+  @media (max-width: 640px) { body.menu #status { display: none; } body.menu #bar { justify-content: flex-end; flex-wrap: wrap; } }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     background: var(--k); color: var(--y); box-shadow: 0 -2px 0 var(--y); transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
@@ -82,7 +83,6 @@
   #status { flex: 1; min-width: 0; overflow: hidden; }
   #bar button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
   #bar button:active { background: var(--k); color: var(--y); box-shadow: inset 0 0 0 3px var(--y); }
-  #bar button[aria-pressed="false"] { box-shadow: inset 0 0 0 3px var(--y); background: var(--k); color: var(--y); }
   @media (prefers-reduced-motion: reduce) { #bar { transition: none; } }
 
   /* ---- the manual: the same two inks; titles in the FM-1's block caps, the rest plain and short */
@@ -338,10 +338,16 @@
       iPhone open it in the <b>MIDIWeb Browser</b> app; on a computer use Chrome or Edge. Plug in the FM-1, press
       <b>Connect</b> and allow MIDI with SysEx. The mirrored screen is a touchscreen: touch a cell to press its
       key, slide up or down on a held punch-in to set its amount. In full screen the bar goes away; tap beside the picture to bring it back.</p>
-    <p><b>Kits:</b> in the bar, <b>SAVE KIT</b> saves the kit of the pattern on screen (all 16 sounds and their
-      tune, decay, tone and morph target) as a file on your computer or iPad. <b>LOAD KIT</b> puts a saved kit into
+    <p><b>Kits:</b> in the bar, <b>KIT</b> then <b>SAVE</b> saves the kit of the pattern on screen (all 16 sounds and their
+      tune, decay, tone and morph target) as a file on your computer or iPad. <b>KIT</b> then <b>LOAD</b> puts a saved kit into
       the pattern on screen; its notes stay, and <kbd>UNDO</kbd> on the FM-1 brings back the kit it had. Share kit
       files with other PlayLoop FM users.</p>
+    <p><b>Songs:</b> <b>SONG</b> then <b>SAVE</b> saves the song you are working on as a file (.plsong); <b>LOAD</b>
+      sends one back. The FM-1 asks first (<kbd>ENV</kbd>: load it, any other key: keep yours), as your unsaved work
+      goes; <kbd>SAVE</kbd> on the FM-1 then puts the loaded song in the library. <b>BACKUP</b> saves all 16 library
+      songs and your user sounds and settings as one zip. <b>RESTORE</b> puts a backup back (the zip, or its files
+      if your computer unpacked it): the FM-1 asks once, then all 16 places become the backup's, an empty one
+      emptied too. Songs from older PlayLoop FM versions load as they always did.</p>
     <p><b>WAV:</b> <b>WAV</b> in the bar takes the song from the FM-1 and plays it here, with PlayLoop's own sound
       engine, faster than real time. If the song has a song chain, choose <b>PATTERNS</b> or <b>SONG</b>.
       PATTERNS gives each pattern in use as its own WAV, exactly one loop long and seamless: the start already
@@ -367,16 +373,21 @@
 </article>
 <div id="bar">
   <div id="status" aria-live="polite"></div>
-  <button id="soft" aria-pressed="true" aria-label="Sharp or soft pixels"></button>
   <button id="full" aria-label="Fullscreen"></button>
-  <button id="connect2" aria-label="Reconnect"></button>
-  <button id="kitsave" class="kit" aria-label="Save the kit to a file"></button>
-  <button id="kitload" class="kit" aria-label="Load a kit from a file"></button>
+  <button id="kit" class="kit" aria-label="Kit: save or load"></button>
+  <button id="song" class="kit" aria-label="Song: save, load, backup, restore"></button>
+  <button id="kitsave" class="ask m-kit" aria-label="Save the kit to a file"></button>
+  <button id="kitload" class="ask m-kit" aria-label="Load a kit from a file"></button>
+  <button id="songsave" class="ask m-song" aria-label="Save the song to a file"></button>
+  <button id="songload" class="ask m-song" aria-label="Load a song from a file"></button>
+  <button id="backup" class="ask m-song" aria-label="Back up the whole library to a file"></button>
+  <button id="restore" class="ask m-song" aria-label="Restore the whole library from a backup"></button>
+  <input id="songfile" type="file" accept=".plsong,.zip,application/zip,application/octet-stream" hidden>
   <input id="kitfile" type="file" accept=".json,application/json" hidden>
   <button id="wav" class="kit" aria-label="Download the patterns or the song as WAV"></button>
-  <button id="wavpat" class="ask" aria-label="WAV of each pattern, one loop each"></button>
-  <button id="wavsong" class="ask" aria-label="WAV of the song, once through"></button>
-  <button id="wavno" class="ask" aria-label="No WAV"></button>
+  <button id="wavpat" class="ask m-wav" aria-label="WAV of each pattern, one loop each"></button>
+  <button id="wavsong" class="ask m-wav" aria-label="WAV of the song, once through"></button>
+  <button id="menuno" class="ask" aria-label="Close"></button>
 </div>
 <script>
 "use strict";
@@ -652,9 +663,11 @@ if (typeof document !== "undefined") {
   function sizeAll() {
     setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
     const u = innerWidth < 520 ? 2 : 3;
-    pixCaps($("soft"), "PIXEL", u); pixCaps($("full"), "FULL", u); pixCaps($("connect2"), "RESET", u);
-    pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u); pixCaps($("wav"), "WAV", u);
-    pixCaps($("wavpat"), "PATTERNS", u); pixCaps($("wavsong"), "SONG", u); pixCaps($("wavno"), "X", u);
+    pixCaps($("full"), "FULL", u);
+    pixCaps($("kit"), "KIT", u); pixCaps($("song"), "SONG", u); pixCaps($("wav"), "WAV", u);
+    pixCaps($("kitsave"), "SAVE", u); pixCaps($("kitload"), "LOAD", u);
+    pixCaps($("songsave"), "SAVE", u); pixCaps($("songload"), "LOAD", u); pixCaps($("backup"), "BACKUP", u); pixCaps($("restore"), "RESTORE", u);
+    pixCaps($("wavpat"), "PATTERNS", u); pixCaps($("wavsong"), "SONG", u); pixCaps($("menuno"), "X", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
 
@@ -1031,7 +1044,7 @@ if (typeof document !== "undefined") {
       const np = [...Array(16).keys()].filter((i) => sg.used >> i & 1).length;
       wavSong = sg;
       if (chain > 0) {                           // both are there: ask
-        body.classList.add("wavask");
+        menu("wav");
         note("WAV: the patterns (" + np + ", each its own loop) or the song?");
       } else { kitBusy = false; await wavPick(0); return; }
     } catch (e) { note(e.message); }
@@ -1104,7 +1117,7 @@ if (typeof document !== "undefined") {
     return new Blob([...parts, ...dir, new Uint8Array(e.buffer)], { type: "application/zip" });
   }
   async function wavPick(song) {
-    body.classList.remove("wavask");
+    menu("");
     const sg = wavSong; wavSong = null;
     if (!sg || kitBusy) return;
     kitBusy = true;
@@ -1127,17 +1140,156 @@ if (typeof document !== "undefined") {
     } catch (e) { note(e.message); }
     kitBusy = false;
   }
+  // ---- songs (2.0.2): the song in work to a file and back, the whole library as a backup (fm1_mirror.h)
+  function menu(name) {
+    body.classList.remove("menu", "m-kit", "m-song", "m-wav");
+    if (name) body.classList.add("menu", "m-" + name);
+  }
+  const sum21 = (b) => b.reduce((a, v) => a + v, 0) & 0x1FFFFF;
+  async function readBlob(req, label) {          // a request answered by a head (08), then the pieces (09)
+    const h = await ask(req, 8);
+    const len = h[5] | h[6] << 7 | h[7] << 14, sum = h[8] | h[9] << 7 | h[10] << 14;
+    const b = new Uint8Array(len);
+    for (let off = 0; off < len;) {
+      if (label) note(label + Math.round(off / len * 100) + "%");
+      let m = null;
+      for (let t = 0; t < 3 && !m; t++) {
+        const r = await ask([0xF0, 0x7D, 0x46, 0x4B, 9, off & 127, off >> 7 & 127, off >> 14 & 127, 0xF7], 10);
+        if ((r[5] | r[6] << 7 | r[7] << 14) === off) m = r;
+      }
+      if (!m) throw new Error("The FM-1 did not answer.");
+      const part = unpack7([...m.slice(8, -1)]);
+      if (!part.length) throw new Error("It came over incomplete.");
+      b.set(part.slice(0, len - off), off);
+      off += Math.min(part.length, len - off);
+    }
+    if (sum21(b) !== sum) throw new Error("It changed on the way. Try again.");
+    return { bytes: b, pattern: h[11], mutes: h[12] };
+  }
+  function answer(kind, ms) {                    // the FM-1's 0F for this kind (the second one: the question answered)
+    return new Promise((ok, no) => {
+      const t = setTimeout(() => { kitWait = null; no(new Error("No answer on the FM-1.")); }, ms);
+      kitWait = (m) => { if (m[4] !== 15 || m[5] !== kind) return false; clearTimeout(t); ok(m[6]); return true; };
+    });
+  }
+  async function upload(bytes, kind, slot, label) {   // the bytes into the FM-1, then what they are; its state
+    for (let off = 0; off < bytes.length; off += 128) {
+      if (label) note(label + Math.round(off / bytes.length * 100) + "%");
+      const part = [...bytes.slice(off, off + 128)];
+      let ok = false;
+      for (let t = 0; t < 3 && !ok; t++) {
+        const r = await ask([0xF0, 0x7D, 0x46, 0x4B, 0x0C, off & 127, off >> 7 & 127, off >> 14 & 127, ...pack7(part), 0xF7], 0x0D);
+        ok = (r[5] | r[6] << 7 | r[7] << 14) === off && r[8] === 1;
+      }
+      if (!ok) throw new Error("The FM-1 did not take it.");
+    }
+    const n = bytes.length, s = sum21(bytes);
+    const r = await ask([0xF0, 0x7D, 0x46, 0x4B, 0x0E, kind, slot, n & 127, n >> 7 & 127, n >> 14 & 127, s & 127, s >> 7 & 127, s >> 14 & 127, 0xF7], 0x0F);
+    if (r[6] !== 2) return r[6];
+    note(kind === 1 ? "Answer on the FM-1: ENV loads the song, any other key keeps yours" :
+      "Answer on the FM-1: ENV replaces all 16 songs, any other key keeps them");
+    return answer(kind, 25000);
+  }
+  const isSong = (b) => b.length > 8 && b[0] === 0x50 && b[1] === 0x4C && b[2] === 0x53 && (b[3] === 0x31 || b[3] === 0x32);   // PLS1 / PLS2
+  const today = () => new Date().toISOString().slice(0, 10);
+  async function busy(f) {
+    if (kitBusy || !outs.length) return;
+    kitBusy = true; menu("");
+    try { await f(); } catch (e) { note(e.message); }
+    kitBusy = false;
+  }
+  const songSave = () => busy(async () => {
+    const sg = await readBlob([0xF0, 0x7D, 0x46, 0x4B, 7, 0xF7], "Saving the song: ");
+    if (!sg.bytes.length) throw new Error("The FM-1 had no song to give.");
+    const name = "PlayLoop song " + sg.bytes[4] + "bpm " + today() + ".plsong";
+    download(name, sg.bytes, "application/octet-stream");
+    note("Saved " + name);
+  });
+  const songLoad = (bytes) => busy(async () => {
+    if (!isSong(bytes)) throw new Error("This is not a PlayLoop FM song.");
+    const st = await upload(bytes, 1, 0, "Sending the song: ");
+    note(st === 1 ? "Song loaded on the FM-1 (SAVE there puts it in the library)" : "The FM-1 kept its song");
+  });
+  const backup = () => busy(async () => {
+    const files = [];
+    for (let k = 1; k <= 16; k++) {
+      const sg = await readBlob([0xF0, 0x7D, 0x46, 0x4B, 0x0B, k, 0xF7], "Backup: song " + k + " of 16, ");
+      if (sg.bytes.length) files.push({ name: "song " + String(k).padStart(2, "0") + ".plsong", data: sg.bytes });
+    }
+    const u = await readBlob([0xF0, 0x7D, 0x46, 0x4B, 0x10, 0xF7], "Backup: user sounds, ");
+    if (u.bytes.length) files.push({ name: "user sounds.bin", data: u.bytes });
+    const name = "PlayLoop backup " + today() + ".zip";
+    download(name, zip(files), "application/zip");
+    note("Saved " + name + " (" + (files.length - (u.bytes.length ? 1 : 0)) + " songs)");
+  });
+  async function unzip(b) {                      // a zip's files (stored as backup writes them, or packed again)
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = {}, dec = new TextDecoder();
+    let at = 0;
+    while (at + 30 <= b.length && v.getUint32(at, true) === 0x04034b50) {
+      const flags = v.getUint16(at + 6, true), method = v.getUint16(at + 8, true), nl = v.getUint16(at + 26, true), xl = v.getUint16(at + 28, true);
+      let size = v.getUint32(at + 18, true);
+      const name = dec.decode(b.subarray(at + 30, at + 30 + nl)), start = at + 30 + nl + xl;
+      if (flags & 8) {                           // (sizes after the data: take them from the directory)
+        const end = b.length - 22, dir = v.getUint32(end + 16, true);
+        for (let d = dir; d < end && v.getUint32(d, true) === 0x02014b50;) {
+          const dn = v.getUint16(d + 28, true), off = v.getUint32(d + 42, true);
+          if (off === at) { size = v.getUint32(d + 20, true); break; }
+          d += 46 + dn + v.getUint16(d + 30, true) + v.getUint16(d + 32, true);
+        }
+      }
+      let data = b.slice(start, start + size);
+      if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      else if (method !== 0) throw new Error("This zip is packed in a way the page cannot read.");
+      out[name.split("/").pop()] = data;
+      at = start + size + (flags & 8 ? (v.getUint32(start + size, true) === 0x08074b50 ? 16 : 12) : 0);
+    }
+    return out;
+  }
+  const restore = (f) => busy(async () => {      // f: file name -> bytes (a backup zip, or its files picked)
+    const songs = {};
+    for (const [n, d] of Object.entries(f)) { const m = n.match(/^song (\d\d)\.plsong$/); if (m && isSong(d)) songs[+m[1]] = d; }
+    if (!Object.keys(songs).length && !f["user sounds.bin"]) throw new Error("This is not a PlayLoop FM backup.");
+    const st = await upload(new Uint8Array(0), 2, 0, "");
+    if (st !== 1) { note("The FM-1 kept its library"); return; }
+    for (let k = 1; k <= 16; k++) {
+      const d = songs[k] || new Uint8Array(0);
+      if (await upload(d, 3, k, "Restoring song " + k + " of 16: ") !== 1) throw new Error("Song " + k + " was not taken. The library is part restored.");
+    }
+    if (f["user sounds.bin"] && await upload(f["user sounds.bin"], 4, 0, "Restoring the user sounds: ") !== 1) throw new Error("The user sounds were not taken.");
+    await upload(new Uint8Array(0), 5, 0, "");
+    note("Backup restored: " + Object.keys(songs).length + " songs");
+  });
+  $("songsave").onclick = (e) => { e.stopPropagation(); songSave(); };
+  $("backup").onclick = (e) => { e.stopPropagation(); backup(); };
+  let fileFor = "";
+  $("songload").onclick = (e) => { e.stopPropagation(); menu(""); fileFor = "song"; $("songfile").value = ""; $("songfile").click(); };
+  $("songload").addEventListener("click", () => { $("songfile").multiple = false; });
+  $("restore").onclick = (e) => { e.stopPropagation(); menu(""); fileFor = "restore"; $("songfile").multiple = true; $("songfile").value = ""; $("songfile").click(); };
+  $("songfile").onchange = async () => {
+    const list = [...$("songfile").files];
+    if (!list.length) return;
+    try {
+      if (fileFor !== "restore") { songLoad(new Uint8Array(await list[0].arrayBuffer())); return; }
+      let f = {};                                // a zip, or the backup's files themselves (a Mac may unpack it)
+      for (const file of list) {
+        const b = new Uint8Array(await file.arrayBuffer());
+        if (b[0] === 0x50 && b[1] === 0x4B) Object.assign(f, await unzip(b)); else f[file.name] = b;
+      }
+      restore(f);
+    } catch (e) { note(e.message); }
+  };
   $("wav").onclick = (e) => { e.stopPropagation(); wavStart(); };
   $("wavpat").onclick = (e) => { e.stopPropagation(); wavPick(0); };
   $("wavsong").onclick = (e) => { e.stopPropagation(); wavPick(1); };
-  $("wavno").onclick = (e) => { e.stopPropagation(); body.classList.remove("wavask"); wavSong = null; note("No WAV"); };
-  $("kitsave").onclick = (e) => { e.stopPropagation(); kitSave(); };
-  $("kitload").onclick = (e) => { e.stopPropagation(); $("kitfile").value = ""; $("kitfile").click(); };
+  $("menuno").onclick = (e) => { e.stopPropagation(); menu(""); wavSong = null; };
+  $("kit").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("kit"); note("Kit of the pattern on screen: save it to a file, or load one into it"); } };
+  $("song").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("song"); note("Song: save it, load one, or back up / restore the whole library"); } };
+  $("kitsave").onclick = (e) => { e.stopPropagation(); menu(""); kitSave(); };
+  $("kitload").onclick = (e) => { e.stopPropagation(); menu(""); $("kitfile").value = ""; $("kitfile").click(); };
   $("kitfile").onchange = () => { const f = $("kitfile").files[0]; if (f) kitLoad(f); };
 
   const again = () => { if (midi) { wantAll = true; pickPorts(); } else connect(); };
   $("connect").onclick = again;
-  $("connect2").onclick = (e) => { e.stopPropagation(); again(); };
   $("full").onclick = (e) => {
     e.stopPropagation();
     const d = document, el = d.documentElement;
@@ -1149,15 +1301,7 @@ if (typeof document !== "undefined") {
   const onFull = () => body.classList.toggle("hide", isFull());
   document.addEventListener("fullscreenchange", onFull);
   document.addEventListener("webkitfullscreenchange", onFull);
-  function toggles() {
-    $("soft").setAttribute("aria-pressed", String(!body.classList.contains("soft")));
-  }
-  $("soft").onclick = (e) => {
-    e.stopPropagation(); body.classList.toggle("soft"); toggles();
-    try { localStorage.soft = body.classList.contains("soft") ? 1 : ""; } catch (x) {}
-  };
-  try { if (localStorage.soft) body.classList.add("soft"); } catch (e) {}
-  toggles();
+  try { delete localStorage.soft; } catch (e) {}   // (the PIXEL switch is gone: always sharp)
   // full screen: a real tap beside the picture (the picture itself takes touch) brings the bar or sends it away
   body.addEventListener("click", (e) => {
     if (!e.isTrusted || !isFull()) return;      // (not the kit file's download link, not outside full screen)

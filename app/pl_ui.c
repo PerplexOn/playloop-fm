@@ -1161,6 +1161,90 @@ static void kit_to_all(int src)
     ui_mark_dirty();
 }
 
+/* ---- songs from the viewer page (2.0.2) */
+static int xf_state, xf_len, xf_armed, xf_last;
+
+int ui_xfer_ask(int kind, int len)
+{
+    if (U.overlay == OV_ASK) return 0;           /* (another question is up) */
+    U.ask_kind = 4;
+    U.ask_arg = kind;
+    xf_len = len;
+    xf_state = 2;
+    if (kind == 1) {
+        pl_strncpy(U.ask_title, "LOAD SONG?", sizeof U.ask_title);
+        pl_strncpy(U.ask_a, "ENV: load it, unsaved goes", sizeof U.ask_a);
+        pl_strncpy(U.ask_b, "any other key: keep yours", sizeof U.ask_b);
+    } else {
+        pl_strncpy(U.ask_title, "RESTORE BACKUP?", sizeof U.ask_title);
+        pl_strncpy(U.ask_a, "ENV: all 16 songs replaced", sizeof U.ask_a);
+        pl_strncpy(U.ask_b, "any other key: keep them", sizeof U.ask_b);
+    }
+    U.overlay = OV_ASK;
+    U.overlay_until = now_ms + 20000u;
+    return 1;
+}
+int ui_xfer_state(void) { return xf_state; }
+
+static void xf_loaded(int lib)                   /* a song came in: as a library load does it */
+{
+    U.dirty = lib ? 0 : 1;
+    U.bg = 0;
+    kit_send_all();
+    mix_send();
+    Q.cur_slot = 0; Q.queued = -1;
+    Q.run_from = 0;
+    SET.lib_open = (uint8_t)lib;
+    undo_reset();
+    if (Q.playing) seq_start();
+    U.full_redraw = 1;
+}
+
+static void xf_answer(int yes)
+{
+    if (!yes) { xf_state = 0; toast(U.ask_arg == 1 ? "song kept" : "library kept"); return; }
+    if (U.ask_arg == 1) {
+        if (store_song_decode(store_snap_bytes(), xf_len) == 0) { xf_loaded(0); toast("song loaded"); xf_state = 1; }
+        else { song_new(); xf_loaded(0); toast("song unreadable"); xf_state = 0; }
+        store_upload_end();
+    } else {
+        xf_armed = 1; xf_last = 0; xf_state = 1;
+        toast("restoring...");
+    }
+}
+
+int ui_xfer_slot(int slot, int len)
+{
+    int ok;
+    if (!xf_armed || slot < 1 || slot > 16) return 0;
+    if (len <= 0) { int b, p; ok = !plat_slot_info(slot, &b, &p) || plat_delete_slot(slot) == 0; }
+    else {
+        ok = store_song_decode(store_snap_bytes(), len) == 0 && plat_save_slot(slot) == 0;
+        if (ok) xf_last = slot;
+    }
+    store_upload_end();
+    return ok;
+}
+int ui_xfer_user(int len)
+{
+    int ok;
+    if (!xf_armed) return 0;
+    ok = store_user_decode(store_snap_bytes(), len) == 0 && plat_save_user() == 0;
+    store_upload_end();
+    return ok;
+}
+void ui_xfer_done(void)
+{
+    char msg[32];
+    if (!xf_armed) return;
+    xf_armed = 0;
+    if (xf_last && plat_load_slot(xf_last) == 0) { store_autosave_is(xf_last); xf_loaded(xf_last); }
+    else { song_new(); xf_loaded(0); }
+    plat_set_palette(SET.palette, SET.invert);
+    g_fmt(msg, sizeof msg, "backup restored");
+    toast(msg);
+}
+
 static void song_ask_fill(void)
 {
     U.ask_kind = 2;
@@ -1275,6 +1359,16 @@ void ui_frame(const pl_input_t *in)
         U.full_redraw = 1;
         if ((bp >> B_ENV) & 1u) kit_to_all(U.ask_arg);
         else toast("kits kept");
+        for (i = 0; i < NBTN; i++) if ((bp >> i) & 1u) btn_used[i] = 1;
+        for (i = 0; i < NKEYS; i++) if ((kp >> i) & 1u) key_used[i] = 1;
+        bp = 0;
+        kp = 0;
+    }
+    if (U.overlay == OV_ASK && U.ask_kind == 4 && (bp || kp || now_ms > U.overlay_until)) {
+        U.ask_kind = 0;                               /* a song from the viewer page: ENV takes it */
+        U.overlay = OV_NONE;
+        U.full_redraw = 1;
+        xf_answer((int)((bp >> B_ENV) & 1u));
         for (i = 0; i < NBTN; i++) if ((bp >> i) & 1u) btn_used[i] = 1;
         for (i = 0; i < NKEYS; i++) if ((kp >> i) & 1u) key_used[i] = 1;
         bp = 0;

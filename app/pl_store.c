@@ -664,6 +664,8 @@ static struct {
     uint8_t rec[IREC];
 } BG;
 
+static int xfer_hold;                    /* the viewer page fills the blob: no autosave meanwhile */
+
 static void bg_cancel(void)
 {
     if (!BG.on) return;
@@ -678,6 +680,7 @@ int store_bg_start(void)
 {
     int len, need, sec, slot;
     if (BG.on) return 0;
+    if (xfer_hold) return 1;                     /* (the viewer page is filling the blob) */
     len = store_song_encode(blob, BLOB_MAX);
     if (len < 0) return -1;
     need = (len + (int)SEC - 1) / (int)SEC;
@@ -741,6 +744,23 @@ int store_bg_busy(void) { return BG.on; }
  * on its way already holds it there (the song of a moment ago); its length, else <0 */
 int store_snap(void) { return BG.on ? BG.len : store_song_encode(blob, BLOB_MAX); }
 const uint8_t *store_snap_bytes(void) { return blob; }
+
+/* songs to and from the viewer page (2.0.2): a library slot as it lies in flash (0: empty, <0 unreadable), the
+ * user sounds and settings, and the blob to write into (an upload: no autosave meanwhile) */
+static int read_slot(int slot);
+int store_slot_raw(int slot)
+{
+    int rc;
+    if (slot <= 0 || slot >= NSLOT) return -1;
+    if (!IDX.slot[slot].nsec) return 0;
+    bg_cancel();
+    rc = read_slot(slot);
+    return rc ? -1 : (int)IDX.slot[slot].len;
+}
+int store_user_raw(void) { bg_cancel(); return store_user_encode(blob, (int)(SEC - sizeof(rec_t))); }
+uint8_t *store_upload(void) { bg_cancel(); xfer_hold = 1; return blob; }
+void store_upload_end(void) { xfer_hold = 0; }
+int store_blob_max(void) { return BLOB_MAX; }
 
 /* while stopped and quiet: erase one sector the next background autosave can use; 1 erased one, 0 all set */
 int store_prep_step(void)

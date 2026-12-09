@@ -317,6 +317,11 @@ int store_song_encode(uint8_t *buf, int cap);
 int store_song_decode(const uint8_t *buf, int n);
 int store_snap(void);                    /* the song encoded for the viewer page: its length (<0: none) */
 const uint8_t *store_snap_bytes(void);
+int store_slot_raw(int slot);            /* library slot 1..16 into the blob as it lies: its length, 0 empty, <0 bad */
+int store_user_raw(void);                /* the user sounds and settings into the blob: its length */
+uint8_t *store_upload(void);             /* the blob to fill from the viewer page (no autosave until _end) */
+void store_upload_end(void);
+int store_blob_max(void);
 int store_user_encode(uint8_t *buf, int cap);
 int store_user_decode(const uint8_t *buf, int n);
 

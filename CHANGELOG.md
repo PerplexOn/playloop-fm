@@ -9,6 +9,11 @@ Newest first.
 - **WAV on the mirror page:** WAV in the bar renders the song in the browser with PlayLoop's own engine (no
   cable, faster than real time). PATTERNS: each pattern in use as its own seamless loop (tails of the loop
   before at its start; several as a zip). SONG: the chain once through, then 5 s to ring out. 24-bit, 44.1 kHz.
+- **Songs on the mirror page:** SONG > SAVE saves the song in work as a .plsong file, LOAD sends one back (the
+  FM-1 asks first: ENV loads it). BACKUP: all 16 library songs and the user sounds as one zip; RESTORE puts a
+  backup back (asks once on the FM-1, then the whole library is the backup's).
+- **Mirror bar:** KIT, SONG and WAV open their choices in the bar. PIXEL and RESET are gone (the picture is always
+  sharp; the page finds the FM-1 again by itself when it is plugged back in).
 - **Kits on the mirror page:** SAVE KIT saves the kit of the pattern on screen as a file, LOAD KIT puts one into
   it (notes kept; UNDO brings the old kit back). Kit files can be shared.
 - **Kit dice:** on SOUND, hold ENV: the whole kit of the pattern is rolled, wide: each of the 16 sounds takes

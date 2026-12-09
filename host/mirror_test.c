@@ -161,6 +161,24 @@ int main(int argc, char **argv)
         for (i = 1; i < n - 1u; i++) CHECK(m[i] < 0x80u);
         CHECK(mir_unpack7(back, m + 8, n - 9u, sizeof back) == sizeof raw && !memcmp(back, raw, sizeof raw));
     }
+    {   /* songs both ways (2.0.2): a library slot, the user sounds, a piece in, what it is; the answers */
+        uint8_t m[16];
+        uint32_t si = 0, dn = 0;
+        const uint8_t *d = 0;
+        static const uint8_t lr[] = {0x7D, 'F', 'K', 0x0B, 16}, l0[] = {0x7D, 'F', 'K', 0x0B, 0}, ur[] = {0x7D, 'F', 'K', 0x10};
+        static const uint8_t up[] = {0x7D, 'F', 'K', 0x0C, 0, 1, 0, 0x7F, 1, 2};
+        static const uint8_t cm[] = {0x7D, 'F', 'K', 0x0E, 3, 12, 1, 2, 0, 4, 5, 0}, c9[] = {0x7D, 'F', 'K', 0x0E, 9, 1, 0, 0, 0, 0, 0, 0};
+        CHECK(mir_kit_parse(lr, sizeof lr, &si, &d, &dn) == MIR_LIB_READ && si == 16u);
+        CHECK(mir_kit_parse(l0, sizeof l0, &si, &d, &dn) == MIR_KIT_NONE);
+        CHECK(mir_kit_parse(ur, sizeof ur, &si, &d, &dn) == MIR_USER_READ);
+        CHECK(mir_kit_parse(up, sizeof up, &si, &d, &dn) == MIR_UP && si == 128u && d == up + 7 && dn == 3u);
+        CHECK(mir_kit_parse(cm, sizeof cm, &si, &d, &dn) == MIR_COMMIT && (si & 15u) == 3u && (si >> 4) == 12u && d == cm + 6 && d[0] == 1u);
+        CHECK(mir_kit_parse(c9, sizeof c9, &si, &d, &dn) == MIR_KIT_NONE);
+        n = mir_xfer_reply(m, 0x0Du, 300u, 1u);
+        CHECK(n == 10u && m[4] == 0x0Du && (m[5] | m[6] << 7) == 300u && m[8] == 1u && m[9] == 0xF7u);
+        n = mir_xfer_reply(m, 0x0Fu, 1u, 2u);
+        CHECK(n == 8u && m[4] == 0x0Fu && m[5] == 1u && m[6] == 2u && m[7] == 0xF7u);
+    }
     if (out) fclose(out);
     printf(fails ? "mirror: %d failed\n" : "mirror: ok\n", fails);
     return fails != 0;

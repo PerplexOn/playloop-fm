@@ -144,6 +144,13 @@ void ui_grid_pad(int ch, int vel);       /* a track's sound, as its black key (R
 int ui_kit_out(int i, uint8_t *raw, int cap);   /* sound i (track * 4 + slot) of the pattern on screen, as bytes */
 int ui_kit_in(int i, const uint8_t *raw, int n);  /* 1: taken */
 void ui_kit_in_done(void);               /* the kit came in whole: play it */
+/* songs from the viewer page (2.0.2), the bytes in the store's blob. kind 1: this song in place of the one in work,
+ * 2: a backup over the whole library. Both ask on the screen first (ENV: yes); ui_xfer_state: 2 asking, 1 yes, 0 no */
+int ui_xfer_ask(int kind, int len);
+int ui_xfer_state(void);
+int ui_xfer_slot(int slot, int len);     /* restore, once said yes: library slot 1..16 is this song (len 0: empty) */
+int ui_xfer_user(int len);               /* restore: the user sounds and settings */
+void ui_xfer_done(void);                 /* restore: that was all */
 int ui_pattern_held(void);               /* PATTERNS: the pattern key held, -1 none */
 void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel);   /* a note from MIDI IN or a computer (SET.notes_ch) */
 extern uint8_t notes_last[3];            /* the last note in: note, velocity, track * 4 + sound + 1 (0: none yet) */

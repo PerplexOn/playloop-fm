@@ -157,7 +157,8 @@ static uint32_t mir_fast_rows(uint8_t *m, const uint8_t *canvas, uint32_t y, uin
  * packed 7 in 8 as the fast rows. */
 #define MIR_KIT_RAW 128u
 #define MIR_KIT_MSG (8u + MIR_KIT_RAW * 8u / 7u + 2u)
-enum { MIR_KIT_NONE, MIR_KIT_GET, MIR_KIT_PUT, MIR_KIT_DONE, MIR_SONG_SNAP, MIR_SONG_READ };
+enum { MIR_KIT_NONE, MIR_KIT_GET, MIR_KIT_PUT, MIR_KIT_DONE, MIR_SONG_SNAP, MIR_SONG_READ,
+       MIR_LIB_READ, MIR_USER_READ, MIR_UP, MIR_COMMIT };
 static uint32_t mir_pack7(uint8_t *m, const uint8_t *b, uint32_t n)   /* returns the bytes written */
 {
     uint32_t i, o = 0, hdr = 0, k = 0;
@@ -185,6 +186,25 @@ static uint32_t mir_unpack7(uint8_t *b, const uint8_t *m, uint32_t n, uint32_t m
  *                                                         the pattern on screen 0..15, mutes: bits 0..3, solo + 1 << 4
  *                    F0 7D 'F' 'K' 0A o0 o1 o2 <packed> F7 */
 #define MIR_SONG_CHUNK 128u
+/* Songs both ways (2.0.2): the same pieces read a library slot or the user sounds, and fill the blob back.
+ *   viewer -> FM-1   F0 7D 'F' 'K' 0B slot F7             library slot 1..16 as it lies (head 08: length 0 = empty)
+ *                    F0 7D 'F' 'K' 10 F7                  the user sounds and settings (head 08)
+ *                    F0 7D 'F' 'K' 0C o0 o1 o2 <packed> F7   these bytes at offset o (the upload)
+ *                    F0 7D 'F' 'K' 0E kind slot l0 l1 l2 s0 s1 s2 F7   the upload is whole (length l, sum s):
+ *                        kind 1 load it as the song in work (asks on the screen), 2 a restore begins (asks),
+ *                        3 it is library slot `slot` (l 0: empty), 4 it is the user sounds, 5 the restore is done
+ *   FM-1 -> viewer   F0 7D 'F' 'K' 0D o0 o1 o2 ok F7      a piece taken
+ *                    F0 7D 'F' 'K' 0F kind state F7       2 asking (an answer follows), 1 done / yes, 0 no */
+static uint32_t mir_xfer_reply(uint8_t *m, uint32_t what, uint32_t a, uint32_t b)   /* 0D: a offset, b ok; 0F: a kind, b state */
+{
+    uint32_t n = 0;
+    m[n++] = 0xF0u; m[n++] = 0x7Du; m[n++] = 'F'; m[n++] = 'K'; m[n++] = (uint8_t)what;
+    if (what == 0x0Du) { m[n++] = (uint8_t)(a & 127u); m[n++] = (uint8_t)((a >> 7) & 127u); m[n++] = (uint8_t)((a >> 14) & 127u); }
+    else m[n++] = (uint8_t)(a & 127u);
+    m[n++] = (uint8_t)(b & 127u);
+    m[n++] = 0xF7u;
+    return n;
+}
 static uint32_t mir_song_head(uint8_t *m, uint32_t len, uint32_t sum, uint32_t pattern, uint32_t mutes)
 {
     uint32_t n = 0;
@@ -214,6 +234,13 @@ static int mir_kit_parse(const uint8_t *p, uint32_t n, uint32_t *i, const uint8_
     if (p[3] == 5u && n == 4u) return MIR_KIT_DONE;
     if (p[3] == 7u && n == 4u) return MIR_SONG_SNAP;
     if (p[3] == 9u && n == 7u) { *i = (uint32_t)p[4] | ((uint32_t)p[5] << 7) | ((uint32_t)p[6] << 14); return MIR_SONG_READ; }
+    if (p[3] == 0x0Bu && n == 5u && p[4] >= 1u && p[4] <= 16u) { *i = p[4]; return MIR_LIB_READ; }
+    if (p[3] == 0x10u && n == 4u) return MIR_USER_READ;
+    if (p[3] == 0x0Cu && n >= 7u) {
+        *i = (uint32_t)p[4] | ((uint32_t)p[5] << 7) | ((uint32_t)p[6] << 14); *data = p + 7; *dn = n - 7u;
+        return MIR_UP;
+    }
+    if (p[3] == 0x0Eu && n == 12u && p[4] >= 1u && p[4] <= 5u) { *i = p[4] | (uint32_t)p[5] << 4; *data = p + 6; *dn = 6u; return MIR_COMMIT; }
     return MIR_KIT_NONE;
 }
 static uint32_t mir_kit_sound(uint8_t *m, uint32_t i, uint32_t pattern, const uint8_t *raw, uint32_t rn)

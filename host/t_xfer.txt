@@ -1,0 +1,43 @@
+# Songs to and from the viewer page (2.0.2): a song file loads in place of the song in work once ENV says yes;
+# a backup restore asks once, then writes the library slot by slot and the user sounds
+wait 4600
+tap ARP
+tap ARP 900
+kits
+songout /tmp/x_a.bin
+tap SAVE
+tap SAVE
+lib
+libout 1 /tmp/x_l1.bin
+libout 2 /tmp/x_l2.bin
+userout /tmp/x_u.bin
+echo --- another roll; the file back: asked, ENV loads it (the kit as before the roll)
+tap ARP 900
+kits
+songin /tmp/x_a.bin
+xstate
+tap ENV
+xstate
+kits
+stat
+echo --- asked again: another key keeps the song
+tap ARP 900
+kits
+songin /tmp/x_a.bin
+tap OCT+
+xstate
+kits
+echo --- a restore slot before the question: refused
+libput 4 /tmp/x_l1.bin
+echo --- restore: asked, ENV; slot 1 empty, slot 4 the song, the user sounds; done: slot 4 opens
+xarm
+xstate
+tap ENV
+xstate
+libput 1 -
+libput 4 /tmp/x_l1.bin
+userput /tmp/x_u.bin
+xdone
+lib
+kits
+stat

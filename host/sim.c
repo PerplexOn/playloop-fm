@@ -391,6 +391,35 @@ int main(int argc, char **argv)
             if (f) fclose(f);
             printf("songout: %d bytes\n", len);
         }
+        else if (!strcmp(cmd, "songin") || !strcmp(cmd, "libput") || !strcmp(cmd, "userput")) {
+            /* the viewer page's upload: songin FILE (asks to load it), libput N FILE (restore: slot N, "-" empty),
+             * userput FILE (restore: user sounds) */
+            const char *fn = cmd[0] == 'l' ? b : a;
+            uint8_t *bl = store_upload();
+            int len = 0, r;
+            FILE *f = strcmp(fn, "-") ? fopen(fn, "rb") : 0;
+            if (f) { len = (int)fread(bl, 1, (size_t)store_blob_max(), f); fclose(f); }
+            if (cmd[0] == 's') r = ui_xfer_ask(1, len);
+            else if (cmd[0] == 'l') r = ui_xfer_slot(atoi(a), len);
+            else r = ui_xfer_user(len);
+            printf("%s: %d bytes, %d\n", cmd, len, r);
+        }
+        else if (!strcmp(cmd, "libout") || !strcmp(cmd, "userout")) {   /* libout N FILE: a slot as it lies; userout FILE */
+            int len = cmd[0] == 'l' ? store_slot_raw(atoi(a)) : store_user_raw();
+            FILE *f = fopen(cmd[0] == 'l' ? b : a, "wb");
+            if (f && len > 0) fwrite(store_snap_bytes(), 1, (size_t)len, f);
+            if (f) fclose(f);
+            printf("%s: %d bytes\n", cmd, len);
+        }
+        else if (!strcmp(cmd, "xarm")) printf("xarm: %d\n", ui_xfer_ask(2, 0));
+        else if (!strcmp(cmd, "xstate")) printf("xstate: %d\n", ui_xfer_state());
+        else if (!strcmp(cmd, "loadslot")) printf("loadslot: %d\n", plat_load_slot(atoi(a)));
+        else if (!strcmp(cmd, "xdone")) { ui_xfer_done(); printf("xdone\n"); }
+        else if (!strcmp(cmd, "lib")) {     /* the library: each slot's tempo and patterns, or - */
+            int k, bp, pt; printf("lib");
+            for (k = 1; k <= 16; k++) { if (plat_slot_info(k, &bp, &pt)) printf(" %d:%d/%d", k, bp, pt); else printf(" %d:-", k); }
+            printf("\n");
+        }
         else if (!strcmp(cmd, "kitsave") || !strcmp(cmd, "kitload")) {   /* the viewer page's kit file, as bytes */
             static uint8_t kb[16][128];
             static int kn[16];

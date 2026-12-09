@@ -368,7 +368,8 @@ static int mir_put(const uint8_t *b, uint32_t n)   /* a whole frame into the rin
 
 static mir_fingers_t fingers;                  /* the viewer's fingers on the screen (fm1_mirror.h), and when it said so */
 static uint32_t touch_at;
-static int snap_len PL_POOL;                       /* the song for a WAV: its length (fm1_mirror.h) */
+static int snap_len PL_POOL;
+static uint8_t xfer_wait PL_POOL;                  /* a question about a song from the viewer is up: its kind */                       /* the song for a WAV: its length (fm1_mirror.h) */
 static int32_t touch_up;                       /* their way up since the last frame, in pixels */
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {
@@ -404,6 +405,41 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
                 for (j = 0; j < NTRK; j++) if (CH[j].mute) mu |= 1 << j;
                 if (Q.solo >= 0 && Q.solo < NTRK) mu |= (Q.solo + 1) << 4;
                 (void)mir_put(mir_msg, mir_song_head(mir_msg, (uint32_t)len, sum & 0x1FFFFFu, (uint32_t)Q.cur_slot, (uint32_t)mu));
+            } else if (k == MIR_LIB_READ || k == MIR_USER_READ) {   /* a library slot, the user sounds: to read */
+                int len = k == MIR_LIB_READ ? store_slot_raw((int)ki) : store_user_raw(), j;
+                uint32_t sum = 0;
+                const uint8_t *b = store_snap_bytes();
+                ota_frame_done();
+                if (len < 0) len = 0;
+                snap_len = len;
+                for (j = 0; j < len; j++) sum += b[j];
+                (void)mir_put(mir_msg, mir_song_head(mir_msg, (uint32_t)len, sum & 0x1FFFFFu, ki, 0u));
+            } else if (k == MIR_UP) {             /* a piece of a song coming in */
+                uint8_t *b = store_upload();
+                uint32_t room = (uint32_t)store_blob_max(), got;
+                int ok = ki < room;
+                if (ok) { got = mir_unpack7(b + ki, d, dn, room - ki); ok = got > 0u; }
+                ota_frame_done();
+                (void)mir_put(mir_msg, mir_xfer_reply(mir_msg, 0x0Du, ki, (uint32_t)ok));
+            } else if (k == MIR_COMMIT) {         /* it came in whole: what it is */
+                uint32_t kind = ki & 15u, slot = ki >> 4, len = d[0] | (uint32_t)d[1] << 7 | (uint32_t)d[2] << 14;
+                uint32_t want = d[3] | (uint32_t)d[4] << 7 | (uint32_t)d[5] << 14, sum = 0, j;
+                const uint8_t *b = store_snap_bytes();
+                int st = 0;
+                ota_frame_done();
+                if (len > (uint32_t)store_blob_max()) len = 0;
+                for (j = 0; j < len; j++) sum += b[j];
+                if ((sum & 0x1FFFFFu) != want) { store_upload_end(); st = 0; }   /* (spoilt on the way) */
+                else if (xfer_wait == kind && kind <= 2u) st = 2;
+                else if (kind == 1u || kind == 2u) {
+                    st = ui_xfer_ask((int)kind, (int)len) ? 2 : 0;
+                    if (st) xfer_wait = (uint8_t)kind;
+                }
+                else if (kind == 3u) st = ui_xfer_slot((int)slot, (int)len);
+                else if (kind == 4u) st = ui_xfer_user((int)len);
+                else { ui_xfer_done(); st = 1; }
+                if (!st && kind <= 2u) store_upload_end();
+                (void)mir_put(mir_msg, mir_xfer_reply(mir_msg, 0x0Fu, kind, (uint32_t)st));
             } else if (k == MIR_SONG_READ) {      /* a piece of it */
                 int len = snap_len;
                 uint32_t bn = ki < (uint32_t)len ? (uint32_t)len - ki : 0u;
@@ -495,6 +531,8 @@ static void mir_fast_pump(void)
 static void mir_pump(uint32_t m)             /* a few changed rows per pass */
 {
     uint32_t k;
+    if (xfer_wait && ui_xfer_state() != 2 &&     /* the question on the screen was answered: tell the viewer */
+        mir_put(mir_msg, mir_xfer_reply(mir_msg, 0x0Fu, xfer_wait, (uint32_t)ui_xfer_state()))) xfer_wait = 0;
     if (!mir_on) return;
     if (!usb.config || m - mir_seen > MIR_HOLD_MS) {
         mir_on = 0;
