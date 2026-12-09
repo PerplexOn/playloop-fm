@@ -460,7 +460,8 @@ static void kit_roll(void)
     ui_mark_dirty();
 }
 
-void ui_grid_kitdice(void) { kit_roll(); }   /* the Launchpad's red button: the same */
+void ui_grid_kitdice(void) { kit_roll(); }      /* the Launchpad's red button: the same */
+void ui_grid_undo(int redo) { do_undo(redo); }   /* the Launchpad's arrows: undo, redo */
 
 static void dice(void)
 {

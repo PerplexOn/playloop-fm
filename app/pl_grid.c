@@ -11,7 +11,7 @@
  *   row 2  [ punch-in 9-12     ]                      [   ...     ]
  *   row 1  [ punch-in 13-16    ]                      [morph 0 %  ]
  *   top row: the first button plays / stops, the second arms REC, Session (the fifth) shows the patterns,
- *   Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it back).
+ *   the arrows left and right (third and fourth) undo and redo, Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it back).
  *
  * Patterns view (Session, again: back to the steps): the steps' 4 x 4 are the 16 patterns, orange against the yellow
  * punch-ins below: the one playing bright, the one queued for the bar line blinking white, patterns with notes
@@ -34,6 +34,10 @@
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
 #define LP_PATS 95                           /* Session: the patterns view */
+#define LP_UNDO 93                           /* left and right arrows: undo, redo (light blue) */
+#define LP_REDO 94
+#define UNDO_RGB 0x103A7Fu
+static uint8_t lp_undo_flash[2];             /* frames each flashes white after a press */
 #define LP_KIT 96                            /* Drums: the kit rolled wide (red) */
 static uint8_t lp_kit_flash;                 /* frames the kit button flashes white after a roll */
 static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
@@ -278,6 +282,8 @@ static void compose(void)
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
     lp_want[LP_PATS] = lp_pats ? PAT_RGB : dim(PAT_RGB, 1, 10);
     lp_want[LP_KIT] = lp_kit_flash ? WHITE : rgb(100, 0, 6);
+    lp_want[LP_UNDO] = lp_undo_flash[0] ? WHITE : dim(UNDO_RGB, 1, 2);
+    lp_want[LP_REDO] = lp_undo_flash[1] ? WHITE : dim(UNDO_RGB, 1, 2);
 }
 
 /* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
@@ -441,6 +447,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
     if (d1 == LP_REC && on) ui_grid_rec();
     if (d1 == LP_PATS && on) lp_pats ^= 1;
     if (d1 == LP_KIT && on) { ui_grid_kitdice(); lp_kit_flash = 4; }
+    if ((d1 == LP_UNDO || d1 == LP_REDO) && on) { ui_grid_undo(d1 == LP_REDO); lp_undo_flash[d1 == LP_REDO] = 4; }
 }
 
 void grid_pump(void)
@@ -483,6 +490,8 @@ void grid_pump(void)
         if (cc != cols) { cols = cc; pl_memset(lp_led, 0xFF, sizeof lp_led); }
         for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
         if (lp_kit_flash) lp_kit_flash--;
+        for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
+    for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
         compose();
         room = plat_grid_room() - 4;
         for (i = 11; i <= 99 && room > 0 && sent < 24; i++) {
@@ -516,6 +525,7 @@ void grid_pump(void)
     }
     for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
     if (lp_kit_flash) lp_kit_flash--;
+    for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
     compose();
     room = plat_grid_room() - 4;
     for (;;) {

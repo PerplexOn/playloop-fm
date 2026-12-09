@@ -4,6 +4,8 @@ Newest first.
 
 ## Next
 
+- **Undo and redo on the Launchpad:** the left and right arrows (blue, flashing white when pressed), the same
+  steps as the FM-1's UNDO. On a monome 128: the fifth and sixth pads of the right half.
 - **Kit dice on the Launchpad:** the red Drums button rolls the whole kit of the pattern wide, as holding ENV
   on SOUND (the notes stay; UNDO brings the old kit back). It flashes white when it rolls. On a monome 128: the
   fourth pad of the right half.

@@ -156,6 +156,7 @@ int ui_pattern_held(void);               /* PATTERNS: the pattern key held, -1 n
 void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel);   /* a note from MIDI IN or a computer (SET.notes_ch) */
 extern uint8_t notes_last[3];            /* the last note in: note, velocity, track * 4 + sound + 1 (0: none yet) */
 void ui_grid_padmode(void);              /* pad controller: toggle punch-ins / finger drumming */
+void ui_grid_undo(int redo);             /* undo (0) or redo (1), as the FM-1's UNDO */
 void ui_grid_kitdice(void);              /* the whole kit rolled wide, as ENV held on SOUND */
 void ui_grid_rec(void);                  /* REC on / off, as the FM-1's REC */
 const uint8_t *ui_fx_pixels(void);       /* a punch-in's scene now, 24 x 24 (1 lit), or 0 (pl_draw.c) */

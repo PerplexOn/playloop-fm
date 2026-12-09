@@ -1,0 +1,25 @@
+# Launchpad (2.2): the left / right arrows undo and redo (here: a kit dice)
+wait 4600
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 3
+wait 300
+tap HOME
+wait 300
+kits
+lp 96 1
+lp 96 0
+wait 200
+kits
+lp 93 1
+lp 93 0
+wait 200
+kits
+lp 94 1
+wait 50
+lpshot undo1
+lp 94 0
+wait 200
+kits
