@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 echo --- after boot (demo pattern, playing)
 stat
 steps 0

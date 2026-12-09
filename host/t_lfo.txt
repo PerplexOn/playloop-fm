@@ -1,6 +1,6 @@
 # LFO page (1.5): LFO twice; the one for all tracks until K S H P picks one; targets on the notes, on an effect
 # that sweeps the mix and one that switches; the header mark; the page map; saved with the song
-wait 3600
+wait 4600
 tap LFO
 tap LFO
 stat

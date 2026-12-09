@@ -1,6 +1,6 @@
 # The humanize dice: a held track key + ARP. Notes stay; volume, pitch, delay, pan move a little.
 # Taps in a row get stronger and start from the track as it was; one undo brings it all back.
-wait 3600
+wait 4600
 echo --- on the STEP page: a few notes on K, and a length of 12 set just before (its undo run must stay apart)
 tap HOME
 wait 100

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * PlayLoop FM: the boot sequence, 3 s, ink on paper inverted (white on black), as on the Playdate.
+ * PlayLoop FM: the boot sequence, 4 s, ink on paper inverted (white on black), as on the Playdate.
  * Sixteen wireframe cubes swirl in from depth and land as the cells of a 4 x 4 grid; on the FM-1
  * each landing lights its white key, the playhead then runs the groove over the keys and plays a
  * little pentatonic run, then on the downbeat (kick and clap) the wordmark appears letter by letter,
@@ -8,8 +8,8 @@
 #include "pl_gfx.h"
 #include "pl_port.h"
 
-#define T_REVEAL 128.0f                  /* in 20 ms units: 2.56 s, the app shows through */
-#define T_END 150.0f                     /* 3.0 s */
+#define T_REVEAL 178.0f                  /* in 20 ms units: 3.56 s, the app shows through (2.0.2: the finished logo stands 1 s) */
+#define T_END 200.0f                     /* 4.0 s */
 #define T_CUBES 4.0f
 #define FLY 30.0f
 #define T_GROOVE 52.0f

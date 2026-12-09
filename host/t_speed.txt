@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 tap GLO
 wait 100
 tap GLO

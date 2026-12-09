@@ -1,6 +1,6 @@
 # Kit to all patterns and the kit dice (2.0.2): PATTERNS, hold a pattern + ENV asks; ENV again gives its kit to all
 # any other key keeps the kits
-wait 3600
+wait 4600
 tap K
 tap w1
 tap ENV

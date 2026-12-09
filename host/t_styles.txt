@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 tap ARP
 turn K1 9
 tap ARP 900

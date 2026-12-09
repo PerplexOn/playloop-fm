@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 mono 16
 tap GLO
 wait 100

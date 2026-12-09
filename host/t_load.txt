@@ -1,5 +1,5 @@
 flash load out/f2.bin
-wait 3600
+wait 4600
 tap PLAY
 tap K
 down CLEAR

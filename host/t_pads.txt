@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 model 3
 tap GLO
 wait 100

@@ -1,6 +1,6 @@
 # Notes in (2.0.1): MIDI notes on the set channel (default 10) play the tracks; GM drum notes to their track and
 # sound, others note % 16; other channels and note-offs do nothing; REC on: recorded; SETUP, K held + KNOB 4: channel
-wait 3600
+wait 4600
 echo --- channel 10 (99): kick 36, snare 38, closed hat 42, tom 45, note 61 (61 % 16 = 13: P2)
 note 99 36 100
 note 99 38 64

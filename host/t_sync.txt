@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 echo --- leader: the MIDI clock out (120 bpm, 2 s)
 midiclk
 wait 2000

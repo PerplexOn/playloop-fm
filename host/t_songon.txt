@@ -1,4 +1,4 @@
-wait 3600
+wait 4600
 tap SEQ
 tap SEQ
 tap w1
