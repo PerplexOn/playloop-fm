@@ -95,7 +95,7 @@ const char *page_again(int p)
 {
     switch (p) {
     case PG_TRACK: return "HOME again: Steps";
-    case PG_SOUND: return "ENV again: roll dice";
+    case PG_SOUND: return "ENV: dice, hold: kit";
     case PG_SYNTH: return "EDIT again: next row";
     case PG_RANDOM: return "ARP again: roll";
     case PG_MIX: return "GLO again: Setup";
@@ -435,6 +435,19 @@ static void roll(int all)
         for (s = 0; s < STEPS; s++) U.pop[s] = -(((s % 4) + s / 4) * 2) / 2 - (s / 4);
     }
     U.rolled_at = now_ms;
+    toast(msg);
+    ui_mark_dirty();
+}
+
+/* ENV held on SOUND (2.0.2): the whole kit of this pattern rolled, from the style on RANDOM (all four tracks,
+ * their four sounds each, tuned and shaped as the style likes). The notes stay. One undo step. */
+static void kit_roll(void)
+{
+    char msg[32];
+    undo_touch(U_RANDOM, Q.cur_slot, 0);
+    rnd_kit(-1);
+    U.rolled_at = now_ms;
+    g_fmt(msg, sizeof msg, "kit rolled: %s", style_name(SET.rnd_style));
     toast(msg);
     ui_mark_dirty();
 }
@@ -1003,8 +1016,8 @@ static void button_down(int b)
             btn_used[B_ENV] = 1;
             kit_ask_all(ui_pattern_held());
         }
-        else if (U.page == PG_SOUND) dice();               /* again: roll the dice on this sound */
-        else go_page(PG_SOUND);
+        else if (U.page == PG_SOUND) {}              /* again: on release the dice on this sound, held the kit */
+        else { go_page(PG_SOUND); btn_used[B_ENV] = 1; }
         break;
     case B_EDIT:
         if (U.page == PG_SYNTH) { U.sub = (U.sub + 1) % 5; U.full_redraw = 1; }
@@ -1128,6 +1141,7 @@ static void button_up(int b, uint32_t held)
     if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(U.page == PG_STEP ? PG_TRACK : PG_STEP);   /* again: TRACKS */
     if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
+    if (b == B_ENV && U.page == PG_SOUND && !btn_used[B_ENV]) dice();
     if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
         int p = U.page + (b == B_OCTUP ? 1 : -1);
         go_page((p + NPAGES) % NPAGES);
@@ -1258,6 +1272,10 @@ void ui_frame(const pl_input_t *in)
         song_ask_fill();
     }
     /* ARP held on RANDOM: everything + kit */
+    if (((in->buttons >> B_ENV) & 1u) && U.page == PG_SOUND && !btn_used[B_ENV] && U.ask_kind == 0 && now_ms - btn_at[B_ENV] >= HOLD_MS) {
+        btn_used[B_ENV] = 1;                         /* ENV held on SOUND: the whole kit */
+        kit_roll();
+    }
     if (((in->buttons >> B_ARP) & 1u) && U.page == PG_RANDOM && !btn_used[B_ARP] && now_ms - btn_at[B_ARP] >= HOLD_MS) {
         btn_used[B_ARP] = 1;
         roll(1);

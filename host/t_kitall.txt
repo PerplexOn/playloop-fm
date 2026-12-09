@@ -1,4 +1,4 @@
-# Kit to all patterns (2.0.2): PATTERNS, hold a pattern + ENV asks; ENV again gives its kit to all 16, notes kept;
+# Kit to all patterns and the kit dice (2.0.2): PATTERNS, hold a pattern + ENV asks; ENV again gives its kit to all
 # any other key keeps the kits
 wait 3600
 tap K
@@ -28,3 +28,15 @@ up w3
 kits
 tap HOME
 stepv
+echo --- SOUND, ENV held: the whole kit of 01 rolled (the other patterns keep theirs); UNDO: back
+tap ENV
+down ENV
+wait 700
+up ENV
+stat
+kits
+tap UNDO
+kits
+echo --- ENV tapped on SOUND: one sound rolled (on release)
+tap ENV
+stat

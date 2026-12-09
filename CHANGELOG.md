@@ -6,6 +6,9 @@ Newest first.
 
 - **A kit to every pattern** (as on the Perkons): on PATTERNS, hold a pattern and press ENV; ENV again gives its
   kit to all 16 patterns. The notes stay. Any other key keeps the kits (no undo for this one, hence the question).
+- **Kit dice:** on SOUND, hold ENV: the whole kit of the pattern is rolled (all four tracks, four sounds each, in
+  the style set on Random). The notes stay; UNDO brings the old kit back. A tap on ENV still rolls one sound
+  (now on release).
 - **Header:** the page pips no longer run into the LFO and evolve marks.
 
 ## 2.0.1
