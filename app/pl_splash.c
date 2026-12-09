@@ -2,8 +2,8 @@
  * PlayLoop FM: the boot sequence, 3 s, ink on paper inverted (white on black), as on the Playdate.
  * Sixteen wireframe cubes swirl in from depth and land as the cells of a 4 x 4 grid; on the FM-1
  * each landing lights its white key, the playhead then runs the groove over the keys and plays a
- * little pentatonic run, the grid flips on the downbeat (kick and clap) and the wordmark appears
- * letter by letter. Reveal: six bands slide off sideways. Any key skips. */
+ * little pentatonic run, then on the downbeat (kick and clap) the wordmark appears letter by letter,
+ * a small raised FM after it, the two lines under it spaced to its width. Reveal: six bands slide off sideways. Any key skips. */
 #include "pl_ui.h"
 #include "pl_gfx.h"
 #include "pl_port.h"
@@ -103,7 +103,7 @@ static void reg_mark(int x, int y, int r)
 
 static void draw_frame(void)
 {
-    static const char *WORD = "PLAYLOOP", *TAG = "DRUM MACHINE\nFOR THE FM-1";   /* two lines: inside the wordmark's width */
+    static const char *WORD = "PLAYLOOP", *TAG = "DRUM MACHINE\nFOR THE FM-1";   /* two lines of 12: the wordmark's width */
     int i, step = f >= T_GROOVE ? (int)((f - T_GROOVE) / 2.0f) : -1;
     float m;
     if (step > 15) step = 15;
@@ -130,7 +130,6 @@ static void draw_frame(void)
         g_fill(x - 4, y - 4, 6, 2, C_PAPER); g_fill(x - 4, y - 4, 2, 6, C_PAPER);
         g_fill(x + w - 2, y + w + 2, 6, 2, C_PAPER); g_fill(x + w + 2, y + w - 2, 2, 6, C_PAPER);
     }
-    if (f >= T_HIT && f < T_HIT + 4) g_fill(GX0 - 8, GY0 - 8, 4 * CP + 10, 4 * CP + 8, C_XOR);   /* the downbeat */
     if (f >= T_HIT + 4) {                          /* the wordmark, letter by letter */
         int ws = 4, wx = (GW - (8 * 4 - 1) * ws) / 2, wy = 140;
         for (i = 0; i < 8; i++) {
@@ -144,15 +143,20 @@ static void draw_frame(void)
             int lw = (int)((8 * 4 - 1) * ws * expo_out(phase(T_HIT + 18, T_HIT + 32)) + 0.5f);
             if (lw > 0) g_fill(wx, wy + 5 * ws + 7, lw, 1, C_PAPER);
         }
-        {
-            int n = (int)((f - (T_HIT + 20)) / 0.6f), len = (int)pl_strlen(TAG);
-            if (n > 0) {
-                char t[32];
-                char *nl;
-                pl_strncpy(t, TAG, (size_t)(n < len ? n + 1 : len + 1));
-                for (nl = t; *nl && *nl != '\n'; nl++) {}
-                if (*nl) { *nl = 0; g_caps(nl + 1, wx, wy + 5 * ws + 28, 2, C_PAPER); }
-                g_caps(t, wx, wy + 5 * ws + 14, 2, C_PAPER);
+        {   /* a small FM, raised, after the wordmark (2.0.2) */
+            float t = phase(T_HIT + 20, T_HIT + 26);
+            if (t > 0.0f) g_caps("FM", wx + (8 * 4 - 1) * ws + 4, wy + (int)((1.0f - expo_out(t)) * 3.0f + 0.5f), 2, C_PAPER);
+        }
+        {   /* the two lines typed out, spaced to the wordmark's width (2.0.2) */
+            int n = (int)((f - (T_HIT + 20)) / 0.6f), k = 0, line = 0, col = 0, w = (8 * 4 - 1) * ws;
+            const char *c;
+            for (c = TAG; *c && k < n; c++, k++) {
+                if (*c == '\n') { line++; col = 0; continue; }
+                {
+                    char ch[2] = {*c, 0};
+                    g_caps(ch, wx + (col * (w - 6) * 2 + 11) / 22, wy + 5 * ws + 14 + line * 14, 2, C_PAPER);   /* 12 a line */
+                }
+                col++;
             }
         }
     }
