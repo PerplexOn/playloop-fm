@@ -70,6 +70,7 @@
     image-rendering: pixelated; image-rendering: crisp-edges; display: none; touch-action: manipulation; }
   body.live #screen { display: block; }
   body.touch #screen { touch-action: none; -webkit-touch-callout: none; }
+  body:not(.touch) #bar .kit { display: none; }       /* kits: PlayLoop FM only */
   body.soft #screen { image-rendering: auto; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -335,6 +336,10 @@
       iPhone open it in the <b>MIDIWeb Browser</b> app; on a computer use Chrome or Edge. Plug in the FM-1, press
       <b>Connect</b> and allow MIDI with SysEx. The mirrored screen is a touchscreen: touch a cell to press its
       key, slide up or down on a held punch-in to set its amount. Tap beside the picture to hide the bar.</p>
+    <p><b>Kits:</b> in the bar, <b>SAVE KIT</b> saves the kit of the pattern on screen (all 16 sounds and their
+      tune, decay, tone and morph target) as a file on your computer or iPad. <b>LOAD KIT</b> puts a saved kit into
+      the pattern on screen; its notes stay, and <kbd>UNDO</kbd> on the FM-1 brings back the kit it had. Share kit
+      files with other PlayLoop FM users.</p>
   </section>
 
   <section>
@@ -356,6 +361,9 @@
   <button id="soft" aria-pressed="true" aria-label="Sharp or soft pixels"></button>
   <button id="full" aria-label="Fullscreen"></button>
   <button id="connect2" aria-label="Reconnect"></button>
+  <button id="kitsave" class="kit" aria-label="Save the kit to a file"></button>
+  <button id="kitload" class="kit" aria-label="Load a kit from a file"></button>
+  <input id="kitfile" type="file" accept=".json,application/json" hidden>
 </div>
 <script>
 "use strict";
@@ -632,6 +640,7 @@ if (typeof document !== "undefined") {
     setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
     const u = innerWidth < 520 ? 2 : 3;
     pixCaps($("soft"), "PIXEL", u); pixCaps($("full"), "FULL", u); pixCaps($("connect2"), "RESET", u);
+    pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
 
@@ -722,6 +731,9 @@ if (typeof document !== "undefined") {
       setHint(inMsgs ? "Connected to " + dev + ". The picture is coming." :
         "Connected to " + dev + ". Waiting for the FM-1.\nInputs: " + ([...midi.inputs.values()].map((p) => p.name).join(", ") || "none"));
       running(true);
+    } else if (kitNote && performance.now() - kitNoteAt < 6000) {
+      setStatus(kitNote);
+      running(false);
     } else {
       setStatus((firmware || dev) + (mode === "slow" ? ", slow format" : mode === "cells" ? ", colour cells" : "") +
         (live ? ", " + fps + " fps" : ", no picture"));
@@ -730,6 +742,7 @@ if (typeof document !== "undefined") {
   }
 
   const feed = splitter((m) => {
+    if (m[1] === 0x7D && m[2] === 0x46 && m[3] === 0x4B) { kitReply(m); return; }   // F0 7D 'F' 'K': kits
     if (mode === "auto" || mode === "cells") {
       const c = applyCells(cs, m);
       if (c) {
@@ -858,6 +871,100 @@ if (typeof document !== "undefined") {
     helloTimer = setInterval(hello, 1000);
     try { await navigator.wakeLock?.request("screen"); } catch (e) {}
   }
+
+  // --- kits (PlayLoop FM 2.0.2): the kit of the pattern on screen to a file and back, a sound at a time
+  // (F0 7D 'F' 'K'; the FM-1 takes one message at a time, so each waits for its answer)
+  let kitNote = "", kitNoteAt = 0, kitWait = null, kitBusy = false;
+  function note(s) { kitNote = s; kitNoteAt = performance.now(); status(); }
+  function kitReply(m) { if (kitWait && kitWait(m)) kitWait = null; }   // (a waiter takes only its own kind)
+  function ask(msg, what) {                      // send, wait for the answer of that kind; again twice if none
+    return new Promise((ok, no) => {
+      let tries = 0, timer = 0;
+      const go = () => {
+        if (++tries > 3) { kitWait = null; no(new Error("The FM-1 did not answer.")); return; }
+        kitWait = (m) => { if (m[4] !== what) return false; clearTimeout(timer); ok(m); return true; };
+        send(msg);
+        timer = setTimeout(go, 700);
+      };
+      go();
+    });
+  }
+  function pack7(b) {
+    const o = [];
+    for (let i = 0; i < b.length; i += 7) {
+      let h = 0; const part = b.slice(i, i + 7);
+      part.forEach((v, k) => { h |= (v >> 7) << k; });
+      o.push(h, ...part.map((v) => v & 127));
+    }
+    return o;
+  }
+  function unpack7(m) {
+    const o = [];
+    for (let i = 0; i < m.length;) { const h = m[i++]; for (let k = 0; k < 7 && i < m.length; k++) o.push(m[i++] | ((h >> k) & 1) << 7); }
+    return o;
+  }
+  const TRK = "KSHP";
+  function soundOf(raw, i) {                     // bytes -> { track, slot, name, params, tune, decay, tone, morphTo }
+    const n = raw[0], dv = new DataView(Uint8Array.from(raw).buffer);
+    const name = String.fromCharCode(...raw.slice(1, 13).filter((c) => c)).trim();
+    const params = []; for (let k = 0; k < n; k++) params.push(dv.getFloat32(13 + 4 * k, true));   // (exact: back to the same bits)
+    const s8 = (v) => (v << 24) >> 24, at = 13 + 4 * n;
+    return { track: TRK[i >> 2], slot: (i & 3) + 1, name, params, tune: s8(raw[at]), decay: s8(raw[at + 1]),
+             tone: s8(raw[at + 2]), morphTo: (raw[at + 3] & 3) + 1 };
+  }
+  function rawOf(s, n) {
+    if (!Array.isArray(s.params) || s.params.length !== n) throw new Error("This kit is for another PlayLoop FM version.");
+    const b = new Uint8Array(1 + 12 + 4 * n + 4), dv = new DataView(b.buffer);
+    b[0] = n;
+    String(s.name || "").slice(0, 11).split("").forEach((c, k) => { b[1 + k] = c.charCodeAt(0) & 127; });
+    s.params.forEach((v, k) => dv.setFloat32(13 + 4 * k, +v, true));
+    const at = 13 + 4 * n;
+    b[at] = (s.tune | 0) & 255; b[at + 1] = (s.decay | 0) & 255; b[at + 2] = (s.tone | 0) & 255; b[at + 3] = ((s.morphTo | 0) - 1) & 3;
+    return [...b];
+  }
+  async function kitSave() {
+    if (kitBusy || !outs.length) return;
+    kitBusy = true;
+    try {
+      const sounds = []; let pattern = 0;
+      for (let i = 0; i < 16; i++) {
+        note("Saving the kit: sound " + (i + 1) + " of 16");
+        const m = await ask([0xF0, 0x7D, 0x46, 0x4B, 1, i, 0xF7], 2);
+        pattern = m[6];
+        sounds.push(soundOf(unpack7([...m.slice(7, -1)]), i));
+      }
+      const kit = { format: "playloop-fm-kit", version: 1, firmware, pattern, sounds };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(kit, null, 1)], { type: "application/json" }));
+      a.download = "PlayLoop kit " + String(pattern).padStart(2, "0") + ".json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      note("Kit of pattern " + pattern + " saved");
+    } catch (e) { note(e.message); }
+    kitBusy = false;
+  }
+  async function kitLoad(file) {
+    if (kitBusy || !outs.length) return;
+    kitBusy = true;
+    try {
+      const kit = JSON.parse(await file.text());
+      if (kit.format !== "playloop-fm-kit" || !Array.isArray(kit.sounds) || kit.sounds.length !== 16)
+        throw new Error("This is not a PlayLoop FM kit.");
+      const first = await ask([0xF0, 0x7D, 0x46, 0x4B, 1, 0, 0xF7], 2);   // the FM-1's number of parameters
+      const n = unpack7([...first.slice(7, -1)])[0];
+      for (let i = 0; i < 16; i++) {
+        note("Loading the kit: sound " + (i + 1) + " of 16");
+        const m = await ask([0xF0, 0x7D, 0x46, 0x4B, 3, i, ...pack7(rawOf(kit.sounds[i], n)), 0xF7], 4);
+        if (!m[6]) throw new Error("The FM-1 did not take sound " + (i + 1) + ".");
+      }
+      const d = await ask([0xF0, 0x7D, 0x46, 0x4B, 5, 0xF7], 6);
+      note("Kit loaded into pattern " + d[5] + " (UNDO on the FM-1 brings back the old one)");
+    } catch (e) { note(e.message); }
+    kitBusy = false;
+  }
+  $("kitsave").onclick = (e) => { e.stopPropagation(); kitSave(); };
+  $("kitload").onclick = (e) => { e.stopPropagation(); $("kitfile").value = ""; $("kitfile").click(); };
+  $("kitfile").onchange = () => { const f = $("kitfile").files[0]; if (f) kitLoad(f); };
 
   const again = () => { if (midi) { wantAll = true; pickPorts(); } else connect(); };
   $("connect").onclick = again;

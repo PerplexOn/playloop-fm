@@ -141,6 +141,9 @@ void ui_grid_morph(int on, float level); /* morph held at level; off: back to wh
 void ui_grid_amount(int on, float level);/* the held punch-in's amount at level; off: back to where it was */
 void ui_grid_play(void);
 void ui_grid_pad(int ch, int vel);       /* a track's sound, as its black key (REC armed: recorded); vel 1..8, 0: the track's own */
+int ui_kit_out(int i, uint8_t *raw, int cap);   /* sound i (track * 4 + slot) of the pattern on screen, as bytes */
+int ui_kit_in(int i, const uint8_t *raw, int n);  /* 1: taken */
+void ui_kit_in_done(void);               /* the kit came in whole: play it */
 int ui_pattern_held(void);               /* PATTERNS: the pattern key held, -1 none */
 void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel);   /* a note from MIDI IN or a computer (SET.notes_ch) */
 extern uint8_t notes_last[3];            /* the last note in: note, velocity, track * 4 + sound + 1 (0: none yet) */

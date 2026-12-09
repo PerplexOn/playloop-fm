@@ -40,3 +40,19 @@ kits
 echo --- ENV tapped on SOUND: one sound rolled (on release)
 tap ENV
 stat
+echo --- the viewer page: save the kit, roll another, load it back (as it was), UNDO: the rolled one
+kits
+kitsave
+down ENV
+wait 700
+up ENV
+kits
+kitload
+kits
+stat
+tap UNDO
+kits
+tap UNDO
+kits
+tap UNDO
+kits

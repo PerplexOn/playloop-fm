@@ -444,6 +444,7 @@ static void roll(int all)
 static void kit_roll(void)
 {
     char msg[32];
+    undo_break();                                /* (its own step, also after another roll) */
     undo_touch(U_RANDOM, Q.cur_slot, 0);
     rnd_kit(-1);
     U.rolled_at = now_ms;
@@ -1062,6 +1063,61 @@ static void song_fill(int all)
 /* A kit to every pattern (2.0.2, as on the Perkons): on PATTERNS, hold a pattern and press ENV; a question, then
  * ENV again gives its kit (the sounds and their shapes) to all 16 patterns, notes kept. No undo (it would take 16
  * kits of memory): hence the question. */
+/* Kits from and to the viewer page (fm1_mirror.h: a sound at a time). Taking the first sound makes the undo step,
+ * the whole kit then one step; the engine gets it when it is all in. */
+static int kit_in_open;
+int ui_kit_out(int i, uint8_t *raw, int cap)
+{
+    const sound_t *v = &KIT(i / 4, i % 4);
+    const shape_t *sh = &SHAPE(i / 4, i % 4);
+    int n = 0, k;
+    if (i < 0 || i > 15 || cap < 1 + NAME_N + 4 * ENG_NPARAM + 4) return 0;
+    raw[n++] = ENG_NPARAM;
+    for (k = 0; k < NAME_N; k++) raw[n++] = (uint8_t)(k < NAME_N - 1 ? v->name[k] & 127 : 0);
+    for (k = 0; k < ENG_NPARAM; k++) {
+        union { float f; uint32_t u; } x;
+        x.f = v->p[k];
+        raw[n++] = (uint8_t)x.u; raw[n++] = (uint8_t)(x.u >> 8); raw[n++] = (uint8_t)(x.u >> 16); raw[n++] = (uint8_t)(x.u >> 24);
+    }
+    raw[n++] = (uint8_t)sh->tune; raw[n++] = (uint8_t)sh->dec; raw[n++] = (uint8_t)sh->tone; raw[n++] = (uint8_t)sh->to;
+    return n;
+}
+int ui_kit_in(int i, const uint8_t *raw, int n)
+{
+    sound_t v;
+    shape_t *sh;
+    int k, at = 1 + NAME_N;
+    if (i < 0 || i > 15 || n != 1 + NAME_N + 4 * ENG_NPARAM + 4 || raw[0] != ENG_NPARAM) return 0;
+    for (k = 0; k < NAME_N; k++) v.name[k] = (char)(raw[1 + k] & 127);
+    v.name[NAME_N - 1] = 0;
+    for (k = 0; k < ENG_NPARAM; k++, at += 4) {
+        union { float f; uint32_t u; } x;
+        x.u = (uint32_t)raw[at] | (uint32_t)raw[at + 1] << 8 | (uint32_t)raw[at + 2] << 16 | (uint32_t)raw[at + 3] << 24;
+        if (!(x.f == x.f) || x.f > 1e6f || x.f < -1e6f) return 0;   /* (not a number, or far out: not taken) */
+        v.p[k] = x.f;
+    }
+    if (!kit_in_open) { undo_break(); undo_touch(U_RANDOM, Q.cur_slot, 0); kit_in_open = 1; }
+    KIT(i / 4, i % 4) = v;
+    sh = &SHAPE(i / 4, i % 4);
+    sh->tune = (int8_t)pl_clampi((int8_t)raw[at], -12, 12);
+    sh->dec = (int8_t)pl_clampi((int8_t)raw[at + 1], -8, 8);
+    sh->tone = (int8_t)pl_clampi((int8_t)raw[at + 2], -10, 10);
+    sh->to = (int8_t)(raw[at + 3] & 3);
+    return 1;
+}
+void ui_kit_in_done(void)
+{
+    char msg[32];
+    if (!kit_in_open) return;
+    kit_in_open = 0;
+    S.kown[Q.cur_slot] = 1;
+    kit_send_slot(Q.cur_slot);
+    g_fmt(msg, sizeof msg, "kit loaded: %02d", Q.cur_slot + 1);
+    toast(msg);
+    U.full_redraw = 1;
+    ui_mark_dirty();
+}
+
 int ui_pattern_held(void)                /* PATTERNS: the pattern key held, -1 none */
 {
     int k;

@@ -384,6 +384,14 @@ int main(int argc, char **argv)
             int len = store_song_encode(sb, (int)sizeof sb), r = len > 0 ? store_song_decode(sb, len) : -2;
             printf("songtrip: %d bytes, decode %d\n", len, r);
         }
+        else if (!strcmp(cmd, "kitsave") || !strcmp(cmd, "kitload")) {   /* the viewer page's kit file, as bytes */
+            static uint8_t kb[16][128];
+            static int kn[16];
+            int i, ok = 0;
+            if (cmd[3] == 's') for (i = 0; i < 16; i++) kn[i] = ui_kit_out(i, kb[i], 128);
+            else { for (i = 0; i < 16; i++) ok += ui_kit_in(i, kb[i], kn[i]); ui_kit_in_done(); }
+            printf("%s %d bytes a sound%s\n", cmd, kn[0], cmd[3] == 'l' ? (ok == 16 ? ", 16 taken" : ", not all taken") : "");
+        }
         else if (!strcmp(cmd, "kits")) {     /* each pattern's kit: a checksum, and whether it has its own */
             int nn; printf("kits");
             for (nn = 0; nn < SLOTS; nn++) {

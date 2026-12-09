@@ -145,6 +145,65 @@ static uint32_t mir_fast_rows(uint8_t *m, const uint8_t *canvas, uint32_t y, uin
     return n;
 }
 
+/* Kits (2.0.2, PlayLoop's own): the viewer page saves the kit of the pattern on screen to a file and loads one
+ * back, a sound at a time (each fits one SysEx frame; the FM-1 takes 640 bytes in), the viewer waiting for each answer.
+ *   viewer -> FM-1   F0 7D 'F' 'K' 01 i F7               sound i (track * 4 + slot, 0..15) of the pattern on screen
+ *                    F0 7D 'F' 'K' 03 i <packed> F7      sound i is this (the pattern on screen)
+ *                    F0 7D 'F' 'K' 05 F7                 that was all: play the new kit
+ *   FM-1 -> viewer   F0 7D 'F' 'K' 02 i pattern <packed> F7   (pattern 1..16)
+ *                    F0 7D 'F' 'K' 04 i ok F7            (ok 0: not taken)
+ *                    F0 7D 'F' 'K' 06 pattern F7
+ * A sound: nparam, the name (12 bytes, 0-padded), nparam floats (IEEE, little end), tune dec tone to (signed),
+ * packed 7 in 8 as the fast rows. */
+#define MIR_KIT_RAW 128u
+#define MIR_KIT_MSG (8u + MIR_KIT_RAW * 8u / 7u + 2u)
+enum { MIR_KIT_NONE, MIR_KIT_GET, MIR_KIT_PUT, MIR_KIT_DONE };
+static uint32_t mir_pack7(uint8_t *m, const uint8_t *b, uint32_t n)   /* returns the bytes written */
+{
+    uint32_t i, o = 0, hdr = 0, k = 0;
+    for (i = 0; i < n; i++) {
+        if (k == 0) { hdr = o; m[o++] = 0; }
+        m[hdr] |= (uint8_t)((b[i] >> 7) << k);
+        m[o++] = (uint8_t)(b[i] & 127u);
+        k = k == 6u ? 0u : k + 1u;
+    }
+    return o;
+}
+static uint32_t mir_unpack7(uint8_t *b, const uint8_t *m, uint32_t n, uint32_t max)   /* returns the bytes */
+{
+    uint32_t i = 0, o = 0;
+    while (i < n && o < max) {
+        uint32_t hdr = m[i++], k;
+        for (k = 0; k < 7u && i < n && o < max; k++) b[o++] = (uint8_t)(m[i++] | (((hdr >> k) & 1u) << 7));
+    }
+    return o;
+}
+/* a frame (between F0 and F7): which kit request; *i the sound, *data and *dn its packed bytes */
+static int mir_kit_parse(const uint8_t *p, uint32_t n, uint32_t *i, const uint8_t **data, uint32_t *dn)
+{
+    if (n < 4u || p[0] != 0x7Du || p[1] != 'F' || p[2] != 'K') return MIR_KIT_NONE;
+    if (p[3] == 1u && n == 5u && p[4] < 16u) { *i = p[4]; return MIR_KIT_GET; }
+    if (p[3] == 3u && n > 5u && p[4] < 16u) { *i = p[4]; *data = p + 5; *dn = n - 5u; return MIR_KIT_PUT; }
+    if (p[3] == 5u && n == 4u) return MIR_KIT_DONE;
+    return MIR_KIT_NONE;
+}
+static uint32_t mir_kit_sound(uint8_t *m, uint32_t i, uint32_t pattern, const uint8_t *raw, uint32_t rn)
+{
+    uint32_t n = 0;
+    m[n++] = 0xF0u; m[n++] = 0x7Du; m[n++] = 'F'; m[n++] = 'K'; m[n++] = 2u; m[n++] = (uint8_t)i; m[n++] = (uint8_t)pattern;
+    n += mir_pack7(m + n, raw, rn);
+    m[n++] = 0xF7u;
+    return n;
+}
+static uint32_t mir_kit_reply(uint8_t *m, uint32_t what, uint32_t a, uint32_t b)   /* 04 i ok, 06 pattern */
+{
+    uint32_t n = 0;
+    m[n++] = 0xF0u; m[n++] = 0x7Du; m[n++] = 'F'; m[n++] = 'K'; m[n++] = (uint8_t)what; m[n++] = (uint8_t)(a & 127u);
+    if (what == 4u) m[n++] = (uint8_t)(b & 127u);
+    m[n++] = 0xF7u;
+    return n;
+}
+
 static uint32_t mir_fast_end(uint8_t *m)
 {
     m[0] = 0xF0u; m[1] = 0x7Du; m[2] = 'F'; m[3] = 'S'; m[4] = 0x13u; m[5] = 0xF7u;

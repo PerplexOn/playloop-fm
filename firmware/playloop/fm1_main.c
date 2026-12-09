@@ -375,6 +375,31 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     uint32_t n, i;
     int r;
     if (!ota_frame_get(&p, &n)) return;
+    {   /* kits to and from the viewer page */
+        uint32_t ki = 0, dn = 0;
+        const uint8_t *d = 0;
+        int k = mir_kit_parse(p, n, &ki, &d, &dn);
+        if (k != MIR_KIT_NONE) {
+            static uint8_t raw[MIR_KIT_RAW];
+            uint32_t rn;
+            if (k == MIR_KIT_GET) {
+                rn = (uint32_t)ui_kit_out((int)ki, raw, (int)sizeof raw);
+                ota_frame_done();
+                (void)mir_put(mir_msg, mir_kit_sound(mir_msg, ki, (uint32_t)Q.cur_slot + 1u, raw, rn));
+            } else if (k == MIR_KIT_PUT) {
+                int ok;
+                rn = mir_unpack7(raw, d, dn, sizeof raw);
+                ok = ui_kit_in((int)ki, raw, (int)rn);
+                ota_frame_done();
+                (void)mir_put(mir_msg, mir_kit_reply(mir_msg, 4u, ki, (uint32_t)ok));
+            } else {
+                ota_frame_done();
+                ui_kit_in_done();
+                (void)mir_put(mir_msg, mir_kit_reply(mir_msg, 6u, (uint32_t)Q.cur_slot + 1u, 0u));
+            }
+            return;
+        }
+    }
     r = mir_parse(p, n);
     if (r == MIR_NONE) return;
     if (r == MIR_TOUCH) {                        /* the viewer's fingers: input_read presses the keys under them */
