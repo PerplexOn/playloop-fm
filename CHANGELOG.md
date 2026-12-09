@@ -4,6 +4,13 @@ Newest first.
 
 ## Next
 
+- **Synths in the dice:** a roll of everything (hold ARP on RANDOM) now and then puts a synth on P, written for
+  the style: house off-beat basses, stabs and acid lines; kick-locked basses for hip hop, dub, garage and footwork;
+  reese in dnb; e.piano and brass stabs, bell melodies, arps in odd lengths for idm and glitch, pads for ambient
+  and trap. One key per pattern, real scales (minor, dorian, phrygian, harmonic minor, pentatonic), lines written
+  against the kick just rolled, gates that fit the tempo, accents on the filter, basses mixed under the kick.
+  Slot 2 is a brighter take of the synth (MORPH opens it); slots 3 and 4 stay percussion. Most rolls still give
+  plain drums. A roll of P alone writes a new line in the same key.
 - **Patterns on the Launchpad:** Session turns the steps' 4 x 4 into the 16 patterns, orange against the yellow
   punch-ins (playing bright, the next one blinking white, used ones dim). A pad plays that pattern next, at the bar
   line, or at once when stopped; the punch-ins keep working meanwhile. Session again: the steps. On a monome 128:

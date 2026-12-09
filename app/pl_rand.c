@@ -221,6 +221,324 @@ static void euclid_plan(int role, int d, int *hits, int *rot)      /* role 0..3 
     else { *hits = 1 + d / 2; *rot = rnd(0, STEPS - 1); }
 }
 
+static int find_factory(const char *name)
+{
+    int n;
+    for (n = 0; n < LAB_NF; n++)
+        if (pl_streq(LAB_F[n].name, name)) return n;
+    return -1;
+}
+
+/* ------------------------------------------------------------ synth lines (2.2)
+ * Now and then a roll of everything puts a synth on P (its slot 1; slot 2 a brighter take of it, the morph
+ * target; slots 3 and 4 stay the style's percussion). Each style has a few recipes a producer would reach for:
+ * a role (what the line does in the groove), a preset, how it is voiced, and the scale. The line is written
+ * against the kick that was just rolled, and the gates fit the gaps at the tempo. One key per pattern (the
+ * slot's TUNE), so a roll of P alone writes a new line in the same key. */
+enum { R_OFFBASS, R_KICKBASS, R_ACID, R_STAB, R_LEAD, R_ARP, R_PAD, R_REESE, R_EUCLID, R_SKANK };
+enum { SC_MINOR, SC_DORIAN, SC_PHRYG, SC_PENT, SC_HMINOR };
+static const int8_t SCALES[5][7] = {
+    {0, 2, 3, 5, 7, 8, 10}, {0, 2, 3, 5, 7, 9, 10}, {0, 1, 3, 5, 7, 8, 10}, {0, 3, 5, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 8, 11},
+};
+typedef struct {
+    uint8_t role, scale;
+    const char *preset;
+    int8_t root[2];                      /* the key, semitones from the preset's C */
+    int8_t oct;                          /* the line an octave up (12) or down */
+    float cut[2], col[2], dec[2], drive, glide;   /* cutoff and decay as factors, colour as values, glide (-1: the preset's) */
+    float legato;                        /* the gate: 0.6 short .. 2 tied into the next note */
+    uint8_t weight;
+} srecipe_t;
+typedef struct { const char *style; float p; srecipe_t r[4]; } sstyle_t;
+
+static const sstyle_t SSTYLES[] = {
+    {"four", 0.45f, {
+        {R_OFFBASS, SC_MINOR, "rubber", {-3, 5}, 0, {0.8f, 1.2f}, {0.22f, 0.4f}, {0.7f, 0.9f}, 0, -1, 0.7f, 4},
+        {R_OFFBASS, SC_DORIAN, "fm bass", {-3, 5}, 0, {0.9f, 1.3f}, {0.38f, 0.55f}, {0.8f, 1}, 0, -1, 0.7f, 2},
+        {R_STAB, SC_DORIAN, "stab", {-2, 5}, 0, {0.8f, 1.3f}, {0.45f, 0.65f}, {0.8f, 1.1f}, 0, -1, 0.7f, 3},
+        {R_ACID, SC_PENT, "acid", {-2, 5}, 0, {0.8f, 1.2f}, {0.05f, 0.2f}, {0.9f, 1.1f}, 0, -1, 1, 3}}},
+    {"break", 0.4f, {
+        {R_KICKBASS, SC_MINOR, "rubber", {-3, 5}, 0, {0.8f, 1.2f}, {0.25f, 0.4f}, {0.9f, 1.2f}, 0.1f, -1, 1.1f, 4},
+        {R_STAB, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.9f, 1.2f}, {0.25f, 0.38f}, {0.7f, 1}, 0, -1, 0.8f, 3},
+        {R_ACID, SC_PENT, "acid", {-2, 5}, 0, {0.8f, 1.2f}, {0.05f, 0.2f}, {0.9f, 1.1f}, 0, -1, 1, 2}}},
+    {"euclid", 0.45f, {
+        {R_EUCLID, SC_PENT, "bell", {-5, 2}, 0, {0.8f, 1}, {0.75f, 0.95f}, {0.5f, 0.8f}, 0, -1, 1.3f, 3},
+        {R_EUCLID, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.9f, 1.2f}, {0.25f, 0.4f}, {0.6f, 0.9f}, 0, -1, 1, 3},
+        {R_EUCLID, SC_PENT, "fm bass", {-3, 5}, 0, {0.8f, 1.2f}, {0.4f, 0.55f}, {0.8f, 1}, 0, -1, 0.9f, 2}}},
+    {"electro", 0.5f, {
+        {R_ACID, SC_PENT, "acid", {-2, 5}, 0, {0.8f, 1.2f}, {0.0f, 0.15f}, {0.9f, 1.1f}, 0.05f, -1, 1, 3},
+        {R_KICKBASS, SC_PHRYG, "fm bass", {-3, 5}, 0, {1, 1.4f}, {0.45f, 0.6f}, {0.7f, 0.9f}, 0, -1, 0.7f, 3},
+        {R_LEAD, SC_PHRYG, "sync", {-5, 2}, 0, {0.9f, 1.2f}, {0.75f, 0.95f}, {0.6f, 0.9f}, 0, -1, 1, 2}}},
+    {"hip hop", 0.45f, {
+        {R_KICKBASS, SC_DORIAN, "rubber", {-3, 5}, 0, {0.6f, 0.9f}, {0.2f, 0.32f}, {1.6f, 2.2f}, 0, 0.05f, 1.6f, 3},
+        {R_STAB, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.7f, 1}, {0.22f, 0.36f}, {0.9f, 1.3f}, 0.05f, -1, 1.2f, 4},
+        {R_LEAD, SC_MINOR, "bell", {-5, 0}, 0, {0.6f, 0.9f}, {0.6f, 0.85f}, {0.5f, 0.8f}, 0, -1, 1.2f, 2},
+        {R_PAD, SC_DORIAN, "pad", {-3, 4}, 0, {0.6f, 0.9f}, {0.25f, 0.4f}, {0.8f, 1}, 0, -1, 2, 1}}},
+    {"glitch", 0.45f, {
+        {R_ARP, SC_PENT, "chip", {-5, 2}, 0, {0.5f, 0.9f}, {0.6f, 0.9f}, {0.6f, 1}, 0, -1, 0.6f, 3},
+        {R_KICKBASS, SC_PHRYG, "grit", {-3, 5}, 0, {0.8f, 1.3f}, {0.85f, 1}, {0.6f, 0.9f}, 0, -1, 0.7f, 3},
+        {R_EUCLID, SC_PHRYG, "bell", {-5, 2}, 0, {0.7f, 1}, {0.85f, 1}, {0.3f, 0.5f}, 0.1f, -1, 0.8f, 2}}},
+    {"idm", 0.5f, {
+        {R_EUCLID, SC_PENT, "bell", {-5, 2}, 0, {0.8f, 1}, {0.7f, 0.92f}, {0.5f, 0.9f}, 0, -1, 1.2f, 3},
+        {R_ARP, SC_DORIAN, "chip", {-5, 2}, 0, {0.4f, 0.7f}, {0.15f, 0.4f}, {0.7f, 1}, 0, -1, 0.7f, 3},
+        {R_KICKBASS, SC_DORIAN, "fm bass", {-3, 5}, 0, {0.9f, 1.3f}, {0.38f, 0.55f}, {0.8f, 1.1f}, 0, -1, 0.9f, 2},
+        {R_ARP, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.9f, 1.2f}, {0.25f, 0.4f}, {0.4f, 0.6f}, 0, -1, 0.9f, 2}}},
+    {"trap", 0.45f, {
+        {R_LEAD, SC_HMINOR, "bell", {-5, 2}, 0, {0.7f, 1}, {0.75f, 0.95f}, {0.6f, 0.9f}, 0, -1, 1.2f, 4},
+        {R_PAD, SC_MINOR, "pad", {-3, 4}, 0, {0.6f, 0.9f}, {0.25f, 0.4f}, {0.9f, 1.1f}, 0, -1, 2, 2},
+        {R_STAB, SC_HMINOR, "brass", {-3, 4}, 0, {0.7f, 1}, {0.55f, 0.7f}, {0.6f, 0.8f}, 0.1f, -1, 0.9f, 2}}},
+    {"clicks", 0.4f, {
+        {R_EUCLID, SC_PENT, "chip", {-5, 2}, 0, {0.6f, 1}, {0.55f, 0.85f}, {0.2f, 0.35f}, 0, -1, 0.5f, 3},
+        {R_KICKBASS, SC_PHRYG, "grit", {-3, 5}, 0, {0.9f, 1.3f}, {0.8f, 1}, {0.3f, 0.5f}, 0, -1, 0.5f, 2},
+        {R_LEAD, SC_PENT, "sync", {-5, 2}, 0, {1, 1.3f}, {0.85f, 1}, {0.2f, 0.35f}, 0, -1, 0.5f, 2}}},
+    {"dnb", 0.5f, {
+        {R_REESE, SC_MINOR, "reese", {-3, 5}, 0, {0.8f, 1.2f}, {0.45f, 0.6f}, {1, 1.3f}, 0.1f, -1, 1.6f, 4},
+        {R_PAD, SC_DORIAN, "pad", {-3, 4}, 0, {0.7f, 1}, {0.25f, 0.4f}, {0.9f, 1.1f}, 0, -1, 2, 2},
+        {R_STAB, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.9f, 1.2f}, {0.25f, 0.38f}, {0.7f, 1}, 0, -1, 0.9f, 2}}},
+    {"dub", 0.55f, {
+        {R_KICKBASS, SC_MINOR, "rubber", {-3, 5}, 0, {0.5f, 0.7f}, {0.15f, 0.25f}, {1.6f, 2.2f}, 0, 0.03f, 1.6f, 4},
+        {R_SKANK, SC_MINOR, "stab", {-2, 5}, 0, {0.6f, 0.9f}, {0.5f, 0.65f}, {0.5f, 0.7f}, 0, -1, 0.6f, 3},
+        {R_SKANK, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.8f, 1.1f}, {0.25f, 0.35f}, {0.5f, 0.7f}, 0, -1, 0.6f, 2}}},
+    {"garage", 0.5f, {
+        {R_KICKBASS, SC_DORIAN, "fm bass", {-3, 5}, 0, {0.8f, 1.1f}, {0.4f, 0.55f}, {0.9f, 1.2f}, 0, -1, 1, 3},
+        {R_STAB, SC_DORIAN, "stab", {-2, 5}, 0, {0.8f, 1.2f}, {0.45f, 0.6f}, {0.7f, 1}, 0, -1, 0.7f, 3},
+        {R_STAB, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.9f, 1.2f}, {0.25f, 0.38f}, {0.7f, 1}, 0, -1, 0.8f, 3}}},
+    {"footwork", 0.45f, {
+        {R_KICKBASS, SC_MINOR, "rubber", {-3, 5}, 0, {0.6f, 0.9f}, {0.2f, 0.32f}, {1.4f, 2}, 0.1f, 0.04f, 1.5f, 3},
+        {R_STAB, SC_MINOR, "stab", {-2, 5}, 0, {0.8f, 1.2f}, {0.5f, 0.65f}, {0.5f, 0.7f}, 0, -1, 0.6f, 3},
+        {R_PAD, SC_DORIAN, "pad", {-3, 4}, 0, {0.7f, 1}, {0.25f, 0.4f}, {0.8f, 1}, 0, -1, 2, 2}}},
+    {"ambient", 0.6f, {
+        {R_PAD, SC_DORIAN, "pad", {-3, 4}, 0, {0.6f, 1}, {0.25f, 0.45f}, {1, 1.3f}, 0, -1, 2, 4},
+        {R_EUCLID, SC_PENT, "bell", {-5, 2}, 0, {0.6f, 0.9f}, {0.6f, 0.85f}, {1, 1.4f}, 0, -1, 1.6f, 3},
+        {R_LEAD, SC_DORIAN, "e.piano", {-5, 2}, 0, {0.7f, 1}, {0.2f, 0.32f}, {1.2f, 1.6f}, 0, -1, 1.8f, 3}}},
+};
+#define NSSTYLES ((int)(sizeof SSTYLES / sizeof SSTYLES[0]))
+
+static const sstyle_t *sstyle(void)
+{
+    const char *nm = style_name(SET.rnd_style % NSTYLES);
+    int k;
+    for (k = 0; k < NSSTYLES; k++) if (pl_streq(SSTYLES[k].style, nm)) return &SSTYLES[k];
+    return 0;
+}
+static int nrecipes(const sstyle_t *ss) { int n = 0; while (n < 4 && ss->r[n].preset) n++; return n; }
+static const srecipe_t *syn_rec;                 /* the recipe of the last roll (a roll of P alone keeps it) */
+
+static float rlerp(const float *r) { return r[0] + (r[1] - r[0]) * rndf(); }
+
+/* a style's recipe into P: the synth in slot 1 and a brighter take of it in slot 2 (the morph target) */
+static int rnd_synth_kit(void)
+{
+    const sstyle_t *ss = sstyle();
+    const srecipe_t *r;
+    int n, k, tot = 0, pick, f;
+    if (!ss || rndf() >= ss->p) { syn_rec = 0; return 0; }
+    n = nrecipes(ss);
+    for (k = 0; k < n; k++) tot += ss->r[k].weight;
+    pick = rnd(0, tot - 1);
+    for (k = 0; k < n - 1 && pick >= ss->r[k].weight; k++) pick -= ss->r[k].weight;
+    r = &ss->r[k];
+    f = find_factory(r->preset);
+    if (f < 0) { syn_rec = 0; return 0; }
+    syn_rec = r;
+    {
+        sound_t a = lab_factory(f), b;
+        float *p = a.p;
+        p[8] = pl_clampf(p[8] * rlerp(r->cut), 40.0f, 16000.0f);
+        p[5] = pl_clampf(rlerp(r->col), 0.0f, 1.0f);
+        p[3] = pl_clampf(p[3] * rlerp(r->dec), 0.02f, 8.0f);
+        p[14] = pl_clampf(p[14] + r->drive, 0.0f, 1.0f);
+        if (r->glide >= 0.0f) p[11] = r->glide;
+        b = a;                                   /* the take it morphs to: open, a little more colour and bite */
+        b.p[8] = pl_clampf(p[8] * 2.2f, 40.0f, 16000.0f);
+        b.p[5] = pl_clampf(p[5] + 0.15f, 0.0f, 1.0f);
+        b.p[14] = pl_clampf(p[14] + 0.15f, 0.0f, 1.0f);
+        b.p[10] = pl_clampf(b.p[10] + 0.5f, -4.0f, 6.0f);
+        KIT(3, 0) = a;
+        KIT(3, 1) = b;
+        k = rnd(r->root[0], r->root[1]);
+        SHAPE(3, 0).tune = SHAPE(3, 1).tune = (int8_t)k;
+        SHAPE(3, 0).dec = SHAPE(3, 1).dec = 0;
+        SHAPE(3, 0).tone = SHAPE(3, 1).tone = 0;
+        SHAPE(3, 0).to = 1; SHAPE(3, 1).to = 0;
+    }
+    return 1;
+}
+
+/* the recipe that fits a synth already in P's slot 1 (a roll of P alone): the last one, or one by its name */
+static const srecipe_t *syn_find(void)
+{
+    const sstyle_t *ss = sstyle();
+    int k;
+    if (syn_rec) return syn_rec;
+    if (ss) for (k = 0; k < nrecipes(ss); k++) if (pl_streq(ss->r[k].preset, KIT(3, 0).name)) return &ss->r[k];
+    return 0;
+}
+
+/* a scale degree (any, also below 0 and past the octave) to semitones */
+static int deg(int scale, int d)
+{
+    int n = scale == SC_PENT ? 5 : 7, o = 0;
+    while (d < 0) { d += n; o -= 12; }
+    while (d >= n) { d -= n; o += 12; }
+    return SCALES[scale][d] + o;
+}
+
+/* the gate: the note rings for about legato x the gap to the next one (a synth's decay is its T60, heard to
+ * about a third of it); len 1..12 is the decay x 1.3^(len - 6) */
+static int8_t fit_gate(const float *p, int gap, float legato)
+{
+    float step_sec = 15.0f / (float)S.bpm, d = p[3], want;
+    if (legato < 1.0f && gap > 2) gap = 2;         /* short parts stay short however far the next note is */
+    want = (float)gap * step_sec * legato * 2.5f;
+    return (int8_t)pl_clampi(6 + (int)pl_floorf(pl_log2f(want / d) / pl_log2f(1.3f) + 0.5f), 1, 12);
+}
+
+static int syn_voff;                             /* the part's place in the mix: basses under the kick, bells up */
+static void syn_put(track_t *tr, int s, int pit, int vol, int acc)
+{
+    step_t x = step_default(3);
+    x.pit = (int8_t)pl_clampi(pit, -24, 24);
+    x.vol = (int8_t)pl_clampi(vol + syn_voff, 1, 8);
+    x.bnd = (int8_t)(acc ? rnd(6, 8) : rnd(2, 4));  /* a synth's bend: how far the note opens the filter */
+    x.bln = (int8_t)(acc ? rnd(5, 6) : rnd(5, 7));
+    tr->s[s] = x;
+}
+
+static const char *const STAB_RH[] = {
+    "0010001000100010", "0001001000010010", "1001001000100100", "0010010010000100", "0010001000101000",
+    "1000001000100000", "0001000100100010",
+};
+static const char *const LEAD_RH[] = {
+    "1000001000100000", "1000000010010000", "0000100000101000", "1000001000000100", "1001000000100000",
+};
+
+static void syn_line(track_t *tr, const srecipe_t *r)
+{
+    const track_t *kick = &S.pat[Q.cur_slot].t[0];
+    int sc = r->scale, s, len = STEPS, dens = SET.rnd_density, o = r->oct, k;
+    for (s = 0; s < STEPS; s++) tr->s[s].on = 0;
+    syn_voff = r->role == R_OFFBASS || r->role == R_KICKBASS || r->role == R_REESE || r->role == R_ACID ? -1
+             : pl_streq(r->preset, "chip") || pl_streq(r->preset, "e.piano") || pl_streq(r->preset, "bell") ? 1 : 0;
+    switch (r->role) {
+    case R_OFFBASS: {                                 /* the house bass: the off-beats, an answer before the 1 */
+        int lift = 2 + 4 * rnd(1, 3);
+        for (s = 2; s < STEPS; s += 4) syn_put(tr, s, o, s == 14 ? 7 : 6, s == lift);
+        tr->s[lift].pit = (int8_t)(o + (rnd(0, 2) ? 12 : deg(sc, rnd(0, 1) ? 4 : 6)));
+        if (rnd(0, 1)) syn_put(tr, 15, o + deg(sc, rnd(0, 1) ? -1 : 2), 5, 0);
+        if (dens >= 5 && rnd(0, 1)) syn_put(tr, 7, o, 4, 0);
+        break;
+    }
+    case R_KICKBASS: {                                /* locked to the kick; it moves at the end of the bar */
+        int any = 0, last = -1;
+        for (s = 0; s < STEPS; s++) if (kick->s[s].on && s < (kick->len ? kick->len : STEPS)) {
+            syn_put(tr, s, o, s == 0 ? 7 : 6, s == 0);
+            any = 1; last = s;
+        }
+        if (!any) { syn_put(tr, 0, o, 7, 1); syn_put(tr, 10, o, 6, 0); last = 10; }
+        k = rnd(0, 2);                                /* a turn: the 5th, the 7th or the octave, then home */
+        s = last >= 10 ? last : rnd(10, 13);
+        if (s < 15) {
+            syn_put(tr, s, o + (k == 0 ? deg(sc, 4) : k == 1 ? deg(sc, 6) - 12 : 12), 6, 1);
+            if (rnd(0, 1) && s + 2 < STEPS) syn_put(tr, s + 2 + rnd(0, 15 - s - 2), o + deg(sc, rnd(0, 1) ? 2 : 3), 5, 0);
+        }
+        if (dens >= 6) for (s = 1; s < STEPS; s += 2) if (!tr->s[s].on && !tr->s[s - 1].on && rnd(0, 5) == 0) syn_put(tr, s, o, 4, 0);
+        break;
+    }
+    case R_ACID: {                                    /* sixteenths, accents and octave jumps, the 1 always */
+        static const int8_t PENT_A[10] = {0, 0, 0, 0, 3, 5, 7, 10, 12, 12};
+        float on = 0.45f + dens * 0.05f;
+        for (s = 0; s < STEPS; s++) {
+            if (s && rndf() > on) continue;
+            {
+                int nn = sc == SC_PENT ? PENT_A[rnd(0, 9)] : deg(sc, rnd(-1, 4));
+                if (nn <= 5 && rnd(0, 4) == 0) nn += 12;          /* the 303's octave jump, never two */
+                syn_put(tr, s, o + nn, rnd(0, 2) == 0 ? 8 : 5, rnd(0, 3) == 0);
+            }
+        }
+        tr->s[0].pit = (int8_t)o;
+        break;
+    }
+    case R_STAB: case R_SKANK: {                      /* a chord tone on a rhythm; the last one moves */
+        const char *rh = r->role == R_SKANK ? (rnd(0, 1) ? "0000100000001000" : "0010001000100010")
+                                            : STAB_RH[rnd(0, (int)(sizeof STAB_RH / sizeof STAB_RH[0]) - 1)];
+        /* the chord moves as a producer's would: i to iv, VI or v in the second half, the last hit a colour */
+        static const int8_t MOVE[4] = {3, 5, 4, -2};
+        int a = deg(sc, rnd(0, 2) ? 0 : 2), b = deg(sc, MOVE[rnd(0, 3)]), c = deg(sc, rnd(0, 1) ? 6 : 4), lastn = -1;
+        int moves = r->role == R_STAB && rnd(0, 4) < 3;
+        for (s = 0; s < STEPS; s++) if (rh[s] == '1') {
+            syn_put(tr, s, o + (moves && s >= 8 ? b : a), 6, s == 0 || rnd(0, 3) == 0);
+            lastn = s;
+        }
+        if (lastn >= 12 && rnd(0, 2) == 0) tr->s[lastn].pit = (int8_t)(o + c);
+        break;
+    }
+    case R_LEAD: {                                    /* a motif, called and answered */
+        const char *rh = LEAD_RH[rnd(0, (int)(sizeof LEAD_RH / sizeof LEAD_RH[0]) - 1)];
+        int d = rnd(0, 1) ? 0 : 4, n = 0, first = -1;
+        for (s = 0; s < 8; s++) if (rh[s] == '1' || (rh[s + 8] == '1' && s >= 4 && rnd(0, 2) == 0)) {
+            syn_put(tr, s, o + deg(sc, d), n ? 6 : 7, n == 0);
+            if (first < 0) first = s;
+            d += rnd(0, 1) ? rnd(-2, -1) : rnd(1, 2);
+            d = pl_clampi(d, -2, 7);
+            n++;
+        }
+        for (s = 8; s < STEPS; s++) tr->s[s] = tr->s[s - 8];      /* the answer: the same, its last note home */
+        for (s = STEPS - 1; s >= 8; s--) if (tr->s[s].on) { tr->s[s].pit = (int8_t)(o + (rnd(0, 1) ? 0 : deg(sc, 4))); break; }
+        if (first < 0) syn_put(tr, 0, o, 7, 1);
+        break;
+    }
+    case R_ARP: {                                     /* a minor-seventh arpeggio, up or up and down, odd lengths */
+        static const int8_t LENS[4] = {16, 12, 7, 5};
+        int tones[6], nt = 0, up = rnd(0, 1), every = rnd(0, 2) ? 1 : 2;
+        tones[nt++] = 0; tones[nt++] = deg(sc, 2); tones[nt++] = deg(sc, 4); tones[nt++] = deg(sc, 6);
+        tones[nt++] = 12; tones[nt++] = 12 + deg(sc, 2);
+        len = LENS[rnd(0, 3)];
+        for (s = 0, k = 0; s < len; s += every, k++) {
+            int i = up ? k % nt : (k / (nt - 1)) % 2 ? nt - 1 - k % (nt - 1) : k % (nt - 1);
+            if (s && rndf() < 0.15f) continue;
+            syn_put(tr, s, o + tones[i], s == 0 ? 7 : 5, s == 0);
+            if (pl_streq(r->preset, "chip") && rndf() < 0.1f) tr->s[s].rat = 2;
+        }
+        break;
+    }
+    case R_PAD: {                                     /* a chord tone held across the bar, a second one half way */
+        syn_put(tr, 0, o + deg(sc, rnd(0, 2) ? 0 : 2), 6, 0);
+        if (rnd(0, 2)) syn_put(tr, 8, o + deg(sc, rnd(0, 1) ? 4 : (rnd(0, 1) ? 5 : 6)) - (rnd(0, 1) ? 12 : 0), 5, 0);
+        break;
+    }
+    case R_REESE: {                                   /* long notes that move under the breaks */
+        static const int8_t AT[4] = {6, 8, 10, 7};
+        int at = AT[rnd(0, 3)];
+        syn_put(tr, 0, o, 7, 0);
+        syn_put(tr, at, o + (rnd(0, 1) ? deg(sc, 5) - 12 : deg(sc, rnd(0, 1) ? 4 : 6) - 12), 6, 0);
+        if (rnd(0, 1)) syn_put(tr, 14, o + deg(sc, -1), 5, 0);
+        break;
+    }
+    default: {                                        /* R_EUCLID: hits spread evenly, a pentatonic walk */
+        static const int8_t LENS[4] = {16, 16, 12, 10};
+        int hits, rot, d = 0;
+        len = LENS[rnd(0, 3)];
+        hits = pl_clampi(3 + dens / 2 + rnd(-1, 1), 2, len - 2);
+        rot = rnd(0, len - 1);
+        for (s = 0; s < len; s++) if ((((s - rot) % len + len) % len * hits) % len < hits) {
+            syn_put(tr, s, o + deg(sc, d), d == 0 ? 7 : 5, d == 0);
+            d = pl_clampi(d + rnd(-2, 2) + (d < 0 ? 1 : d > 4 ? -1 : 0), -1, 5);   /* a walk that leans home */
+        }
+        break;
+    }
+    }
+    tr->len = (uint8_t)len;
+    {   /* the gates: each note rings into the gap to the next */
+        int hit[STEPS], nh = 0, h;
+        for (s = 0; s < len; s++) if (tr->s[s].on) hit[nh++] = s;
+        for (h = 0; h < nh; h++) {
+            int gap = h < nh - 1 ? hit[h + 1] - hit[h] : hit[0] + len - hit[h];
+            tr->s[hit[h]].len = fit_gate(KIT(3, 0).p, gap, r->legato);
+        }
+    }
+}
+
 void rnd_track(int i)
 {
     track_t *tr = &S.pat[Q.cur_slot].t[i];
@@ -230,6 +548,14 @@ void rnd_track(int i)
     int nlens = count8(st->lens[i], 4), nsnd = count8(st->snd[i], 3), snd_choice = 0, perc_sound, pitch = 0;
     int degree = rnd(2, 6) - 1, s;                 /* 0-based into LADDER */
     const char *wstr = st->w[i];
+
+    if (i == 3 && lab_synth(KIT(3, 0).p)) {        /* a synth on P: a line, not percussion */
+        const srecipe_t *r = syn_find();
+        static const srecipe_t PLAIN = {R_EUCLID, SC_PENT, "", {0, 0}, 0, {1, 1}, {0, 0}, {1, 1}, 0, -1, 1, 1};
+        syn_line(tr, r ? r : &PLAIN);
+        if (st->swing) for (s = 1; s < STEPS; s += 2) if (tr->s[s].on) tr->s[s].dly = st->swing;
+        return;
+    }
 
     if (nlens && rndf() < st->poly) len = st->lens[i][rnd(0, nlens - 1)];   /* polymeter: hats, perc */
     use_euclid = !st->w[0] || (len != STEPS && i >= 2);
@@ -362,13 +688,6 @@ void rnd_track(int i)
     }
 }
 
-static int find_factory(const char *name)
-{
-    int n;
-    for (n = 0; n < LAB_NF; n++)
-        if (pl_streq(LAB_F[n].name, name)) return n;
-    return -1;
-}
 
 static const int8_t KIT_TO[NTRK][4] = {{2, 3, 0, 1}, {1, 0, 3, 2}, {1, 3, 0, 0}, {2, 3, 0, 1}};
 
@@ -389,6 +708,7 @@ void rnd_kit(int only)                     /* a style's kit: each channel's four
             sh->to = KIT_TO[i][slot];
         }
     }
+    if (only < 0) rnd_synth_kit();               /* now and then a synth on P (2.2) */
     S.kown[Q.cur_slot] = 1;
     kit_send_slot(Q.cur_slot);
 }

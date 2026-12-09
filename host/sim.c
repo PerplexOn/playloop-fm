@@ -428,6 +428,23 @@ int main(int argc, char **argv)
             else { for (i = 0; i < 16; i++) ok += ui_kit_in(i, kb[i], kn[i]); ui_kit_in_done(); }
             printf("%s %d bytes a sound%s\n", cmd, kn[0], cmd[3] == 'l' ? (ok == 16 ? ", 16 taken" : ", not all taken") : "");
         }
+        else if (!strcmp(cmd, "rollsyn")) {  /* rollsyn [0|1]: roll everything (2.2) until P has a synth (1) or not (0) */
+            int want = a[0] ? atoi(a) : 1, n, i;
+            for (n = 0; n < 200; n++) {
+                rnd_new_cuts(); rnd_kit(-1);
+                for (i = 0; i < NTRK; i++) rnd_track(i);
+                if (lab_synth(KIT(3, 0).p) == want) break;
+            }
+            printf("rolled %d x\n", n + 1);
+        }
+        else if (!strcmp(cmd, "syn")) {      /* P's line: the sound, the key, each note's pitch / gate / bend */
+            int i;
+            const track_t *tr = &S.pat[Q.cur_slot].t[3];
+            printf("%-8s %-8s key %+d len %2d |", style_name(SET.rnd_style), lab_synth(KIT(3, 0).p) ? KIT(3, 0).name : "(perc)",
+                   SHAPE(3, 0).tune, tr->len);
+            for (i = 0; i < 16; i++) { const step_t *x = &tr->s[i]; if (x->on) printf(" %d:%+d/%d/%d", i, x->pit, x->len, x->bnd); }
+            printf("\n");
+        }
         else if (!strcmp(cmd, "kitdump")) {  /* the current kit: per sound pitch, decay, mod, noise, cutoff, tune/dec/tone */
             int t, k;
             for (t = 0; t < NTRK; t++) for (k = 0; k < 4; k++) {

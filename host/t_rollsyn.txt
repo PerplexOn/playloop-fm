@@ -1,0 +1,76 @@
+# style rolls with synth lines (2.2): every style rolls a synth line and still rolls plain kits
+wait 4600
+tap ARP
+wait 100
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+turn K1 1
+rollsyn 1
+syn
+rollsyn 0
+syn
+tap PLAY
+wait 2000
+tap PLAY
