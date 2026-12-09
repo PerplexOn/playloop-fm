@@ -721,7 +721,9 @@ if (typeof document !== "undefined") {
     const live = lastRow > 0 && performance.now() - lastRow < 4000;   // nothing received yet: not live (page just opened)
     body.classList.toggle("live", live || rows > 0);
     if (!midi) return;
-    const dev = outs.map((o) => o.name).join(", ");
+    // the firmware's own name once it answered (PLAYLOOP FM 2.0.2); the port's name can be an old one the computer
+    // kept (macOS remembers what the FM-1 was called under another firmware, e.g. FRASIL FM-1)
+    const dev = firmware || outs.map((o) => o.name).join(", ");
     if (!outs.length) {
       setStatus("No FM-1 found. Check the cable.");
       setHint("No FM-1 found. Check the cable.\nMIDI outputs: " + ([...midi.outputs.values()].map((p) => p.name).join(", ") || "none"));
@@ -829,6 +831,7 @@ if (typeof document !== "undefined") {
     if (mode === "auto" || mode === "cells") send(wantAll ? CELL_HELLO_ALL : CELL_HELLO);
     if (mode === "auto" || mode === "fast") send(wantAll ? FAST_HELLO_ALL : FAST_HELLO);
     if (mode === "slow") send(wantAll ? HELLO_ALL : HELLO);
+    if (!firmware && outs.length) send(ASK_INFO);    // (its name, until it says it)
     wantAll = false;
   }
 
