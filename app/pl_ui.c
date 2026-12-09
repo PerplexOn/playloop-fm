@@ -460,6 +460,8 @@ static void kit_roll(void)
     ui_mark_dirty();
 }
 
+void ui_grid_kitdice(void) { kit_roll(); }   /* the Launchpad's red button: the same */
+
 static void dice(void)
 {
     static const char *const NAMES[3] = {"dice: nudge", "dice: mix", "dice: wild"};

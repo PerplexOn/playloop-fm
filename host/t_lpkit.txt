@@ -1,0 +1,19 @@
+# Launchpad (2.2): the red Drums button rolls the whole kit wide; the notes stay
+wait 4600
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 3
+wait 300
+tap HOME
+wait 300
+kits
+steps 0
+lp 96 1
+wait 50
+lpshot kit1
+lp 96 0
+wait 200
+kits
+steps 0

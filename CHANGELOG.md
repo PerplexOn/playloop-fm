@@ -4,6 +4,9 @@ Newest first.
 
 ## Next
 
+- **Kit dice on the Launchpad:** the red Drums button rolls the whole kit of the pattern wide, as holding ENV
+  on SOUND (the notes stay; UNDO brings the old kit back). It flashes white when it rolls. On a monome 128: the
+  fourth pad of the right half.
 - **Bus COMP and DRIVE with synths:** the compressor now listens to the drums' share of the mix, so a held
   bass or pad no longer pins it down (it pumped about a third less) and its make-up no longer pushes the synths
   into the output clip (it was hard-clipping up to 13 % of the time with COMP and DRIVE up). Drums alone

@@ -10,7 +10,8 @@
  *   row 3  [ punch-in 5-8      ]                      [   ...     ]
  *   row 2  [ punch-in 9-12     ]                      [   ...     ]
  *   row 1  [ punch-in 13-16    ]                      [morph 0 %  ]
- *   top row: the first button plays / stops, the second arms REC, Session (the fifth) shows the patterns.
+ *   top row: the first button plays / stops, the second arms REC, Session (the fifth) shows the patterns,
+ *   Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it back).
  *
  * Patterns view (Session, again: back to the steps): the steps' 4 x 4 are the 16 patterns, orange against the yellow
  * punch-ins below: the one playing bright, the one queued for the bar line blinking white, patterns with notes
@@ -33,6 +34,8 @@
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
 #define LP_PATS 95                           /* Session: the patterns view */
+#define LP_KIT 96                            /* Drums: the kit rolled wide (red) */
+static uint8_t lp_kit_flash;                 /* frames the kit button flashes white after a roll */
 static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
 static const uint8_t DEVID[3] = {0x0D, 0x0E, 0x0C};   /* SysEx device: Mini MK3, Pro MK3, X */
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
@@ -274,6 +277,7 @@ static void compose(void)
     lp_want[LP_PLAY] = Q.playing ? rgb(0, 127, 20) : rgb(0, 14, 3);
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
     lp_want[LP_PATS] = lp_pats ? PAT_RGB : dim(PAT_RGB, 1, 10);
+    lp_want[LP_KIT] = lp_kit_flash ? WHITE : rgb(100, 0, 6);
 }
 
 /* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
@@ -436,6 +440,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
     if (d1 == LP_PLAY && on) ui_grid_play();
     if (d1 == LP_REC && on) ui_grid_rec();
     if (d1 == LP_PATS && on) lp_pats ^= 1;
+    if (d1 == LP_KIT && on) { ui_grid_kitdice(); lp_kit_flash = 4; }
 }
 
 void grid_pump(void)
@@ -477,6 +482,7 @@ void grid_pump(void)
         if (!cc) return;
         if (cc != cols) { cols = cc; pl_memset(lp_led, 0xFF, sizeof lp_led); }
         for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
+        if (lp_kit_flash) lp_kit_flash--;
         compose();
         room = plat_grid_room() - 4;
         for (i = 11; i <= 99 && room > 0 && sent < 24; i++) {
@@ -509,6 +515,7 @@ void grid_pump(void)
         return;
     }
     for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
+    if (lp_kit_flash) lp_kit_flash--;
     compose();
     room = plat_grid_room() - 4;
     for (;;) {
