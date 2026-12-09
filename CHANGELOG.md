@@ -4,6 +4,11 @@ Newest first.
 
 ## Next
 
+- **Bus COMP and DRIVE with synths:** the compressor now listens to the drums' share of the mix, so a held
+  bass or pad no longer pins it down (it pumped about a third less) and its make-up no longer pushes the synths
+  into the output clip (it was hard-clipping up to 13 % of the time with COMP and DRIVE up). Drums alone
+  compress exactly as before. DRIVE folds far fewer overtones back (antiderivative anti-aliasing, the top end
+  kept within half a dB to 12 kHz): less digital grit on bright synths, the same warmth on drums.
 - **Morph on synths:** a synth whose morph target is a drum now morphs to its own open take (filter opened,
   more colour, drive and filter envelope) instead of jumping at half way. A sound turned into a synth (PRESETS
   or VOICE) points its morph at another synth of the track when there is one.

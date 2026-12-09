@@ -791,6 +791,18 @@ static inline float allpass(float *buf, int *pos, int len, float x, float g)
 
 /* compressor */
 static float c_env, c_gain = 1.0f, c_target = 1.0f;
+static float c_sd PL_POOL, c_ss PL_POOL, c_rat = 1.0f;           /* the compressor hears the drums: their share of the mix (2.2) */
+static float dr_xl PL_POOL, dr_xr PL_POOL, dr_gl PL_POOL, dr_gr PL_POOL;         /* drive: the last input and its antiderivative, per side */
+static float dr_l1 PL_POOL, dr_l2 PL_POOL, dr_r1 PL_POOL, dr_r2 PL_POOL;         /* drive: the last two outputs, for the top-end lift */
+/* the antiderivative of pl_ftanh: x^2/18 + 4/3 ln(1 + x^2/3) inside +-3, |x| + c beyond (continuous, as is
+ * its slope); the drive takes the slope between two samples of it, which keeps its overtones from folding */
+static inline float drive_G(float x)
+{
+    float ax = pl_absf(x), x2;
+    if (ax >= 3.0f) return ax - 0.65160977f;
+    x2 = x * x;
+    return x2 * (1.0f / 18.0f) + 0.92419624f * pl_log2f(1.0f + x2 * (1.0f / 3.0f));   /* 4/3 ln 2 */
+}
 
 /* the safety net (1.1): should a value ever turn into NaN or infinity (an unstable filter), every state
  * that feeds back is cleared, so the engine heals within one block instead of staying silent */
@@ -960,6 +972,7 @@ static void render_block(float *outl, float *outr, int n)
         if (dt >= 0) break;
     }
     for (i = 0; i < n; i++) kl[i] = kr[i] = ml[i] = mr[i] = vk[i] = 0.0f;
+    c_sd = c_ss = 0.0f;
 
     while (pos < n) {                              /* voices, split at each event's sample */
         int next = n;
@@ -996,6 +1009,7 @@ static void render_block(float *outl, float *outr, int n)
             }
             {
             float cl = tk_gl[c], cr = tk_gr[c];
+            const int syn = voices[c].wave == PL_SYNTH;
             for (j = 0; j < m; j++) {
                 float l, r, a;
                 cl += (gl - cl) * 0.004f;          /* (about 6 ms) */
@@ -1007,6 +1021,7 @@ static void render_block(float *outl, float *outr, int n)
                 dv[pos + j] += (l + r) * snd;
                 if (a > pk) pk = a;
                 if (stem) sm[j] = (st_l[j] + st_r[j]) * 0.5f * g;
+                if (syn) c_ss += a; else c_sd += a;
             }
             tk_gl[c] = cl; tk_gr[c] = cr;
             }
@@ -1357,23 +1372,42 @@ static void render_block(float *outl, float *outr, int n)
         }
     }
 
-    if (drv > 0.001f) {                            /* drive */
+    if (drv > 0.001f) {                            /* drive: antiderivative anti-aliasing (ADAA, first order) */
         float gi = (1.0f + drv * 7.0f) * 0.5f;
         float dout = 1.0f / pl_ftanh(gi) * (1.0f + drv * 0.15f);
-        for (i = 0; i < n; i++) {
-            float pl = L[i], l = pl_ftanh(pl * gi) * dout, h = pl_absf(pl * gi) - pl_absf(l);
-            L[i] = l;
-            R[i] = pl_ftanh(R[i] * gi) * dout;
+        float xl = dr_xl, xr = dr_xr, gl = dr_gl, gr = dr_gr, l1 = dr_l1, l2 = dr_l2, r1 = dr_r1, r2 = dr_r2;
+        const float ea = 0.1f;                    /* the slope between samples dulls the top (cos(pi f / fs)): */
+        for (i = 0; i < n; i++) {                  /* a 3-tap lift puts it back to about 12 kHz */
+            float a = L[i] * gi, b = R[i] * gi, ga = drive_G(a), gb = drive_G(b), da = a - xl, db = b - xr, l, r, h;
+            l = (da > 1e-3f || da < -1e-3f) ? (ga - gl) / da : pl_ftanh(0.5f * (a + xl));
+            r = (db > 1e-3f || db < -1e-3f) ? (gb - gr) / db : pl_ftanh(0.5f * (b + xr));
+            xl = a; xr = b; gl = ga; gr = gb;
+            h = pl_absf(a) - pl_absf(l);
+            L[i] = ((1.0f + 2.0f * ea) * l1 - ea * (l + l2)) * dout;
+            R[i] = ((1.0f + 2.0f * ea) * r1 - ea * (r + r2)) * dout;
+            l2 = l1; l1 = l; r2 = r1; r1 = r;
             if (h > pk_heat) pk_heat = h;
         }
+        dr_xl = xl; dr_xr = xr; dr_gl = gl; dr_gr = gr; dr_l1 = l1; dr_l2 = l2; dr_r1 = r1; dr_r2 = r2;
+    } else {
+        dr_xl = dr_xr = dr_gl = dr_gr = dr_l1 = dr_l2 = dr_r1 = dr_r2 = 0.0f;
     }
 
     if (cmp > 0.001f) {                            /* stereo-linked compressor */
-        float thr = 1.0f - cmp * 0.7f, ex = 1.0f - 1.0f / (1.5f + cmp * 6.5f), make = 1.0f + cmp * 2.4f;
+        float thr = 1.0f - cmp * 0.7f, ex = 1.0f - 1.0f / (1.5f + cmp * 6.5f), make;
         float env = c_env, gain = c_gain, tgt = c_target;
         const float ka = 0.0075f * 44100.0f * INV_SR, kr2 = 0.00016f * 44100.0f * INV_SR, kg = 0.02f * 44100.0f * INV_SR;
+        float rat = c_rat;
+        if (c_sd + c_ss > 1e-6f) {                 /* drums only: 1, exactly as before the synths */
+            float t = c_sd / (c_sd + c_ss);
+            rat += (t - rat) * (t < rat ? 0.6f : 0.15f);
+        }
+        c_rat = rat;
+        /* its make-up is the drum bus's: the synths' share of the mix does not push the output clip */
+        make = 1.0f + cmp * 2.4f * rat;
         for (i = 0; i < n; i++) {
-            float al = pl_absf(L[i]), ar = pl_absf(R[i]), a = al > ar ? al : ar, g;
+            float al = pl_absf(L[i]) * rat, ar = pl_absf(R[i]) * rat, a, g;
+            a = al > ar ? al : ar;
             env += (a - env) * (a > env ? ka : kr2);          /* 3 ms / 140 ms */
             if ((i & 15) == 0)
                 tgt = env > thr ? pl_exp2f(ex * pl_log2f(thr / env)) : 1.0f;
