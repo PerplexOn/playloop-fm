@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Next
+
+- **A kit to every pattern** (as on the Perkons): on PATTERNS, hold a pattern and press ENV; ENV again gives its
+  kit to all 16 patterns. The notes stay. Any other key keeps the kits (no undo for this one, hence the question).
+- **Header:** the page pips no longer run into the LFO and evolve marks.
+
 ## 2.0.1
 
 - **Notes in:** a drum pad (Roland SPD, a drum module) on the MIDI IN jack, or a computer over USB, plays K S H P

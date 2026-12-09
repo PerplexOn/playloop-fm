@@ -22,6 +22,7 @@ const uint8_t BLACK_KEY[NBK] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 static pl_input_t prev;
 static uint32_t key_at[NKEYS], btn_at[NBTN];
 static uint8_t key_used[NKEYS], key_had[NKEYS], btn_used[NBTN];
+static void kit_ask_all(int src);
 static int white_of[NKEYS], black_of[NKEYS];     /* note key -> white index / black index, -1 */
 static uint32_t both_at;                         /* OCT- and OCT+ both down since */
 static int rec;                                  /* REC armed */
@@ -997,7 +998,12 @@ static void button_down(int b)
     case B_SCL: go_page(PG_PITCH); break;
     case B_LFO: go_page(U.page == PG_GROOVE ? PG_LFO : PG_GROOVE); break;
     case B_ENV:
-        if (U.page == PG_SOUND) dice();               /* again: roll the dice on this sound */
+        if (ui_pattern_held() >= 0) {                /* PATTERNS, a pattern held: its kit to all */
+            key_used[WHITE_KEY[ui_pattern_held()]] = 1;
+            btn_used[B_ENV] = 1;
+            kit_ask_all(ui_pattern_held());
+        }
+        else if (U.page == PG_SOUND) dice();               /* again: roll the dice on this sound */
         else go_page(PG_SOUND);
         break;
     case B_EDIT:
@@ -1036,6 +1042,45 @@ static void song_fill(int all)
     if (k == 0) { S.song[0] = (uint8_t)(Q.cur_slot + 1); U.pop[0] = 0; k = 1; }   /* nothing played yet: this one */
     Q.song_left = 0;
     g_fmt(msg, sizeof msg, "song: %d pattern%s", k, k == 1 ? "" : "s");
+    toast(msg);
+    ui_mark_dirty();
+}
+
+/* A kit to every pattern (2.0.2, as on the Perkons): on PATTERNS, hold a pattern and press ENV; a question, then
+ * ENV again gives its kit (the sounds and their shapes) to all 16 patterns, notes kept. No undo (it would take 16
+ * kits of memory): hence the question. */
+int ui_pattern_held(void)                /* PATTERNS: the pattern key held, -1 none */
+{
+    int k;
+    if (U.page != PG_PATTERN) return -1;
+    for (k = 0; k < 16; k++) if ((prev.keys >> WHITE_KEY[k]) & 1u) return k;
+    return -1;
+}
+
+static void kit_ask_all(int src)
+{
+    U.ask_kind = 3;
+    U.ask_arg = src;
+    g_fmt(U.ask_title, sizeof U.ask_title, "KIT %02d TO ALL?", src + 1);
+    pl_strncpy(U.ask_a, "ENV again: all 16 patterns", sizeof U.ask_a);
+    pl_strncpy(U.ask_b, "any other key: keep them", sizeof U.ask_b);
+    U.overlay = OV_ASK;
+    U.overlay_until = now_ms + 6000u;
+}
+
+static void kit_to_all(int src)
+{
+    int n;
+    char msg[32];
+    for (n = 0; n < SLOTS; n++) {
+        if (n == src) continue;
+        pl_memcpy(S.kit[n], S.kit[src], sizeof S.kit[n]);
+        pl_memcpy(S.shape[n], S.shape[src], sizeof S.shape[n]);
+        S.kown[n] = 1;
+    }
+    S.kown[src] = 1;
+    kit_send_all();
+    g_fmt(msg, sizeof msg, "kit %02d > all 16", src + 1);
     toast(msg);
     ui_mark_dirty();
 }
@@ -1142,6 +1187,17 @@ void ui_frame(const pl_input_t *in)
         U.full_redraw = 1;
         if (a || b) song_fill(b);
         else toast("song kept");
+        for (i = 0; i < NBTN; i++) if ((bp >> i) & 1u) btn_used[i] = 1;
+        for (i = 0; i < NKEYS; i++) if ((kp >> i) & 1u) key_used[i] = 1;
+        bp = 0;
+        kp = 0;
+    }
+    if (U.overlay == OV_ASK && U.ask_kind == 3 && (bp || kp || now_ms > U.overlay_until)) {
+        U.ask_kind = 0;                               /* the kit question: ENV answers, anything else keeps */
+        U.overlay = OV_NONE;
+        U.full_redraw = 1;
+        if ((bp >> B_ENV) & 1u) kit_to_all(U.ask_arg);
+        else toast("kits kept");
         for (i = 0; i < NBTN; i++) if ((bp >> i) & 1u) btn_used[i] = 1;
         for (i = 0; i < NKEYS; i++) if ((kp >> i) & 1u) key_used[i] = 1;
         bp = 0;

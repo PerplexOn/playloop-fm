@@ -384,6 +384,15 @@ int main(int argc, char **argv)
             int len = store_song_encode(sb, (int)sizeof sb), r = len > 0 ? store_song_decode(sb, len) : -2;
             printf("songtrip: %d bytes, decode %d\n", len, r);
         }
+        else if (!strcmp(cmd, "kits")) {     /* each pattern's kit: a checksum, and whether it has its own */
+            int nn; printf("kits");
+            for (nn = 0; nn < SLOTS; nn++) {
+                const uint8_t *q = (const uint8_t *)S.kit[nn]; uint32_t h = 2166136261u; size_t i;
+                for (i = 0; i < sizeof S.kit[nn]; i++) h = (h ^ q[i]) * 16777619u;
+                printf(" %02d:%04x%s", nn + 1, (unsigned)(h & 0xFFFF), S.kown[nn] ? "" : "-");
+            }
+            printf("\n");
+        }
         else if (!strcmp(cmd, "fxbits")) printf("fx shown %04x\n", Q.shown_bits);
         else if (!strcmp(cmd, "note")) {     /* note STATUS NOTE VEL (hex status): MIDI IN, as the jack or USB gives it */
             ui_notes_in((uint8_t)strtol(a, 0, 16), (uint8_t)atoi(b), (uint8_t)atoi(arg3));

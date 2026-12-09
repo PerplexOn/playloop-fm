@@ -1,0 +1,30 @@
+# Kit to all patterns (2.0.2): PATTERNS, hold a pattern + ENV asks; ENV again gives its kit to all 16, notes kept;
+# any other key keeps the kits
+wait 3600
+tap K
+tap w1
+tap ENV
+tap ENV
+tap ENV
+tap SEQ
+tap w3
+tap ENV
+tap ENV
+tap SEQ
+tap w1
+kits
+echo --- hold 03, ENV: the question; then a white key: kept
+down w3
+tap ENV
+shot kit_ask
+up w3
+tap w9
+kits
+echo --- hold 03, ENV, ENV: 03's kit everywhere, 01's notes still there
+down w3
+tap ENV
+tap ENV
+up w3
+kits
+tap HOME
+stepv

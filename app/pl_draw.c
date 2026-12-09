@@ -457,7 +457,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[0], "Tempo"); g_itoa(S.bpm, k[0].value); k[0].frac = (S.bpm - 40) / 200.0f;
         k[1].empty = k[2].empty = k[3].empty = 1;
         g_fmt(cap, capn, "Pattern %d", Q.cur_slot + 1);
-        *hint = "hold one, tap: copy";
+        *hint = ui_pattern_held() >= 0 ? "tap: copy, ENV: kit to all" : "hold one, tap: copy";
         break;
     case PG_SONG: {
         int r = S.rep[U.sel_slot] ? S.rep[U.sel_slot] : 1;
