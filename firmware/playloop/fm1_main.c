@@ -368,7 +368,7 @@ static int mir_put(const uint8_t *b, uint32_t n)   /* a whole frame into the rin
 
 static mir_fingers_t fingers;                  /* the viewer's fingers on the screen (fm1_mirror.h), and when it said so */
 static uint32_t touch_at;
-static int snap_len;                           /* the song for a WAV: its length (fm1_mirror.h) */
+static int snap_len PL_POOL;                       /* the song for a WAV: its length (fm1_mirror.h) */
 static int32_t touch_up;                       /* their way up since the last frame, in pixels */
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {

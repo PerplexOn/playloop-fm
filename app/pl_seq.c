@@ -826,7 +826,7 @@ int seq_live_pad(int ch)
     return 1;
 }
 
-uint32_t seq_stop_at;                          /* (the viewer's WAV of a song: stop at this 16th, 0 never) */
+uint32_t seq_stop_at PL_POOL;                        /* (the viewer's WAV of a song: stop at this 16th, 0 never) */
 
 void seq_schedule(uint32_t extra)
 {
