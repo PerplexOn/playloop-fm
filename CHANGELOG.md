@@ -8,6 +8,8 @@ Newest first.
   jumping. The echo time changes without a pop: a new time fades in, and the small moves of a followed clock
   go a sample at a time. The filter no longer clicks when a sweep or an LFO passes the middle, and an LFO on
   FUZZ glides too.
+- **Echo, long times:** above 3/16 (at 120 BPM; the line has no room for the right-hand repeat) the echo
+  repeats on both sides. That was about 5 dB louder than the ping-pong below it; now about the same.
 - **Clock follow:** an outside clock whose first ticks came with the same time stamp no longer leaves the tempo
   stuck (PR #3 by zentreq, for Bluetooth; now for MIDI IN too).
 

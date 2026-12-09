@@ -491,6 +491,8 @@ static float ec_lp;
 #define EC_SCALE 8000.0f
 static uint32_t ec_d PL_POOL, ec_o PL_POOL;          /* the delay now, and the one fading out */
 static float ec_x PL_POOL;                           /* the fade: 0..1 (1: none) */
+#define EC_MONO 0.45f   /* a long time (no room for the right tap): the repeat on both sides, each from one
+                        * line. As loud as the ping-pong (2.0.0: about 5 dB louder above 3/16 at 120 BPM) */
 #define EC_RD(w, dd) ((float)ec_buf[(w) >= (dd) ? (w) - (dd) : (w) + ECN - (dd)] * (1.0f / EC_SCALE))
 
 /* ---- spew (1.1, in the spirit of Dedalus): a short feedback delay at half rate, 16 bit, with a dark
@@ -903,12 +905,14 @@ static void render_block(float *outl, float *outr, int n)
             yd = EC_RD(w, ec_d);
             yr = ppn ? EC_RD(w, 2u * ec_d) : yd;
             fb = yr * (ppn ? 0.3025f : 0.55f);
-            yr *= ppn ? 0.55f : 1.0f;
+            yr *= ppn ? 0.55f : EC_MONO;
+            yd *= ppn ? 1.0f : EC_MONO;
             if (x < 1.0f) {                        /* fading: the old time too */
                 int ppo = 2u * ec_o <= ECN - 2u;
                 float od = EC_RD(w, ec_o), orr = ppo ? EC_RD(w, 2u * ec_o) : od;
                 float ofb = orr * (ppo ? 0.3025f : 0.55f);
-                orr *= ppo ? 0.55f : 1.0f;
+                orr *= ppo ? 0.55f : EC_MONO;
+                od *= ppo ? 1.0f : EC_MONO;
                 yd = od + (yd - od) * x;
                 yr = orr + (yr - orr) * x;
                 fb = ofb + (fb - ofb) * x;
