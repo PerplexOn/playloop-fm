@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.1.1
 
 - **ROLL and REPEAT punch-ins fixed:** they roll what sounds where they start (the tracks with a note
   there; on an empty step, the last moment that sounded). Since 2.0 every track went back to its own last note,
