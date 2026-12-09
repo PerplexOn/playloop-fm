@@ -244,7 +244,7 @@
   <section>
     <h2 data-caps="SYNTH VOICES">Synth voices</h2>
     <p>Any sound slot can be a synth that plays notes: bass lines, plucks, leads, pads. Turn <kbd>PRESETS</kbd>
-      past the percussion to the T sounds (T01 bass to T12 growl), or on the Synth page turn <b>VOICE</b> (knob 1 of
+      past the percussion to the T sounds (T01 rubber to T12 grit), or on the Synth page turn <b>VOICE</b> (knob 1 of
       the first column) up to <b>SYNTH</b>; turned back down it is a drum again. A synth sits in a track like any
       other sound, so a track can mix drums and notes.</p>
     <p>The steps play the notes: <b>Note</b> and <b>Octave</b> on the Pitch page (<kbd>SCL</kbd>), the length on the
@@ -252,10 +252,22 @@
       negative closes it), and <b>Rate</b> becomes <b>F.Decay</b>, how long that takes: an accent per step.
       Tune, Decay, Tone (the filter) and Morph on the Sound page, the LFOs, FM, PITCH and the dice work on it too;
       the dice keep its notes.</p>
+    <p>A synth is one of four <b>machines</b>, each with its own Color. All of them drift a little, like two analogue
+      oscillators, and run warm into the filter. The filter envelope also moves the machine's timbre, so a note
+      opens and settles.</p>
+    <ul>
+      <li><b>DUAL</b> Two saws. Color up to half: the second one detunes, up to 30 cents. Past half: a sync voice
+        sweeps in, its pitch ratio falling with the filter envelope (the classic sync lead).</li>
+      <li><b>PULSE</b> Two pulses a few cents apart, each breathing on its own slow PWM. Color narrows them.</li>
+      <li><b>TONE</b> Phase-modulated sines: Color is the FM, from a pure sine through electric piano and brass to
+        bells. The brightness falls with the filter envelope.</li>
+      <li><b>BITS</b> A chip. Color goes from a 4-bit triangle to stepped pulses (50, 25, 12.5 %), with fewer
+        steps per cycle as it goes up: from clean to crumbled. Its sub is square.</li>
+    </ul>
     <table>
       <tr><th>COLUMN</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
-      <tr><td>OSC</td><td>Voice · Note (the key it plays, a C) · Wave (saw, square, triangle, sine) · Color (saw: a second
-        saw, detuned; square: the pulse width; triangle and sine: fold)</td></tr>
+      <tr><td>OSC</td><td>Voice · Note (the key it plays, a C) · Machine (dual, pulse, tone, bits) · Color (what moves in
+        the machine, see above)</td></tr>
       <tr><td>MORE</td><td>Sub (an octave below) · Noise · Glide (slides from the note before, when that still sounds)</td></tr>
       <tr><td>FILTER</td><td>Low, band or high pass · Cutoff · Resonance · Envelope (octaves up, or down)</td></tr>
       <tr><td>ENV</td><td>Attack · Decay · Filter decay</td></tr>

@@ -29,8 +29,9 @@ typedef struct {
     float ngain;                     /* noise level match to the Playdate build (see put_patch) */
     float fenv;                      /* a synth voice: the filter envelope, octaves */
 } patch_t;
-/* A synth voice (2.2, wave 3, PL_SYNTH) reads the same 18 values another way: mmode its wave (saw, square,
- * tri, sine), mrate the colour (detune, pulse width, fold), mamt the sub, nfreq / nq / fmode the filter,
+/* A synth voice (2.2, wave 3, PL_SYNTH) reads the same 18 values another way: mmode its machine (DUAL two
+ * saws that turn into a sync sweep, PULSE two drifting pulses, TONE phase-modulated sines, BITS a chip that
+ * crumbles), mrate the colour (what moves within the machine), mamt the sub, nfreq / nq / fmode the filter,
  * fenv its envelope, natk the glide, ndec the filter decay, mix the noise. */
 #define PL_SYNTH 3
 
@@ -126,10 +127,11 @@ typedef struct {
             int clapn, clapctr, claplen;
         };
         struct {
-            int sw;                  /* saw, square, tri, sine */
-            float ph2, det, subph, color, sub, nmix;
+            int sw;                  /* the machine: dual, pulse, tone, bits */
+            float ph2, ph3, det, subph, color, sub, nmix;
             float fenv, fcoef, famt, fbase;   /* filter: envelope 1 -> 0 (per 8 samples), octaves, cutoff / SR */
             float tgt, gcoef;        /* glide: the increment it goes to, per sample */
+            float drift, lfo, mfb;   /* drift, the pulse's own PWM, the tone's feedback */
         };
     };
     float go, gn, drive, comp;
@@ -270,9 +272,15 @@ static void synth_trigger(voice_t *v, const patch_t *p, const eng_event_t *e)
     v->tgt = tgt;
     v->inc = glide ? was : tgt;
     v->gcoef = glide ? pl_expf(-1.0f / (p->natk * SR)) : 0.0f;
-    if (!glide) v->phase = v->ph2 = v->subph = 0.0f;
+    if (!glide) {                                  /* the second oscillator starts anywhere: no two notes alike */
+        v->phase = v->subph = v->ph3 = v->mfb = 0.0f;
+        v->ph2 = 0.5f + 0.5f * white();
+        v->lfo = 0.5f + 0.5f * white();
+        v->drift = white() * 0.0015f;
+    }
     v->color = p->mrate;
-    v->det = pl_exp2f(p->mrate * (0.32f / 12.0f));           /* the second saw: up to a third of a semitone */
+    v->det = p->mmode == 0 ? pl_exp2f((p->mrate < 0.5f ? p->mrate * 2.0f : 1.0f) * (0.3f / 12.0f))  /* up to 30 cents */
+           : pl_exp2f(0.07f / 12.0f);                                                             /* pulses: 7 cents */
     v->sub = p->mamt;
     v->nmix = p->mix * 0.7f;
 
@@ -411,23 +419,40 @@ void noise_pass(voice_t *v, float *out, int n, const int fmode, const int add)
     v->natt = natt; v->clapn = clapn; v->clapctr = clapctr;
 }
 
+/* The four machines. Each runs into the same saturated filter and amp; the filter envelope (F.DECAY) also
+ * moves the timbre inside the machine (the sync's ratio, the tone's index), so a note opens and settles.
+ * All drift a little (a slow random walk, about 2 cents), as two analogue oscillators would. */
 static inline __attribute__((always_inline))
 void synth_pass(voice_t *v, float *out, int n, const int sw)
 {
     const int fmode = v->fmode;
-    const float tgt = v->tgt, gcoef = v->gcoef, det = v->det, color = v->color, sub = v->sub, nmix = v->nmix;
+    const float tgt = v->tgt, gcoef = v->gcoef, det = v->det, c = v->color, sub = v->sub, nmix = v->nmix;
     const float xidx = v->xidx, xinc = v->xinc, oatkinc = v->oatkinc, ocoef = v->ocoef, go = v->go, k = v->k;
     const float fbase = v->fbase, famt = v->famt, fcoef = v->fcoef;
-    const float pw = 0.5f - 0.44f * color, fold = 1.0f + 3.0f * color;
-    float phase = v->phase, ph2 = v->ph2, subph = v->subph, inc = v->inc, oenv = v->oenv, xphase = v->xphase;
+    /* DUAL: the second saw comes in up to half the colour, the sync voice past it */
+    const float dmix = c < 0.5f ? c * 2.0f : 1.0f, smix = c > 0.5f ? (c - 0.5f) * 2.0f : 0.0f;
+    const float dnorm = 1.0f / (1.0f + 0.55f * dmix);
+    /* PULSE: width from the colour, its own slow PWM; BITS: tri to pulse, then the crumble */
+    const float pw0 = 0.5f - 0.36f * c;
+    const float bpw = c < 0.6f ? 0.5f : c < 0.8f ? 0.25f : 0.125f, bsteps = (float)(int)(32.0f - 26.0f * c), binv = 1.0f / bsteps;
+    float phase = v->phase, ph2 = v->ph2, ph3 = v->ph3, subph = v->subph, inc = v->inc, oenv = v->oenv, xphase = v->xphase;
     float a1 = v->a1, a2 = v->a2, a3 = v->a3, ic1 = v->ic1, ic2 = v->ic2, fenv = v->fenv;
+    float drift = v->drift, lfo = v->lfo, mfb = v->mfb;
+    float dr = 1.0f + drift, ratio = 1.0f, idx1 = 0.0f, idx2 = 0.0f, pw = pw0;
     uint32_t ctr = v->ctr;
     int oatt = v->oatt, i;
-    const int xon = xidx != 0.0f, two = sw == 0 && color > 0.001f;
+    const int xon = xidx != 0.0f;
+    {   /* the timbre as it stands (a pass can start between two updates) */
+        float te = 0.35f + 0.65f * fenv;
+        ratio = 1.0f + smix * 6.0f * te;
+        pw = pw0 + 0.08f * pl_fsin01(lfo);
+        idx1 = c * 1.25f * te;
+        idx2 = (c > 0.55f ? (c - 0.55f) * 1.6f : 0.0f) * te * te;
+    }
     for (i = 0; i < n; i++) {
-        float pm = 0.0f, o, t, x, v1, v2, v3, y;
-        if ((ctr & 7u) == 0u) {                    /* the filter follows its envelope every 8 samples */
-            float fc = fbase * pl_exp2f(famt * fenv), g;
+        float pm = 0.0f, o, t, v1, v2, v3, y, ii;
+        if ((ctr & 7u) == 0u) {                    /* every 8 samples: filter, drift, the machine's timbre */
+            float fc = fbase * pl_exp2f(famt * fenv), g, te = 0.35f + 0.65f * fenv;
             if (fc > 0.42f) fc = 0.42f;
             if (fc < 0.0007f) fc = 0.0007f;
             g = pl_tanf(PL_PI * fc);
@@ -435,40 +460,68 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
             a2 = g * a1;
             a3 = g * a2;
             fenv *= fcoef;
+            drift = drift * 0.9995f + white() * 0.00004f;
+            dr = 1.0f + drift;
+            if (sw == 0) ratio = 1.0f + smix * 6.0f * te;
+            if (sw == 1) {
+                lfo += 0.00011f;                   /* about 0.6 hz */
+                if (lfo >= 1.0f) lfo -= 1.0f;
+                pw = pw0 + 0.08f * pl_fsin01(lfo);
+            }
+            if (sw == 2) {
+                idx1 = c * 1.25f * te;
+                idx2 = (c > 0.55f ? (c - 0.55f) * 1.6f : 0.0f) * te * te;
+            }
         }
         ctr++;
         if (gcoef > 0.0f) inc = tgt + (inc - tgt) * gcoef;
+        ii = inc * dr;
         if (xon) {
             pm = xidx * pl_fsin01(xphase);
             xphase += xinc;
             if (xphase >= 1.0f) xphase -= 1.0f;
         }
         t = pm != 0.0f ? pl_wrap01(phase + pm) : phase;
-        if (sw == 0) {                             /* saw, and a second one a little sharp */
-            o = 2.0f * t - 1.0f - polyblep(t, inc);
-            if (two) {
-                float i2 = inc * det;
-                o = 0.62f * (o + 2.0f * ph2 - 1.0f - polyblep(ph2, i2));
-                ph2 += i2;
-                if (ph2 >= 1.0f) ph2 -= 1.0f;
-            }
-        } else if (sw == 1) {                      /* square, its width from the colour */
-            float t2 = t - pw;
+        if (sw == 0) {                             /* DUAL: two saws, then a resonant sync voice */
+            float i2 = ii * det;
+            o = 2.0f * t - 1.0f - polyblep(t, ii);
+            o = (o + dmix * (2.0f * ph2 - 1.0f - polyblep(ph2, i2))) * dnorm;
+            ph2 += i2;
+            if (ph2 >= 1.0f) ph2 -= 1.0f;
+            if (smix > 0.0f) o = o * (1.0f - 0.75f * smix) + smix * 1.3f * pl_fsin01(pl_wrap01(t * ratio)) * (1.0f - t);
+        } else if (sw == 1) {                      /* PULSE: two, a few cents apart, both breathing */
+            float i2 = ii * det, t2 = t - pw, u2 = ph2 - (1.0f - pw);
             if (t2 < 0.0f) t2 += 1.0f;
-            o = (t < pw ? 1.0f : -1.0f) + polyblep(t, inc) - polyblep(t2, inc);
-        } else {                                   /* triangle or sine, folded by the colour */
-            if (sw == 2) { x = t + 0.25f; if (x >= 1.0f) x -= 1.0f; x -= 0.5f; o = 1.0f - 4.0f * (x < 0.0f ? -x : x); }
-            else o = pl_fsin01(t);
-            if (fold > 1.01f) o = pl_fsin01(pl_wrap01(o * fold * 0.25f));
+            if (u2 < 0.0f) u2 += 1.0f;
+            o = (t < pw ? 1.0f : -1.0f) + polyblep(t, ii) - polyblep(t2, ii);
+            o += 0.7f * ((ph2 < 1.0f - pw ? 1.0f : -1.0f) + polyblep(ph2, i2) - polyblep(u2, i2));
+            o *= 0.6f;
+            ph2 += i2;
+            if (ph2 >= 1.0f) ph2 -= 1.0f;
+        } else if (sw == 2) {                      /* TONE: a sine, a fed-back modulator, a bright one at 3 */
+            float m = pl_fsin01(pl_wrap01(t + 0.18f * c * mfb));
+            float m2 = idx2 > 0.0f ? pl_fsin01(ph3) : 0.0f;
+            mfb = m;
+            o = pl_fsin01(pl_wrap01(t + idx1 * m + idx2 * m2));
+            ph3 += ii * 3.0f;
+            if (ph3 >= 1.0f) ph3 -= 1.0f;
+        } else {                                   /* BITS: a 4-bit triangle, a stepped pulse, fewer steps per cycle */
+            float tq = pl_floorf(t * bsteps) * binv, x = tq + 0.25f, q;
+            if (x >= 1.0f) x -= 1.0f;
+            x -= 0.5f;
+            q = pl_floorf((1.0f - 4.0f * (x < 0.0f ? -x : x)) * 7.5f + 0.5f) * (1.0f / 7.5f);
+            o = c < 0.4f ? q : (c < 0.55f ? 0.5f * q + 0.4f * (tq < bpw ? 1.0f : -1.0f) : (tq < bpw ? 0.8f : -0.8f));
         }
         if (sub > 0.0f) {
-            o += sub * pl_fsin01(subph);
-            subph += inc * 0.5f;
+            float s = pl_fsin01(subph);
+            o += sub * (sw == 3 ? (s < 0.0f ? -0.7f : 0.7f) : s);
+            subph += ii * 0.5f;
             if (subph >= 1.0f) subph -= 1.0f;
         }
         if (nmix > 0.0f) o += nmix * white();
-        phase += inc;
+        phase += ii;
         if (phase >= 1.0f) phase -= 1.0f;
+        o = pl_ftanh(o * 1.25f);                   /* into the filter warm */
         v3 = o - ic2;
         v1 = a1 * ic1 + a2 * v3;
         v2 = ic2 + a2 * ic1 + a3 * v3;
@@ -483,8 +536,9 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
         }
         out[i] = y * oenv * go;
     }
-    v->phase = phase; v->ph2 = ph2; v->subph = subph; v->inc = inc; v->oenv = oenv; v->oatt = oatt;
+    v->phase = phase; v->ph2 = ph2; v->ph3 = ph3; v->subph = subph; v->inc = inc; v->oenv = oenv; v->oatt = oatt;
     v->xphase = xphase; v->a1 = a1; v->a2 = a2; v->a3 = a3; v->ic1 = ic1 + 1e-20f; v->ic2 = ic2; v->fenv = fenv;
+    v->drift = drift; v->lfo = lfo; v->mfb = mfb;
     v->ctr = ctr;
 }
 

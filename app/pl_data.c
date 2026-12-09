@@ -54,26 +54,26 @@ const factory_t LAB_F[] = {
     {'P', "timbale", {1, 420, 0, 0.4f, 0, 0.05f, 5, 1, 3000, 1, 0, 0, 0.05f, 0.25f, 0.2f, 0, 0, 0.8f}},
     {'P', "rise", {0, 180, 0, 0.5f, 0, 0.4f, -24, 0, 2000, 0.7f, 0, 0, 0.01f, 0, 0.2f, 0, 0, 0.8f}},
     {'P', "glitch", {2, 2000, 0, 0.05f, 2, 6000, 1.5f, 1, 3000, 4, 0, 0, 0.04f, 0.5f, 0.8f, 0, 0, 0.6f}},
-    /* 2.2: synth voices (VOICE synth). wave 3, freq (a C), attack, decay, WAVE (saw square tri sine), colour, sub,
+    /* 2.2: synth voices (VOICE synth). wave 3, freq (a C), attack, decay, MACHINE (dual pulse tone bits), colour, sub,
      * filter, cutoff, reso, envelope (octaves), glide, filter decay, noise, drive, eq hz, eq db, level */
-    {'T', "bass", {3, 65.41f, 0, 0.45f, 0, 0.3f, 0.5f, 0, 260, 1.6f, 3, 0, 0.18f, 0, 0.25f, 0, 0, 1}},
-    {'T', "acid", {3, 65.41f, 0, 0.35f, 0, 0, 0, 0, 220, 6.5f, 4, 0.06f, 0.2f, 0, 0.45f, 0, 0, 0.85f}},
-    {'T', "sub bass", {3, 65.41f, 0.003f, 0.7f, 3, 0, 0.6f, 0, 400, 0.7f, 0, 0, 0.3f, 0, 0.15f, 0, 0, 1.1f}},
-    {'T', "pluck", {3, 261.63f, 0, 0.25f, 1, 0.35f, 0, 0, 900, 1.8f, 3.5f, 0, 0.12f, 0, 0.1f, 0, 0, 0.8f}},
-    {'T', "keys", {3, 261.63f, 0.004f, 0.9f, 2, 0.2f, 0.2f, 0, 2400, 0.8f, 1, 0, 0.4f, 0, 0.05f, 0, 0, 0.9f}},
-    {'T', "bell", {3, 523.25f, 0, 1.6f, 3, 0.55f, 0, 0, 6000, 0.7f, 0, 0, 0.5f, 0, 0, 0, 0, 1}},
-    {'T', "lead", {3, 261.63f, 0.01f, 0.8f, 0, 0.6f, 0, 0, 1800, 2.2f, 2, 0.08f, 0.35f, 0, 0.3f, 0, 0, 0.75f}},
-    {'T', "pad", {3, 130.81f, 0.6f, 3.5f, 0, 0.8f, 0.3f, 0, 900, 1, 1.5f, 0, 2, 0.05f, 0, 0, 0, 0.8f}},
-    {'T', "reese", {3, 65.41f, 0.02f, 1.2f, 0, 1, 0.4f, 0, 500, 1.2f, 0.5f, 0.1f, 0.6f, 0, 0.5f, 0, 0, 0.85f}},
-    {'T', "chip", {3, 523.25f, 0, 0.3f, 1, 0.6f, 0, 0, 12000, 0.7f, 0, 0, 0.2f, 0, 0, 0, 0, 1}},
-    {'T', "glass", {3, 261.63f, 0.002f, 1.2f, 2, 0.3f, 0, 0, 5000, 1.5f, -1, 0, 0.6f, 0, 0, 0, 0, 1}},
-    {'T', "growl", {3, 65.41f, 0, 0.6f, 1, 0.5f, 0.5f, 1, 600, 4, 2.5f, 0, 0.25f, 0, 0.6f, 0, 0, 0.9f}},
+    {'T', "rubber", {3, 65.41f, 0, 0.55f, 0, 0.32f, 0.45f, 0, 280, 2.4f, 3.2f, 0, 0.16f, 0, 0.35f, 90, 3, 1}},
+    {'T', "acid", {3, 65.41f, 0, 0.4f, 0, 0.12f, 0, 0, 230, 7.5f, 4.5f, 0.06f, 0.2f, 0, 0.55f, 0, 0, 0.8f}},
+    {'T', "sync", {3, 130.81f, 0.004f, 1.1f, 0, 0.9f, 0.2f, 0, 3800, 1.3f, 1.2f, 0.03f, 0.45f, 0, 0.3f, 2500, 3, 0.8f}},
+    {'T', "reese", {3, 65.41f, 0.01f, 1.6f, 0, 0.5f, 0.35f, 0, 700, 1.6f, 1.2f, 0.1f, 0.9f, 0, 0.5f, 0, 0, 0.85f}},
+    {'T', "brass", {3, 130.81f, 0.025f, 1, 2, 0.62f, 0, 0, 5000, 0.8f, 1, 0, 0.35f, 0, 0.25f, 1800, 2, 0.85f}},
+    {'T', "bell", {3, 523.25f, 0, 2.4f, 2, 0.9f, 0, 0, 9000, 0.7f, 0, 0, 1, 0, 0, 0, 0, 0.9f}},
+    {'T', "fm bass", {3, 65.41f, 0, 0.45f, 2, 0.48f, 0.35f, 0, 1800, 1.2f, 1.5f, 0, 0.12f, 0, 0.45f, 0, 0, 1}},
+    {'T', "e.piano", {3, 261.63f, 0.002f, 1.6f, 2, 0.3f, 0, 0, 4500, 0.7f, 0.5f, 0, 0.7f, 0, 0.1f, 0, 0, 0.95f}},
+    {'T', "pad", {3, 130.81f, 0.7f, 4, 1, 0.3f, 0.25f, 0, 1100, 1.4f, 1.2f, 0, 2.5f, 0.03f, 0.15f, 3000, 2, 0.9f}},
+    {'T', "stab", {3, 130.81f, 0, 0.4f, 1, 0.55f, 0.2f, 0, 1500, 3.2f, 2.6f, 0, 0.16f, 0, 0.35f, 0, 0, 0.85f}},
+    {'T', "chip", {3, 523.25f, 0, 0.3f, 3, 0.68f, 0.3f, 0, 12000, 0.7f, 0, 0, 0.2f, 0, 0, 0, 0, 0.7f}},
+    {'T', "grit", {3, 65.41f, 0, 0.5f, 3, 0.95f, 0.5f, 0, 1900, 3, 2.2f, 0, 0.2f, 0, 0.6f, 0, 0, 0.85f}},
 };
 const int LAB_NF = (int)(sizeof LAB_F / sizeof LAB_F[0]);
 
 /* ------------------------------------------------------------ the sound lab's values */
 static const char *const L_WAVE[] = {"sine", "tri", "saw", "synth"};   /* synth (2.2): the voice of PL_SYNTH */
-static const char *const L_SWAVE[] = {"saw", "square", "tri", "sine"};
+static const char *const L_SWAVE[] = {"dual", "pulse", "tone", "bits"};
 static const char *const L_MOD[] = {"sweep", "fm", "noise"};
 static const char *const L_FILT[] = {"low", "band", "high"};
 static const char *const L_SHAPE[] = {"exp", "linear", "clap"};
@@ -122,8 +122,8 @@ const labp_t LABP_S[ENG_NPARAM] = {
     {1, "NOTE", "the note it plays", 0, 0, 16, 4200, ST12, 0, 0, 7, 0},
     {2, "ATTACK", "fade in", 0, 0, 0.001f, 2, 1.25f, 0, 1, 1, 0},
     {3, "DECAY", "length of the note", 0, 0, 0.02f, 8, 1.12f, 0, 0, 1, 0},
-    {4, "WAVE", "saw, square, triangle or sine", L_SWAVE, 4, 0, 3, 0, 0, 0, 6, 0},
-    {5, "COLOR", "detune, width or fold", 0, 0, 0, 1, 0, 0.05f, 0, 2, 0},
+    {4, "MACHINE", "dual saws, pulses, fm tone or bits", L_SWAVE, 4, 0, 3, 0, 0, 0, 6, 0},
+    {5, "COLOR", "detune then sync, width, fm or crush", 0, 0, 0, 1, 0, 0.05f, 0, 2, 0},
     {6, "SUB", "an octave below", 0, 0, 0, 1, 0, 0.05f, 0, 2, 0},
     {7, "FILTER", "low, band or high pass", L_FILT, 3, 0, 2, 0, 0, 0, 6, 0},
     {8, "CUTOFF", "filter in hz", 0, 0, 40, 16000, ST6, 0, 0, 0, 0},

@@ -4,12 +4,15 @@ Newest first.
 
 ## Next
 
-- **Synth voices:** any sound slot can be a synth that plays notes. 12 new presets after the percussion
-  (T01 bass, acid, sub bass, pluck, keys, bell, lead, pad, reese, chip, glass, growl), or VOICE on the Synth page
-  turned up to SYNTH. Two oscillators (saw, square, triangle, sine with color: detune, pulse width, fold), a sub,
-  noise, a low/band/high pass filter with resonance and its own envelope, glide, drive, eq. The steps' Note and
-  Octave play the melody; on a synth, Bend and Rate become the filter accent per step. Tone, morph, LFOs, FM,
-  PITCH and the dice work on it (the dice and humanize keep the notes). No new page, the same knobs.
+- **Synth voices:** any sound slot can be a synth that plays notes. Four machines, each with its own COLOR:
+  DUAL (two saws, detuned up to 30 cents, then a sync voice sweeping in), PULSE (two pulses breathing on their
+  own PWM), TONE (phase-modulated sines: electric piano, brass, bells) and BITS (a chip from a 4-bit triangle to
+  crumbled pulses). They drift a little like analogue oscillators and run warm into a low/band/high pass filter
+  with resonance and its own envelope, which also moves the machine's timbre. A sub, noise, glide, drive, eq.
+  12 presets after the percussion (T01 rubber, acid, sync, reese, brass, bell, fm bass, e.piano, pad, stab,
+  chip, grit), or VOICE on the Synth page turned up to SYNTH. The steps' Note and Octave play the melody; on a
+  synth, Bend and Rate become the filter accent per step. Tone, morph, LFOs, FM, PITCH and the dice work on it
+  (the dice and humanize keep the notes). No new page, the same knobs.
   Songs with synth sounds need 2.2.
 
 ## 2.1.1

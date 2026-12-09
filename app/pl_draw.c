@@ -1582,16 +1582,31 @@ static void draw_synth(void)
     {   /* the wave (two cells) */
         int bx = GX, by = row_y(2), bw = 2 * CW + GP, bh = CHT, w = (int)(p[0] + 0.5f), lastx = 0, lasty = 0;
         int syn = lab_synth(p), sw = (int)(p[4] + 0.5f);
-        static const char *const WN[3] = {"SINE", "TRI", "SAW"}, *const SWN[4] = {"SAW", "SQUARE", "TRI", "SINE"};
-        float col = p[5], pw = 0.5f - 0.44f * col, fold = 1.0f + 3.0f * col;
-        if (syn) w = sw == 0 ? 2 : sw == 2 ? 1 : sw == 3 ? 0 : 3;   /* a synth's wave, as the drums' (3: square) */
+        static const char *const WN[3] = {"SINE", "TRI", "SAW"}, *const SWN[4] = {"DUAL", "PULSE", "TONE", "BITS"};
+        float c = p[5];
         g_rect(bx, by, bw, bh, C_INK);
         for (x = 0; x < bw - 8; x++) {
             float ph = (float)x / (float)(bw - 8) * 1.5f, v;
             ph -= pl_floorf(ph);
-            v = w == 0 ? pl_fsin01(ph) : w == 1 ? 1.0f - 4.0f * pl_absf(pl_wrap01(ph + 0.25f) - 0.5f)
-              : w == 3 ? (ph < pw ? 0.9f : -0.9f) : 2.0f * pl_wrap01(ph + 0.5f) - 1.0f;
-            if (syn && (w == 0 || w == 1) && fold > 1.01f) v = pl_fsin01(pl_wrap01(v * fold * 0.25f));
+            if (!syn) {
+                v = w == 0 ? pl_fsin01(ph) : w == 1 ? 1.0f - 4.0f * pl_absf(pl_wrap01(ph + 0.25f) - 0.5f)
+                  : 2.0f * pl_wrap01(ph + 0.5f) - 1.0f;
+            } else if (sw == 0) {                      /* the machines as the engine draws them (pl_engine.c) */
+                float dm = c < 0.5f ? c * 2.0f : 1.0f, sm = c > 0.5f ? (c - 0.5f) * 2.0f : 0.0f;
+                v = (2.0f * ph - 1.0f + dm * (2.0f * pl_wrap01(ph + 0.37f) - 1.0f)) / (1.0f + 0.55f * dm);
+                v = v * (1.0f - 0.75f * sm) + sm * 1.3f * pl_fsin01(pl_wrap01(ph * (1.0f + 6.0f * sm))) * (1.0f - ph);
+            } else if (sw == 1) {
+                float pw = 0.5f - 0.36f * c;
+                v = 0.6f * ((ph < pw ? 1.0f : -1.0f) + 0.7f * (pl_wrap01(ph + 0.15f) < pw ? 1.0f : -1.0f));
+            } else if (sw == 2) {
+                float m = pl_fsin01(ph), i2 = c > 0.55f ? (c - 0.55f) * 1.6f : 0.0f;
+                v = pl_fsin01(pl_wrap01(ph + c * 1.25f * m + i2 * pl_fsin01(pl_wrap01(ph * 3.0f))));
+            } else {
+                float ns = (float)(int)(32.0f - 26.0f * c), q = pl_floorf(ph * ns) / ns, bp = c < 0.6f ? 0.5f : c < 0.8f ? 0.25f : 0.125f;
+                float tri = pl_floorf((1.0f - 4.0f * pl_absf(pl_wrap01(q + 0.25f) - 0.5f)) * 7.5f + 0.5f) / 7.5f;
+                v = c < 0.4f ? tri : c < 0.55f ? 0.5f * tri + 0.4f * (q < bp ? 1.0f : -1.0f) : (q < bp ? 0.8f : -0.8f);
+            }
+            v = pl_clampf(v, -1.0f, 1.0f);
             {
                 int yy = by + 17 - (int)(v * 11.0f);
                 if (x) g_line(bx + 4 + lastx, lasty, bx + 4 + x, yy, C_INK);
