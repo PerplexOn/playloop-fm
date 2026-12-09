@@ -11,6 +11,9 @@ Newest first.
   Octave play the melody; on a synth, Bend and Rate become the filter accent per step. Tone, morph, LFOs, FM,
   PITCH and the dice work on it (the dice and humanize keep the notes). No new page, the same knobs.
   Songs with synth sounds need 2.2.
+
+## 2.1.1
+
 - **ROLL and REPEAT punch-ins fixed:** they roll what sounds where they start (the tracks with a note
   there; on an empty step, the last moment that sounded). Since 2.0 every track went back to its own last note,
   so the kick rolled under almost every roll. A track's own LFO on ROLL or REPEAT works as before.
