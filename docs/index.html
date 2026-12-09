@@ -70,7 +70,7 @@
     image-rendering: pixelated; image-rendering: crisp-edges; display: none; touch-action: manipulation; }
   body.live #screen { display: block; }
   body.touch #screen { touch-action: none; -webkit-touch-callout: none; }
-  body:not(.touch) #bar .kit { display: none; }       /* kits: PlayLoop FM only */
+  body:not(.kits) #bar .kit { display: none; }        /* kits: PlayLoop FM 2.0.2 and later */
   body.soft #screen { image-rendering: auto; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -765,7 +765,12 @@ if (typeof document !== "undefined") {
     }
     const r = apply(px, m);
     if (r === "row") { dirty = true; rows++; lastRow = performance.now(); }
-    else if (r && r.info) { firmware = r.info; touchable(/playloop/i.test(firmware)); status(); }
+    else if (r && r.info) {
+      firmware = r.info; touchable(/playloop/i.test(firmware));
+      const v = (firmware.match(/playloop fm (\d+)\.(\d+)\.(\d+)/i) || []).slice(1).map(Number);
+      body.classList.toggle("kits", v.length === 3 && (v[0] * 1e6 + v[1] * 1e3 + v[2]) >= 2000002);   // 2.0.2 on
+      status();
+    }
   });
 
   // --- touch (PlayLoop FM): the screen is the FM-1's; a finger on it presses what is drawn there, and with a
@@ -844,7 +849,7 @@ if (typeof document !== "undefined") {
     for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { inMsgs++; feed(e.data); } : null;
     const names = outs.map((p) => p.id).join("|");
     if (names !== lastPortNames) {                                   // new device: everything again
-      lastPortNames = names; wantAll = true; firmware = ""; touchable(false); mode = "auto"; seenAt = 0; connectedAt = performance.now();
+      lastPortNames = names; wantAll = true; firmware = ""; touchable(false); body.classList.remove("kits"); mode = "auto"; seenAt = 0; connectedAt = performance.now();
       send(ASK_INFO);
     }
     hello();
