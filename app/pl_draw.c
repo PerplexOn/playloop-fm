@@ -61,7 +61,6 @@ static int step_x(int s) { return LANE_X + s * STEP_W + 1; }
 
 /* ------------------------------------------------------------ header */
 
-static void pips(int x, int y, int fg);
 
 /* evolve on: a die in the header, a new face with every variation (3x3 pips, bit 8 top left) */
 static void draw_die(int dx, int dy)
@@ -879,28 +878,58 @@ uint32_t ui_touch_keys(int x, int y)
 static void cell_xy(int s, int *x, int *y) { *x = GX + (s % 4) * (CW + GP); *y = GY + (s / 4) * (CHT + GP); }
 static int row_y(int r) { return GY + r * (CHT + GP); }
 
-/* pages that share a button: one pip each, centred in the header, the one you are on filled (LFO, GLO, SEQ:
- * two; EDIT: the five synth rows). They stay put whatever the page is called. */
-static void pips(int x, int y, int fg)
+/* pages that share a button: one pip each, the one you are on filled (LFO, GLO, SEQ: two; EDIT: the five
+ * synth rows). They sit in the middle of the room between the title and the marks on the right (die, LFO,
+ * pattern, tempo, transport), so the marks never run into them. The left edge of that room is the longest title
+ * of the pages on this button: switching between them, the pips stay put. A mark coming or going: they glide
+ * over. Little room (the synth's long names and both marks): smaller pips. */
+static int pip_count(int p, int *at)
 {
-    int n = 0, at = 0, i;
-    (void)x;
-    switch (U.page) {
-    case PG_STEP: case PG_MIX: case PG_PATTERN: case PG_GROOVE: n = 2; at = 0; break;
-    case PG_TRACK: case PG_SETUP: case PG_SONG: case PG_LFO: n = 2; at = 1; break;
-    case PG_SYNTH: n = 5; at = U.sub; break;
-    default: return;
+    switch (p) {
+    case PG_STEP: case PG_MIX: case PG_PATTERN: case PG_GROOVE: *at = 0; return 2;
+    case PG_TRACK: case PG_SETUP: case PG_SONG: case PG_LFO: *at = 1; return 2;
+    case PG_SYNTH: *at = U.sub; return 5;
+    default: *at = 0; return 0;
     }
-    x = GW / 2 - (n * 7 - 3) / 2;
-    {   /* the filled pip glides to its place on a spring; a new set of pips: it is there at once */
-        static const char *last_btn;
-        static float pos, vel;
-        int tw;
-        const char *btn = page_button(U.page, &tw);
-        if (btn != last_btn) { last_btn = btn; pos = (float)at; vel = 0.0f; }
-        ui_spring(&pos, &vel, (float)at, 30.0f, U.dt);
-        for (i = 0; i < n; i++) g_rect(x + i * 7, y, 4, 4, fg);
-        g_fill(x + (int)(pos * 7.0f + 0.5f), y, 4, 4, fg);
+}
+
+static int pip_left(void)                /* the room's left edge: after the longest title on this button */
+{
+    char b[24];
+    int p, w = 0, tw, dummy;
+    const char *btn = page_button(U.page, &tw);
+    if (U.page == PG_SYNTH) {
+        for (p = 0; p < 5; p++) { g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[p]); w = g_caps_w(b, 2) > w ? g_caps_w(b, 2) : w; }
+    } else for (p = 0; p < NPAGES; p++)
+        if (pip_count(p, &dummy) && page_button(p, &tw) == btn) {
+            int pw = g_caps_w(page_name(p), 2);
+            if (pw > w) w = pw;
+        }
+    return 4 + w + 6;
+}
+
+static void pips(int xl, int xr, int y, int fg)
+{
+    int n, at, i, sz = 4, pitch = 7, w;
+    static const char *last_btn;
+    static float pos, vel, cx, cvel;
+    int tw;
+    const char *btn;
+    n = pip_count(U.page, &at);
+    if (!n) return;
+    w = n * pitch - (pitch - sz);
+    if (w > xr - xl - 8) { sz = 3; pitch = 4; w = n * pitch - (pitch - sz); y++; }   /* little room */
+    btn = page_button(U.page, &tw);
+    {
+        float want = (float)(xl + xr) * 0.5f - (float)w * 0.5f;
+        if (btn != last_btn) { last_btn = btn; pos = (float)at; vel = 0.0f; cx = want; cvel = 0.0f; }   /* new: at once */
+        ui_spring(&pos, &vel, (float)at, 30.0f, U.dt);       /* the filled pip glides to its place */
+        ui_spring(&cx, &cvel, want, 22.0f, U.dt);            /* the row glides when a mark comes or goes */
+    }
+    {
+        int x = (int)(cx + 0.5f);
+        for (i = 0; i < n; i++) g_rect(x + i * pitch, y, sz, sz, fg);
+        g_fill(x + (int)(pos * (float)pitch + 0.5f), y, sz, sz, fg);
     }
 }
 
@@ -910,7 +939,6 @@ static void draw_top(const char *title, int with_pips)
     int x = GW - 4;
     g_fill(0, 0, GW, HH, C_INK);
     g_caps(title, 4, 3, 2, C_PAPER);
-    if (with_pips) pips(0, 6, C_PAPER);
     if (Q.playing) g_tri(x - 8, 3, x - 8, 12, x, 7, C_PAPER);
     else g_fill(x - 8, 4, 8, 8, C_PAPER);
     if (ui_rec_armed() && (frame / 12) % 2 == 0) g_disc(x - 15, 7, 3, C_PAPER);
@@ -921,9 +949,10 @@ static void draw_top(const char *title, int with_pips)
     x -= g_caps_w(b, 2) + 8;
     g_fmt(b, sizeof b, "%c%02d", S.song_on ? 'S' : 'P', Q.cur_slot + 1);
     g_caps_r(b, x, 3, 2, C_PAPER);
-    x -= g_caps_w(b, 2) + 8;
-    if (Q.ev_amt) { x -= 12; draw_die(x, 2); x -= 5; }
-    if (lfo_any()) g_icon(IC_LFO, 12, x - 12, 2, 1, C_PAPER);   /* an LFO is at work (1.5) */
+    x -= g_caps_w(b, 2);                           /* x: the left edge of what is drawn so far */
+    if (Q.ev_amt) { x -= 7 + 12; draw_die(x, 2); }
+    if (lfo_any()) { x -= (Q.ev_amt ? 3 : 7) + 12; g_icon(IC_LFO, 12, x, 2, 1, C_PAPER); }   /* an LFO is at work (1.5) */
+    if (with_pips) pips(pip_left(), x, 6, C_PAPER);
     if (S.morph > 0.0f) g_fill(0, HH - 2, (int)(S.morph * GW + 0.5f), 2, C_XOR);   /* morph: a hairline */
 }
 
