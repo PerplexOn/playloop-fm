@@ -1162,7 +1162,7 @@ static void kit_to_all(int src)
 }
 
 /* ---- songs from the viewer page (2.0.2) */
-static int xf_state, xf_len, xf_armed, xf_last;
+static int xf_state PL_POOL, xf_len PL_POOL, xf_armed PL_POOL, xf_last PL_POOL;   /* (RAM is tight: in the pool) */
 
 int ui_xfer_ask(int kind, int len)
 {

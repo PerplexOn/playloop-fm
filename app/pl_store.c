@@ -664,7 +664,7 @@ static struct {
     uint8_t rec[IREC];
 } BG;
 
-static int xfer_hold;                    /* the viewer page fills the blob: no autosave meanwhile */
+static int xfer_hold PL_POOL;                  /* the viewer page fills the blob: no autosave meanwhile */
 
 static void bg_cancel(void)
 {
