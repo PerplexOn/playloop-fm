@@ -4,7 +4,7 @@ Newest first.
 
 ## Next
 
-- **Patterns on the Launchpad:** Session turns the steps' 4 x 4 into the 16 patterns, mint against the amber
+- **Patterns on the Launchpad:** Session turns the steps' 4 x 4 into the 16 patterns, orange against the yellow
   punch-ins (playing bright, the next one blinking white, used ones dim). A pad plays that pattern next, at the bar
   line, or at once when stopped; the punch-ins keep working meanwhile. Session again: the steps. On a monome 128:
   the third pad of the right half.

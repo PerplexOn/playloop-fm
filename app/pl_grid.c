@@ -12,7 +12,7 @@
  *   row 1  [ punch-in 13-16    ]                      [morph 0 %  ]
  *   top row: the first button plays / stops, the second arms REC, Session (the fifth) shows the patterns.
  *
- * Patterns view (Session, again: back to the steps): the steps' 4 x 4 are the 16 patterns, mint against the amber
+ * Patterns view (Session, again: back to the steps): the steps' 4 x 4 are the 16 patterns, orange against the yellow
  * punch-ins below: the one playing bright, the one queued for the bar line blinking white, patterns with notes
  * dim, empty ones barely lit. A pad picks a pattern as the PATTERNS page does (the bar line when playing). The
  * rest of the grid stays as it is, so the punch-ins play on while you switch.
@@ -51,9 +51,9 @@ static uint32_t dim(uint32_t c, int num, int den)
 /* K S H P: red, Playdate yellow, cyan, magenta */
 static const uint32_t TRACK_RGB[NTRK] = {0x7F1000u, 0x7F5A00u, 0x00607Fu, 0x6A007Fu};
 #define WHITE 0x7F7F7Fu
-#define FX_RGB 0x7F3A00u                     /* amber */
+#define FX_RGB 0x7F7400u                     /* yellow */
 #define MORPH_RGB 0x10307Fu
-#define PAT_RGB 0x147F46u                    /* mint: the patterns, against the amber punch-ins */
+#define PAT_RGB 0x7F3A00u                    /* orange: the patterns, against the yellow punch-ins */
 static uint8_t lp_pats;                      /* the patterns view on the steps' 4 x 4 */
 
 static int pad(int col, int row) { return row * 10 + col; }   /* col 1..8, row 1 (bottom) .. 8 */
@@ -235,7 +235,7 @@ static void compose(void)
     if (lp_pats) {                                   /* the patterns instead of the steps */
         int blink = (int)(eng_now() / 5512u) & 1;    /* eighth seconds */
         for (i = 0; i < SLOTS && i < 16; i++) {
-            uint32_t c = i == Q.cur_slot ? PAT_RGB : pattern_has_notes(i) ? dim(PAT_RGB, 1, 6) : rgb(1, 4, 2);
+            uint32_t c = i == Q.cur_slot ? PAT_RGB : pattern_has_notes(i) ? dim(PAT_RGB, 1, 6) : rgb(5, 2, 0);
             if (i == Q.queued) c = blink ? WHITE : PAT_RGB;
             lp_want[pad(1 + i % 4, 8 - i / 4)] = c;
         }
@@ -244,9 +244,9 @@ static void compose(void)
         lp_want[pad(5, 8 - i)] = i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 8);
         lp_want[pad(6, 8 - i)] = CH[i].mute ? rgb(127, 0, 0) : rgb(6, 14, 6);
     }
-    for (i = 0; i < NFX; i++)                        /* the punch-ins: held white, playing back amber, else dim */
+    for (i = 0; i < NFX; i++)                        /* the punch-ins: held white, playing back yellow, else dim */
         lp_want[pad(1 + i % 4, 4 - i / 4)] = Q.fx_live[i] ? WHITE : Q.fx_on[i] ? FX_RGB : dim(FX_RGB, 1, 7);
-    {   /* a punch-in held (the one in focus, as on the screen): its scene over the 8 x 8, white; held pads amber */
+    {   /* a punch-in held (the one in focus, as on the screen): its scene over the 8 x 8, white; held pads yellow */
         int fx = Q.focus_fx;
         if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) for (fx = 0; fx < NFX && !Q.fx_live[fx]; fx++) {}
         if (fx < NFX) {
