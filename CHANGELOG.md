@@ -9,6 +9,8 @@ Newest first.
 - **Kit dice:** on SOUND, hold ENV: the whole kit of the pattern is rolled (all four tracks, four sounds each, in
   the style set on Random). The notes stay; UNDO brings the old kit back. A tap on ENV still rolls one sound
   (now on release).
+- **LFO on MORPH:** where the wave is at its low end, the morph is now 0. It jumped to the MORPH knob's value
+  there (the knob up: a square on MORPH seemed to stay on).
 - **Header:** the page pips no longer run into the LFO and evolve marks.
 
 ## 2.0.1

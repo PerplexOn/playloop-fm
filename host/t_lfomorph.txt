@@ -1,0 +1,15 @@
+# An LFO on MORPH (2.0.2): the low half of a square is morph 0, also with the MORPH knob (ALGORITHM) up
+# (2.0.1 let the knob's morph through where the LFO was near 0)
+wait 3600
+turn ALGO 40
+tap LFO
+tap LFO
+turn K3 30
+turn K1 3
+turn K2 -2
+turn K4 10
+lfo
+tap PLAY
+wait 300
+hitlog 10
+wait 1200

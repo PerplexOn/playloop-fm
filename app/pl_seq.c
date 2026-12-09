@@ -477,7 +477,9 @@ static void lfo_hit(int ch, float pos, int *prob, int *dly)
         if (l->tgt >= LT_FX) {
             int k = l->tgt - LT_FX, j;
             float a;
-            for (j = 0; j < 3; j++) if (NOTE_FX[j] == k && lfo_fx(n, k, pos, &a)) HM.fx[j] = a;
+            for (j = 0; j < 3; j++)
+                if (NOTE_FX[j] == k && (lfo_fx(n, k, pos, &a) || k == FX_MORPH)) HM.fx[j] = a;   /* MORPH: its low
+                     * end too (2.0.1 let the knob's morph through there: a jump at the bottom of each wave) */
             continue;
         }
         m = (l->shape == LS_HIT ? (float)pl_rng_range(&RNG, -1000, 1000) / 1000.0f : lfo_wave(n, pos)) * (float)l->dep / 100.0f;
