@@ -380,7 +380,7 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
         const uint8_t *d = 0;
         int k = mir_kit_parse(p, n, &ki, &d, &dn);
         if (k != MIR_KIT_NONE) {
-            static uint8_t raw[MIR_KIT_RAW];
+            static uint8_t raw[MIR_KIT_RAW] PL_POOL;   /* (RAM is tight: in the pool) */
             uint32_t rn;
             if (k == MIR_KIT_GET) {
                 rn = (uint32_t)ui_kit_out((int)ki, raw, (int)sizeof raw);

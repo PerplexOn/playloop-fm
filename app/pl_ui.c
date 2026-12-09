@@ -1065,7 +1065,7 @@ static void song_fill(int all)
  * kits of memory): hence the question. */
 /* Kits from and to the viewer page (fm1_mirror.h: a sound at a time). Taking the first sound makes the undo step,
  * the whole kit then one step; the engine gets it when it is all in. */
-static int kit_in_open;
+static int kit_in_open PL_POOL;
 int ui_kit_out(int i, uint8_t *raw, int cap)
 {
     const sound_t *v = &KIT(i / 4, i % 4);
