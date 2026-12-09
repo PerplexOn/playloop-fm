@@ -4,6 +4,13 @@ Newest first.
 
 ## Next
 
+- **Synth voices:** any sound slot can be a synth that plays notes. 12 new presets after the percussion
+  (T01 bass, acid, sub bass, pluck, keys, bell, lead, pad, reese, chip, glass, growl), or VOICE on the Synth page
+  turned up to SYNTH. Two oscillators (saw, square, triangle, sine with color: detune, pulse width, fold), a sub,
+  noise, a low/band/high pass filter with resonance and its own envelope, glide, drive, eq. The steps' Note and
+  Octave play the melody; on a synth, Bend and Rate become the filter accent per step. Tone, morph, LFOs, FM,
+  PITCH and the dice work on it (the dice and humanize keep the notes). No new page, the same knobs.
+  Songs with synth sounds need 2.2.
 - **ROLL and REPEAT punch-ins fixed:** they roll what sounds where they start (the tracks with a note
   there; on an empty step, the last moment that sounded). Since 2.0 every track went back to its own last note,
   so the kick rolled under almost every roll. A track's own LFO on ROLL or REPEAT works as before.

@@ -240,7 +240,8 @@ void kit_send_slot(int n);               /* pattern n's kit */
 void kit_send_all(void);                 /* every pattern's kit */
 void kit_default(void);
 sound_t lab_factory(int n);
-int lab_first(int fam);                  /* first factory sound of a family 0..3 */
+#define LAB_TONE 4                       /* the synth voices' family (T, 2.2) */
+int lab_first(int fam);                  /* first factory sound of a family 0..3, LAB_TONE */
 int lab_family(char f);
 void lab_changed(int ch, int snd);       /* a value moved: mark, send, audition */
 void lab_dice(int ch, int snd, int strength);   /* 1 nudge, 2 mix, 3 wild */
@@ -257,12 +258,18 @@ typedef struct {
     const char *name, *info;
     const char *const *list; uint8_t nlist;
     float lo, hi, mul, add; uint8_t zero;
-    uint8_t fmt;                         /* 0 hz, 1 ms, 2 pct, 3 semitones, 4 db, 5 one decimal, 6 list */
+    uint8_t fmt;                         /* 0 hz, 1 ms, 2 pct, 3 semitones, 4 db, 5 one decimal, 6 list, 7 note,
+                                            8 signed, one decimal */
     const void *alt;                     /* per mod mode (rate, amount) */
 } labp_t;
-extern const labp_t LABP[ENG_NPARAM];
-extern const uint8_t LAB_COLS[5][4];     /* the edit grid: 255 = empty */
-extern const char *const LAB_COLNAME[5];
+extern const labp_t LABP[ENG_NPARAM], LABP_S[ENG_NPARAM];   /* a drum's, a synth's (2.2) */
+extern const uint8_t LAB_COLS[5][4], LAB_COLS_S[5][4];       /* the edit grid: 255 = empty */
+extern const char *const LAB_COLNAME[5], *const LAB_COLNAME_S[5];
+static inline int lab_synth(const float *p) { return p[0] > 2.5f; }   /* a synth voice (2.2) */
+static inline const labp_t *lab_rows(const float *p) { return lab_synth(p) ? LABP_S : LABP; }
+int lab_col(int ch, int snd, int col, int i);          /* the value in that place of the edit grid, 255 empty */
+const char *lab_colname(int ch, int snd, int col);
+const char *lab_rowname(int ch, int snd, int k);
 void lab_set(int ch, int snd, int k, int d);
 void lab_text(int ch, int snd, int k, char *buf, int cap);
 float lab_frac(int ch, int snd, int k, int *bipolar);

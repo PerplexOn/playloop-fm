@@ -158,6 +158,7 @@ static int factory_of(const sound_t *v)
 {
     int n, k;
     for (n = 0; n < LAB_NF; n++) {
+        if (LAB_F[n].fam == 'T') break;           /* a synth (2.2) goes in whole: older versions have no number for it */
         if (!pl_streq(LAB_F[n].name, v->name)) continue;
         for (k = 0; k < ENG_NPARAM; k++) if (LAB_F[n].p[k] != v->p[k]) break;
         if (k == ENG_NPARAM) return n;

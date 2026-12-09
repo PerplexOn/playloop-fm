@@ -307,7 +307,7 @@ static void knob(int k, int d)
         ui_mark_dirty();
         break;
     case PG_SYNTH: {
-        int p = LAB_COLS[U.sub][k];
+        int p = lab_col(Q.cur, snd_cur(), U.sub, k);
         if (p == 255) break;
         undo_touch(U_SOUND, Q.cur, snd_cur());
         lab_set(Q.cur, snd_cur(), p, d);
@@ -502,8 +502,12 @@ static void humanize(int ch)
         n++;
         st->vol = (int8_t)pl_clampi(st->vol + pl_rng_range(&RNG, -VOL[k], VOL[k]), 1, 8);
         st->dly = (int8_t)pl_clampi(st->dly + pl_rng_range(&RNG, -DLY[k], DLY[k]), 0, 7);
-        if (pl_rng_range(&RNG, 1, 100) <= PITP[k])
-            st->pit = (int8_t)pl_clampi(st->pit + pl_rng_range(&RNG, -PIT[k], PIT[k]), -24, 24);
+        if (pl_rng_range(&RNG, 1, 100) <= PITP[k]) {
+            if (lab_synth(KIT(ch, st->snd & 3).p))   /* a synth keeps its notes; its filter accent moves (2.2) */
+                st->bnd = (int8_t)pl_clampi(st->bnd + pl_rng_range(&RNG, -PIT[k], PIT[k]), -8, 8);
+            else
+                st->pit = (int8_t)pl_clampi(st->pit + pl_rng_range(&RNG, -PIT[k], PIT[k]), -24, 24);
+        }
         if (PAN[k]) st->pan = (int8_t)pl_clampi(st->pan + pl_rng_range(&RNG, -PAN[k], PAN[k]), -4, 4);
         U.pop[i] = (int8_t)(-(i % 4) - 1);
     }

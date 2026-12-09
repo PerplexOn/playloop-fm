@@ -82,7 +82,7 @@ static void draw_header_h(int hh)
                                                      IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO};
     g_fill(0, 0, GW, hh, C_INK);
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
-    if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[U.sub]);
+    if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", lab_colname(Q.cur, CH[Q.cur].last.snd & 3, U.sub));
     else pl_strncpy(b, page_name(U.page), sizeof b);
     g_caps(b, 19, ty, 2, C_PAPER);
     /* right: transport, pattern, tempo */
@@ -280,8 +280,11 @@ static void fill_step_slots(kslot_t *k, char *cap, int capn)
             g_fmt(k[1].value, 20, o ? "%+d" : "%d", o);
             k[1].frac = (float)o / 2.0f; k[1].bi = 1;
         }
-        slot_label(&k[2], "Bend"); g_fmt(k[2].value, 20, t->bnd ? "%+d" : "%d", t->bnd); k[2].frac = t->bnd / 8.0f; k[2].bi = 1;
-        slot_label(&k[3], "Rate"); g_itoa(t->bln, k[3].value); k[3].frac = (t->bln - 1) / 11.0f;
+        {   /* on a synth voice (2.2) the bend and rate move its filter envelope: amount and length */
+            int syn = lab_synth(KIT(Q.cur, t->snd & 3).p);
+            slot_label(&k[2], syn ? "Filter" : "Bend"); g_fmt(k[2].value, 20, t->bnd ? "%+d" : "%d", t->bnd); k[2].frac = t->bnd / 8.0f; k[2].bi = 1;
+            slot_label(&k[3], syn ? "F.Decay" : "Rate"); g_itoa(t->bln, k[3].value); k[3].frac = (t->bln - 1) / 11.0f;
+        }
         break;
     case PG_GROOVE:
         slot_label(&k[0], "Delay"); g_fmt(k[0].value, 20, "%d/8", t->dly); k[0].frac = t->dly / 7.0f;
@@ -383,9 +386,9 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     }
     case PG_SYNTH:
         for (i = 0; i < 4; i++) {
-            int p = LAB_COLS[U.sub][i];
+            int p = lab_col(Q.cur, snd, U.sub, i);
             if (p == 255) { k[i].empty = 1; continue; }
-            slot_label(&k[i], LABP[p].name);
+            slot_label(&k[i], lab_rowname(Q.cur, snd, p));
             lab_text(Q.cur, snd, p, k[i].value, 20);
             upcase(k[i].value);
             k[i].frac = lab_frac(Q.cur, snd, p, &k[i].bi);
@@ -647,6 +650,7 @@ static void draw_keystrip_at(int y, int rest)
 static float env_body(const float *p, float t)
 {
     float a = p[2], d = p[3], g = 2.0f * (1.0f - p[13]);
+    if (lab_synth(p)) g = 1.0f;                        /* a synth: the amp */
     if (g > 1.0f) g = 1.0f;
     if (t < a) return g * t / a;
     return g * pl_expf(-6.908f * (t - a) / (d > 0.003f ? d : 0.003f));
@@ -655,6 +659,10 @@ static float env_noise(const float *p, float t)
 {
     float a = p[11], d = p[12], g = 2.0f * p[13], e;
     int shape = (int)(p[10] + 0.5f);
+    if (lab_synth(p)) {                                /* a synth: its filter envelope, as deep as it goes */
+        d = d < 0.003f ? 0.003f : d;
+        return pl_clampf(pl_absf(p[10]) / 6.0f, 0.0f, 1.0f) * pl_expf(-6.908f * t / d);
+    }
     if (g > 1.0f) g = 1.0f;
     if (d < 0.003f) d = 0.003f;
     if (t < a) return g * t / a;
@@ -895,7 +903,10 @@ static int pip_left(void)                /* the room's left edge: after the long
     int p, w = 0, tw, dummy;
     const char *btn = page_button(U.page, &tw);
     if (U.page == PG_SYNTH) {
-        for (p = 0; p < 5; p++) { g_fmt(b, sizeof b, "SYNTH %s", LAB_COLNAME[p]); w = g_caps_w(b, 2) > w ? g_caps_w(b, 2) : w; }
+        for (p = 0; p < 10; p++) {
+            g_fmt(b, sizeof b, "SYNTH %s", p < 5 ? LAB_COLNAME[p] : LAB_COLNAME_S[p - 5]);
+            w = g_caps_w(b, 2) > w ? g_caps_w(b, 2) : w;
+        }
     } else for (p = 0; p < NPAGES; p++)
         if (pip_count(p, &dummy) && page_button(p, &tw) == btn) {
             int pw = g_caps_w(page_name(p), 2);
@@ -954,7 +965,7 @@ static void draw_top(const char *title, int with_pips)
 
 static void page_title(char *b, int n)
 {
-    if (U.page == PG_SYNTH) g_fmt(b, n, "SYNTH %s", LAB_COLNAME[U.sub]);
+    if (U.page == PG_SYNTH) g_fmt(b, n, "SYNTH %s", lab_colname(Q.cur, CH[Q.cur].last.snd & 3, U.sub));
     else pl_strncpy(b, page_name(U.page), (size_t)n);
 }
 
@@ -1537,7 +1548,7 @@ static void draw_synth(void)
     {   /* the envelopes over time (body solid, noise dotted), the pitch sweep as a line */
         int bx = GX, by = GY, bw = ROW_W, bh = 2 * CHT + GP, y0 = by + bh - 2;
         float dmax = p[3] + p[2];
-        if (p[12] + p[11] > dmax) dmax = p[12] + p[11];
+        if (p[12] + (lab_synth(p) ? 0.0f : p[11]) > dmax) dmax = p[12] + (lab_synth(p) ? 0.0f : p[11]);
         T = pl_clampf(dmax * 0.8f, 0.08f, 2.0f);
         g_rect(bx, by, bw, bh, C_INK);
         g_notch(bx, by, bw, 8, C_INK);
@@ -1551,7 +1562,7 @@ static void draw_synth(void)
                 g_pixel(bx + x, y0 - hn, C_INK);
             }
         }
-        if ((int)(p[4] + 0.5f) == 0 && p[6] != 0.0f) {
+        if (!lab_synth(p) && (int)(p[4] + 0.5f) == 0 && p[6] != 0.0f) {
             int py0 = by + 12, lastx = -1, lasty = 0;
             for (x = 1; x < bw - 1; x += 2) {
                 float t = T * (float)x / (float)(bw - 2), st = p[6] * pl_expf(-6.908f * t / (p[5] > 0.002f ? p[5] : 0.002f));
@@ -1570,19 +1581,24 @@ static void draw_synth(void)
     }
     {   /* the wave (two cells) */
         int bx = GX, by = row_y(2), bw = 2 * CW + GP, bh = CHT, w = (int)(p[0] + 0.5f), lastx = 0, lasty = 0;
-        static const char *const WN[3] = {"SINE", "TRI", "SAW"};
+        int syn = lab_synth(p), sw = (int)(p[4] + 0.5f);
+        static const char *const WN[3] = {"SINE", "TRI", "SAW"}, *const SWN[4] = {"SAW", "SQUARE", "TRI", "SINE"};
+        float col = p[5], pw = 0.5f - 0.44f * col, fold = 1.0f + 3.0f * col;
+        if (syn) w = sw == 0 ? 2 : sw == 2 ? 1 : sw == 3 ? 0 : 3;   /* a synth's wave, as the drums' (3: square) */
         g_rect(bx, by, bw, bh, C_INK);
         for (x = 0; x < bw - 8; x++) {
             float ph = (float)x / (float)(bw - 8) * 1.5f, v;
             ph -= pl_floorf(ph);
-            v = w == 0 ? pl_fsin01(ph) : w == 1 ? 1.0f - 4.0f * pl_absf(pl_wrap01(ph + 0.25f) - 0.5f) : 2.0f * pl_wrap01(ph + 0.5f) - 1.0f;
+            v = w == 0 ? pl_fsin01(ph) : w == 1 ? 1.0f - 4.0f * pl_absf(pl_wrap01(ph + 0.25f) - 0.5f)
+              : w == 3 ? (ph < pw ? 0.9f : -0.9f) : 2.0f * pl_wrap01(ph + 0.5f) - 1.0f;
+            if (syn && (w == 0 || w == 1) && fold > 1.01f) v = pl_fsin01(pl_wrap01(v * fold * 0.25f));
             {
                 int yy = by + 17 - (int)(v * 11.0f);
                 if (x) g_line(bx + 4 + lastx, lasty, bx + 4 + x, yy, C_INK);
                 lastx = x; lasty = yy;
             }
         }
-        g_caps(WN[pl_clampi(w, 0, 2)], bx + 4, by + bh - 9, 1, C_INK);
+        g_caps(syn ? SWN[pl_clampi(sw, 0, 3)] : WN[pl_clampi(w, 0, 2)], bx + 4, by + bh - 9, 1, C_INK);
     }
     {   /* the noise filter (two cells) */
         int bx = GX + 2 * (CW + GP), by = row_y(2), bw = 2 * CW + GP, bh = CHT, ft = (int)(p[7] + 0.5f), lastx = 0, lasty = 0;

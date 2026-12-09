@@ -46,6 +46,18 @@ static const labp_t *spec(const labp_t *row, const float *p)   /* rate and amoun
     return row;
 }
 
+int lab_col(int ch, int snd, int col, int i)
+{
+    const float *p = KIT(ch, snd).p;
+    col = pl_clampi(col, 0, 4);
+    return (lab_synth(p) ? LAB_COLS_S : LAB_COLS)[col][i & 3];
+}
+const char *lab_colname(int ch, int snd, int col)
+{
+    return (lab_synth(KIT(ch, snd).p) ? LAB_COLNAME_S : LAB_COLNAME)[pl_clampi(col, 0, 4)];
+}
+const char *lab_rowname(int ch, int snd, int k) { return lab_rows(KIT(ch, snd).p)[k].name; }
+
 static float step_val(const labp_t *sp, float x, int d)
 {
     float y;
@@ -74,11 +86,25 @@ static const float MODE_RA[3][2] = {{0.1f, 24}, {0, 0.4f}, {3000, 0.4f}};   /* r
 void lab_set(int ch, int snd, int k, int d)
 {
     float *p = KIT(ch, snd).p;
-    const labp_t *row = &LABP[k];
+    const labp_t *row = &lab_rows(p)[k];
     float before = p[k];
+    if (k == 0) {                                  /* the voice: a drum's wave, or a synth (2.2) */
+        int to = pl_clampi((int)(p[0] + 0.5f) + d, 0, 3), was = lab_synth(p);
+        if ((to == 3) != was) {                    /* the other kind: its first sound, this one's level */
+            float lev = p[17];
+            sound_t v = lab_factory(to == 3 ? lab_first(LAB_TONE) : lab_first(ch) + snd);
+            pl_memcpy(p, v.p, sizeof v.p);
+            p[17] = lev;
+            if (to != 3) p[0] = (float)to;
+        } else {
+            p[0] = (float)to;
+        }
+        if (p[0] != before) lab_changed(ch, snd);
+        return;
+    }
     if (row->list) {
         p[k] = (float)pl_clampi((int)(p[k] + 0.5f) + d, 0, row->nlist - 1);
-        if (k == 4 && p[k] != before) {
+        if (k == 4 && p[k] != before && !lab_synth(p)) {
             const float *m = MODE_RA[(int)p[k]];
             p[5] = m[0] > 0.0f ? m[0] : pl_clampf(p[1] * 1.5f, 20.0f, 12000.0f);
             p[6] = m[1];
@@ -113,7 +139,7 @@ static void fmt_ms(char *b, int cap, float v)
 void lab_text(int ch, int snd, int k, char *buf, int cap)
 {
     const float *p = KIT(ch, snd).p;
-    const labp_t *row = &LABP[k], *sp = spec(row, p);
+    const labp_t *row = &lab_rows(p)[k], *sp = spec(row, p);
     float x = p[k];
     if (row->list) { pl_strncpy(buf, row->list[pl_clampi((int)(x + 0.5f), 0, row->nlist - 1)], (size_t)cap); return; }
     if (k == 15 && p[16] == 0.0f) { pl_strncpy(buf, "off", (size_t)cap); return; }
@@ -129,6 +155,20 @@ void lab_text(int ch, int snd, int k, char *buf, int cap)
         if (x == 0.0f) pl_strncpy(buf, "off", (size_t)cap);
         else g_fmt(buf, cap, "%+ddb", (int)(x < 0 ? x - 0.5f : x + 0.5f));
         break;
+    case 7: {                                      /* a note: C3, F#2 (and the cents when it is off the keys) */
+        static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+        float m = 69.0f + 12.0f * pl_log2f(x / 440.0f);
+        int n = (int)pl_floorf(m + 0.5f), c = (int)pl_floorf((m - (float)n) * 100.0f + 0.5f);
+        if (c) g_fmt(buf, cap, "%s%d%+d", NN[(n % 12 + 12) % 12], n / 12 - 1, c);
+        else g_fmt(buf, cap, "%s%d", NN[(n % 12 + 12) % 12], n / 12 - 1);
+        break;
+    }
+    case 8: {                                      /* signed, one decimal: +2.5 */
+        int t = (int)pl_floorf(x * 10.0f + 0.5f), a = t < 0 ? -t : t;
+        if (t == 0) pl_strncpy(buf, "0", (size_t)cap);
+        else g_fmt(buf, cap, "%c%d.%d", t < 0 ? '-' : '+', a / 10, a % 10);
+        break;
+    }
     default: {
         int t = (int)(x * 10.0f + 0.5f);
         g_fmt(buf, cap, "%d.%d", t / 10, t % 10);
@@ -139,7 +179,7 @@ void lab_text(int ch, int snd, int k, char *buf, int cap)
 float lab_frac(int ch, int snd, int k, int *bipolar)
 {
     const float *p = KIT(ch, snd).p;
-    const labp_t *row = &LABP[k], *sp = spec(row, p);
+    const labp_t *row = &lab_rows(p)[k], *sp = spec(row, p);
     float x = p[k];
     *bipolar = 0;
     if (row->list) return x / (float)(row->nlist - 1);
@@ -268,9 +308,9 @@ static int family_list(int fam, int *out)
     return c;
 }
 
-static float clamp_row(int k, float v)             /* inside what the parameter allows */
+static float clamp_row(const labp_t *rows, int k, float v)   /* inside what the parameter allows */
 {
-    const labp_t *r = &LABP[k];
+    const labp_t *r = &rows[k];
     if (r->list || r->lo >= r->hi) return v;
     return pl_clampf(v, r->lo, r->hi);
 }
@@ -278,6 +318,7 @@ static float clamp_row(int k, float v)             /* inside what the parameter 
 static void wild(int fam, float *p, float wide)    /* every value new, inside what the family uses (+ wide) */
 {
     int ids[24], n = family_list(fam, ids), k, j, ns = 0, same[24];
+    const labp_t *rows = fam == LAB_TONE ? LABP_S : LABP;
     for (k = 0; k < ENG_NPARAM; k++) {
         float lo = LAB_F[ids[0]].p[k], hi = lo;
         for (j = 1; j < n; j++) {
@@ -288,7 +329,7 @@ static void wild(int fam, float *p, float wide)    /* every value new, inside wh
         if (wide > 0.0f && hi > lo) {              /* past the family's edges, a share of its span */
             if (lo > 0.0f && hi / lo > 3.0f) { float r = pl_powf(hi / lo, wide); lo /= r; hi *= r; }
             else { float d = (hi - lo) * wide; lo -= d; hi += d; }
-            if (k != 4 && k != 0 && k != 7 && k != 10) { lo = clamp_row(k, lo); hi = clamp_row(k, hi); }
+            if (k != 4 && k != 0 && k != 7 && (k != 10 || fam == LAB_TONE)) { lo = clamp_row(rows, k, lo); hi = clamp_row(rows, k, hi); }
         }
         p[k] = rnd_between(lo, hi);
     }
@@ -322,36 +363,43 @@ void lab_roll(int ch, int snd)
 {
     sound_t *v = &KIT(ch, snd);
     shape_t *k = &SHAPE(ch, snd);
-    int ids[24], n = family_list(ch, ids), r = pl_rng_range(&RNG, 0, 99), j;
+    int syn = lab_synth(v->p), fam = syn ? LAB_TONE : ch;   /* a synth slot stays a synth (2.2) */
+    int ids[24], n = family_list(fam, ids), r = pl_rng_range(&RNG, 0, 99), j;
     const float *a = LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p;
+    const labp_t *rows = syn ? LABP_S : LABP;
     if (r < 25) {                                  /* a preset, pushed hard */
         pl_memcpy(v->p, a, sizeof v->p);
         for (j = 0; j < ENG_NPARAM; j++) {
-            const labp_t *row = &LABP[j];
+            const labp_t *row = &rows[j];
             if (!row->list && j != 17 && pl_rng_unit(&RNG) < 0.6f && !(j == 15 && v->p[j] <= 0.0f))
                 v->p[j] = step_val(spec(row, v->p), v->p[j], pl_rng_range(&RNG, -8, 8));
         }
     } else if (r < 55) {                           /* two crossed, now and then with another family */
         const float *b;
-        if (pl_rng_unit(&RNG) < CROSS[ch]) {
-            int fam = pl_rng_range(&RNG, 1, 3), oi[24], on;
-            if (fam == ch) fam = ch == 3 ? 1 : 3;
-            on = family_list(fam, oi);
+        if (!syn && pl_rng_unit(&RNG) < CROSS[ch]) {
+            int of = pl_rng_range(&RNG, 1, 3), oi[24], on;
+            if (of == ch) of = ch == 3 ? 1 : 3;
+            on = family_list(of, oi);
             b = LAB_F[oi[pl_rng_range(&RNG, 0, on - 1)]].p;
         } else {
             b = LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p;
         }
         blend(v->p, a, b, 0.2f + 0.6f * pl_rng_unit(&RNG));
         for (j = 0; j < ENG_NPARAM; j++) {
-            const labp_t *row = &LABP[j];
+            const labp_t *row = &rows[j];
             if (!row->list && j != 17 && pl_rng_unit(&RNG) < 0.35f && !(j == 15 && v->p[j] <= 0.0f))
                 v->p[j] = step_val(spec(row, v->p), v->p[j], pl_rng_range(&RNG, -4, 4));
         }
     } else {                                       /* every value new, a little past the family */
-        wild(ch, v->p, 0.3f);
+        wild(fam, v->p, 0.3f);
     }
     v->p[17] = pl_clampf(v->p[17], 0.6f, 1.2f);
-    if (ch == 0) {                                 /* a kick you hear, that ends */
+    if (syn) {                                     /* a synth that you hear and that stays a note */
+        v->p[0] = 3.0f;
+        v->p[1] = a[1];                            /* its note: a preset's C */
+        v->p[8] = pl_clampf(v->p[8], 120.0f, 12000.0f);
+        v->p[9] = pl_clampf(v->p[9], 0.5f, 8.0f);
+    } else if (ch == 0) {                                 /* a kick you hear, that ends */
         v->p[1] = pl_clampf(v->p[1], 32.0f, 160.0f);
         v->p[3] = pl_clampf(v->p[3], 0.08f, 2.0f);
     }
@@ -360,6 +408,7 @@ void lab_roll(int ch, int snd)
         int8_t *x = j == 0 ? &k->tune : j == 1 ? &k->dec : &k->tone;
         int lo = SH_LO[j] * 3 / 4, hi = SH_HI[j] * 3 / 4;
         if (ch == 0 && j == 0) { lo = -7; hi = 5; }   /* a kick keeps its floor */
+        if (syn && j == 0) { lo = 0; hi = 0; }       /* a synth keeps its key: the notes are the steps' */
         *x = (int8_t)pl_rng_range(&RNG, lo, hi);
     }
     k->to = (int8_t)((snd + pl_rng_range(&RNG, 1, 3)) & 3);
@@ -369,19 +418,22 @@ void lab_dice(int ch, int snd, int str)            /* 1 nudge, 2 mix of two pres
 {
     sound_t *v = &KIT(ch, snd);
     shape_t *k = &SHAPE(ch, snd);
-    int r;
+    int r, syn = lab_synth(v->p), fam = syn ? LAB_TONE : ch;
+    const labp_t *rows = syn ? LABP_S : LABP;
+    float note = v->p[1];
     if (str == 2) {
-        int ids[24], n = family_list(ch, ids);
+        int ids[24], n = family_list(fam, ids);
         blend(v->p, LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p, LAB_F[ids[pl_rng_range(&RNG, 0, n - 1)]].p,
               pl_rng_unit(&RNG));
     } else if (str == 3) {
-        wild(ch, v->p, 0.0f);
+        wild(fam, v->p, 0.0f);
     }
+    if (syn) { v->p[0] = 3.0f; v->p[1] = note; }   /* a synth stays one, on its note */
     if (str < 3) {                                 /* a little drift on the continuous values */
         int j;
         for (j = 0; j < ENG_NPARAM; j++) {
-            const labp_t *row = &LABP[j];
-            if (!row->list && j != 17 && pl_rng_unit(&RNG) < (str == 1 ? 0.4f : 0.3f)) {
+            const labp_t *row = &rows[j];
+            if (!row->list && j != 17 && !(syn && j == 1) && pl_rng_unit(&RNG) < (str == 1 ? 0.4f : 0.3f)) {
                 float x = v->p[j];
                 if (!(j == 15 && x <= 0.0f)) v->p[j] = step_val(spec(row, v->p), x, pl_rng_range(&RNG, -3, 3));
             }
@@ -391,6 +443,7 @@ void lab_dice(int ch, int snd, int str)            /* 1 nudge, 2 mix of two pres
     for (r = 0; r < 3; r++) {                      /* the faders roll too */
         int8_t *x = r == 0 ? &k->tune : r == 1 ? &k->dec : &k->tone;
         int nv;
+        if (syn && r == 0) continue;               /* a synth's tune: the notes are the steps' */
         if (str == 1) nv = *x + pl_rng_range(&RNG, -1, 1);
         else if (str == 2) nv = pl_rng_range(&RNG, -3, 3);
         else nv = pl_rng_range(&RNG, SH_LO[r] / 2, SH_HI[r] / 2);

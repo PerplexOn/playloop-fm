@@ -331,7 +331,7 @@ sound_t lab_factory(int n)
     return v;
 }
 
-int lab_family(char f) { return f == 'K' ? 0 : f == 'S' ? 1 : f == 'H' ? 2 : 3; }
+int lab_family(char f) { return f == 'K' ? 0 : f == 'S' ? 1 : f == 'H' ? 2 : f == 'T' ? LAB_TONE : 3; }
 int lab_first(int fam)
 {
     int n;

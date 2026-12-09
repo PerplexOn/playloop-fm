@@ -1,0 +1,29 @@
+# synth voices (2.2): a preset into a slot, VOICE to synth and back on the Synth page, the pages, a round trip
+wait 4600
+setsnd 3 1 reese
+setstep 3 0 1 0
+tap P
+tap ENV
+wait 200
+turn PRESETS -2
+wait 200
+shot synth_browse
+wait 3000
+echo --- VOICE: SYNTH page, knob 1 up from H11 (sine) to synth, then back
+tap EDIT
+wait 200
+turn K1 3
+wait 200
+shot synth_voice
+turn K1 -1
+wait 200
+shot synth_drum
+songtrip
+echo --- a melody on a synth, its notes
+setsnd 3 0 acid
+setstep 3 2 0 12
+setstep 3 4 0 7
+tap PLAY
+hitlog 8
+wait 1100
+tap PLAY

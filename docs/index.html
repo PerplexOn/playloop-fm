@@ -228,7 +228,7 @@
       <tr><td><kbd>LFO</kbd></td><td>Groove</td><td>Delay · Pan · Note length · Swing (whole song)</td></tr>
       <tr><td><kbd>LFO</kbd> again</td><td>LFO</td><td>Target · Shape · Rate · Depth of one LFO (see LFO below).</td></tr>
       <tr><td><kbd>ENV</kbd></td><td>Sound</td><td>Tune · Decay · Tone · Morph target. <kbd>ENV</kbd> again: roll the dice on the sound, gently first, then harder. Hold <kbd>ENV</kbd>: roll the whole kit, wide (all 16 sounds, each its own way; the notes stay).</td></tr>
-      <tr><td><kbd>EDIT</kbd></td><td>Synth</td><td>The synth's parameters, in five columns. <kbd>EDIT</kbd> again: next column.</td></tr>
+      <tr><td><kbd>EDIT</kbd></td><td>Synth</td><td>The sound's parameters, in five columns. <kbd>EDIT</kbd> again: next column. A synth voice has its own (see Synth voices).</td></tr>
       <tr><td><kbd>ARP</kbd></td><td>Random</td><td>Style · Density · Evolve · Every. <kbd>ARP</kbd> again: roll the track. Hold: roll everything, kit included.</td></tr>
       <tr><td><kbd>FX</kbd></td><td>Punch-in</td><td>The knobs bend the effects. <kbd>KNOB 4</kbd>: amount of the held effect.</td></tr>
       <tr><td><kbd>GLO</kbd></td><td>Mix</td><td>Level · Compressor · Drive · Reverb for the sum, the track rail beside it. Hold <kbd>K</kbd> <kbd>S</kbd> <kbd>H</kbd> <kbd>P</kbd>: the knobs set that track’s Level · Pan · Drive · Reverb send (saved with the song).</td></tr>
@@ -239,6 +239,29 @@
     </table>
     <p class="note">Random styles: four, break, euclid, electro, hip hop, glitch, idm, trap, clicks, dnb, dub, garage,
       footwork, ambient.</p>
+  </section>
+
+  <section>
+    <h2 data-caps="SYNTH VOICES">Synth voices</h2>
+    <p>Any sound slot can be a synth that plays notes: bass lines, plucks, leads, pads. Turn <kbd>PRESETS</kbd>
+      past the percussion to the T sounds (T01 bass to T12 growl), or on the Synth page turn <b>VOICE</b> (knob 1 of
+      the first column) up to <b>SYNTH</b>; turned back down it is a drum again. A synth sits in a track like any
+      other sound, so a track can mix drums and notes.</p>
+    <p>The steps play the notes: <b>Note</b> and <b>Octave</b> on the Pitch page (<kbd>SCL</kbd>), the length on the
+      Groove page. On a synth, <b>Bend</b> becomes <b>Filter</b>, how far each note opens the filter (0 none,
+      negative closes it), and <b>Rate</b> becomes <b>F.Decay</b>, how long that takes: an accent per step.
+      Tune, Decay, Tone (the filter) and Morph on the Sound page, the LFOs, FM, PITCH and the dice work on it too;
+      the dice keep its notes.</p>
+    <table>
+      <tr><th>COLUMN</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
+      <tr><td>OSC</td><td>Voice · Note (the key it plays, a C) · Wave (saw, square, triangle, sine) · Color (saw: a second
+        saw, detuned; square: the pulse width; triangle and sine: fold)</td></tr>
+      <tr><td>MORE</td><td>Sub (an octave below) · Noise · Glide (slides from the note before, when that still sounds)</td></tr>
+      <tr><td>FILTER</td><td>Low, band or high pass · Cutoff · Resonance · Envelope (octaves up, or down)</td></tr>
+      <tr><td>ENV</td><td>Attack · Decay · Filter decay</td></tr>
+      <tr><td>OUT</td><td>EQ · EQ gain · Drive · Level</td></tr>
+    </table>
+    <p class="note">Each track plays one note at a time. A song with synth sounds needs PlayLoop FM 2.2 or later.</p>
   </section>
 
   <section>

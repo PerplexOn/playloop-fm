@@ -318,12 +318,12 @@ int main(int argc, char **argv)
     }
     pl_app_init(SR, ms);
     while (fgets(line, sizeof line, sf)) {
-        char cmd[32], a[64], b[64], arg3[64];
+        char cmd[32], a[64], b[64], arg3[64], arg4[64];
         int n;
         line[strcspn(line, "\r\n")] = 0;
         if (!line[0] || line[0] == '#') continue;
-        a[0] = b[0] = arg3[0] = 0;
-        n = sscanf(line, "%31s %63s %63s %63s", cmd, a, b, arg3);
+        a[0] = b[0] = arg3[0] = arg4[0] = 0;
+        n = sscanf(line, "%31s %63s %63s %63s %63s", cmd, a, b, arg3, arg4);
         if (n < 1) continue;
         if (!strcmp(cmd, "wait")) run_ms((uint32_t)atoi(a));
         else if (!strcmp(cmd, "down")) { set(a, 1); run_ms(17); }
@@ -463,6 +463,15 @@ int main(int argc, char **argv)
             step_t *st = &S.pat[Q.cur_slot].t[atoi(a) & 3].s[atoi(b) & 15];
             *st = step_default(atoi(a) & 3);
             if (n >= 4) st->snd = (int8_t)(atoi(arg3) & 3);
+            if (n >= 5) st->pit = (int8_t)atoi(arg4);
+        }
+        else if (!strcmp(cmd, "setsnd")) {       /* setsnd T S NAME: a factory sound (by name) into slot S of track T */
+            int f;
+            char *u;
+            for (u = arg3; *u; u++) if (*u == '_') *u = ' ';   /* sub_bass: "sub bass" */
+            for (f = 0; f < LAB_NF; f++) if (!strcmp(LAB_F[f].name, arg3)) break;
+            if (f < LAB_NF) { KIT(atoi(a) & 3, atoi(b) & 3) = lab_factory(f); kit_send_all(); }
+            else printf("no sound %s\n", arg3);
         }
         else if (!strcmp(cmd, "fill")) {         /* a big song: every step of every pattern, a kit of its own each */
             int nn, t, i, k;
