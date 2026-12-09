@@ -83,6 +83,7 @@ void lab_changed(int ch, int snd)
 
 static const float MODE_RA[3][2] = {{0.1f, 24}, {0, 0.4f}, {3000, 0.4f}};   /* rate, amount on a mode change */
 
+static void morph_fit(int ch, int snd);
 void lab_set(int ch, int snd, int k, int d)
 {
     float *p = KIT(ch, snd).p;
@@ -99,7 +100,7 @@ void lab_set(int ch, int snd, int k, int d)
         } else {
             p[0] = (float)to;
         }
-        if (p[0] != before) lab_changed(ch, snd);
+        if (p[0] != before) { morph_fit(ch, snd); lab_changed(ch, snd); }
         return;
     }
     if (row->list) {
@@ -228,12 +229,23 @@ static int list_find(const char *name)
     return -1;
 }
 
+/* a slot that has just become a synth: its morph goes to another synth of the track, if there is one
+ * (else the engine morphs it to its own open take) */
+static void morph_fit(int ch, int snd)
+{
+    int k;
+    if (!lab_synth(KIT(ch, snd).p) || lab_synth(KIT(ch, SHAPE(ch, snd).to & 3).p)) return;
+    for (k = 1; k < 4; k++)
+        if (lab_synth(KIT(ch, (snd + k) & 3).p)) { SHAPE(ch, snd).to = (int8_t)((snd + k) & 3); return; }
+}
+
 int lab_browse(int ch, int snd, int dir)
 {
     int n = list_len(), i = list_find(KIT(ch, snd).name);
     if (i < 0) i = lab_first(ch) - (dir > 0 ? 1 : 0);
     i = ((i + dir) % n + n) % n;
     KIT(ch, snd) = list_get(i, 0, 0);
+    morph_fit(ch, snd);
     kit_send(ch, snd);
     if (!Q.playing) seq_audition(ch, snd);
     return i;

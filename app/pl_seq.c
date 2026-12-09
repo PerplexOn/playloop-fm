@@ -256,7 +256,9 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
         if (HM.fx[1] >= 0.0f) pit += pl_floorf(fx_value_of(FX_PITCH, HM.fx[1]) + 0.5f);
         if (HM.fx[2] >= 0.0f) m = fx_value_of(FX_MORPH, HM.fx[2]) / 100.0f;
     }
-    if (m > 0.0f && to != st->snd) {
+    if (m > 0.0f && to != st->snd && lab_synth(KIT(i, st->snd & 3).p) && !lab_synth(KIT(i, to & 3).p)) {
+        /* a synth towards a drum morphs to its own open take (pl_engine.c): its tune stays, no drift */
+    } else if (m > 0.0f && to != st->snd) {
         const shape_t *b = &SHAPE(i, to & 3);
         tune += (b->tune - tune) * m;
         dk += (b->dec - dk) * m;

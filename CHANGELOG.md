@@ -4,6 +4,9 @@ Newest first.
 
 ## Next
 
+- **Morph on synths:** a synth whose morph target is a drum now morphs to its own open take (filter opened,
+  more colour, drive and filter envelope) instead of jumping at half way. A sound turned into a synth (PRESETS
+  or VOICE) points its morph at another synth of the track when there is one.
 - **Synths in the dice:** a roll of everything (hold ARP on RANDOM) now and then puts a synth on P, written for
   the style: house off-beat basses, stabs and acid lines; kick-locked basses for hip hop, dub, garage and footwork;
   reese in dnb; e.piano and brass stabs, bell melodies, arps in odd lengths for idm and glitch, pads for ambient

@@ -429,10 +429,10 @@ int main(int argc, char **argv)
             printf("%s %d bytes a sound%s\n", cmd, kn[0], cmd[3] == 'l' ? (ok == 16 ? ", 16 taken" : ", not all taken") : "");
         }
         else if (!strcmp(cmd, "rollsyn")) {  /* rollsyn [0|1]: roll everything (2.2) until P has a synth (1) or not (0) */
-            int want = a[0] ? atoi(a) : 1, n, i;
+            int want = a[0] ? atoi(a) : 1, n, tk;
             for (n = 0; n < 200; n++) {
                 rnd_new_cuts(); rnd_kit(-1);
-                for (i = 0; i < NTRK; i++) rnd_track(i);
+                for (tk = 0; tk < NTRK; tk++) rnd_track(tk);
                 if (lab_synth(KIT(3, 0).p) == want) break;
             }
             printf("rolled %d x\n", n + 1);

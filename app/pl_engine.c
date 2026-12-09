@@ -874,6 +874,13 @@ static void fire_event(const eng_event_t *e)
         if (e->mamt > 0.001f && e->mto != e->snd && e->mto < ENG_NSND) {
             patch_t b;
             kit_get(&b, e->bank, e->ch, e->mto);
+            if (p.wave == PL_SYNTH && b.wave != PL_SYNTH) {   /* a synth towards a drum: towards its own open take */
+                b = p;
+                b.nfreq = pl_minf(p.nfreq * 2.5f, 16000.0f);
+                b.mrate = pl_minf(p.mrate + 0.3f, 1.0f);
+                b.dist = pl_minf(p.dist + 0.2f, 1.0f);
+                b.fenv = pl_minf(p.fenv + 1.0f, 6.0f);
+            }
             morph_patch(&t, &p, &b, e->mamt > 1.0f ? 1.0f : e->mamt);
         }
         if (e->tone != 0.0f) tone_patch(&t, e->tone);
