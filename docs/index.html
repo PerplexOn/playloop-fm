@@ -714,7 +714,7 @@ if (typeof document !== "undefined") {
   let inMsgs = 0, firmware = "", helloTimer = 0, wantAll = true, lastPortNames = "";
   const st = { bits: new Uint8Array(30 * SIZE), px, ink: 0xFF000000, paper: 0xFFFFFFFF };
   const cs = new Uint16Array(256);
-  let mode = "auto", seenAt = 0, connectedAt = 0;   // auto: both fast hellos until one answers; cells, fast, slow
+  let mode = "auto", seenAt = 0, connectedAt = 0, slowTries = 0;   // auto: both fast hellos until one answers; cells, fast, slow
   const FM1 = /playloop|tapform|fm-?1|felucca|frasil|m-?vave|sloop|skiff|jiant|melodee|choral/i;
 
   function status() {
@@ -754,10 +754,10 @@ if (typeof document !== "undefined") {
         return;
       }
     }
-    if (mode === "auto" || mode === "fast") {
+    if (mode === "auto" || mode === "fast" || mode === "slow") {   // (slow: its fast probe answered after all)
       const f = applyFast(st, m);
       if (f) {
-        if (mode === "auto") { mode = "fast"; status(); }
+        if (mode !== "fast") { mode = "fast"; status(); }
         seenAt = performance.now(); lastRow = seenAt; rows++;
         if (f === "frame" || f === "colours") dirty = true;   // a whole picture: show it
         return;
@@ -767,6 +767,7 @@ if (typeof document !== "undefined") {
     if (r === "row") { dirty = true; rows++; lastRow = performance.now(); }
     else if (r && r.info) {
       firmware = r.info; touchable(/playloop/i.test(firmware));
+      if (/playloop/i.test(firmware) && mode === "slow") { mode = "fast"; wantAll = true; hello(); }   // it can: the fast one
       const v = (firmware.match(/playloop fm (\d+)\.(\d+)\.(\d+)/i) || []).slice(1).map(Number);
       body.classList.toggle("kits", v.length === 3 && (v[0] * 1e6 + v[1] * 1e3 + v[2]) >= 2000002);   // 2.0.2 on
       status();
@@ -835,7 +836,9 @@ if (typeof document !== "undefined") {
     if (mode === "auto" && !seenAt && connectedAt && performance.now() - connectedAt > 3000) { mode = "slow"; wantAll = true; }
     if (mode === "auto" || mode === "cells") send(wantAll ? CELL_HELLO_ALL : CELL_HELLO);
     if (mode === "auto" || mode === "fast") send(wantAll ? FAST_HELLO_ALL : FAST_HELLO);
-    if (mode === "slow") send(wantAll ? HELLO_ALL : HELLO);
+    // slow: every 4th hello asks for the fast format instead (an FM-1 still starting up when the page connected,
+    // or a cable plugged in late, answers it then; firmwares without it ignore it and get the next slow hello)
+    if (mode === "slow") send(++slowTries % 4 === 0 ? FAST_HELLO_ALL : wantAll ? HELLO_ALL : HELLO);
     if (!firmware && outs.length) send(ASK_INFO);    // (its name, until it says it)
     wantAll = false;
   }
