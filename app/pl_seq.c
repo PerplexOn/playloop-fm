@@ -10,7 +10,9 @@ static void fxq_push(uint32_t t, uint16_t bits);
 
 song_t S PL_POOL;
 chan_t CH[NTRK];
-static struct { int8_t mode; int start; } TH[NTRK] PL_POOL;   /* each track's roll/repeat/half: since when (1.5) */
+static struct { int8_t mode, quiet; int start; } TH[NTRK] PL_POOL;
+static int8_t G_ap[NTRK] PL_POOL, G_quiet[NTRK] PL_POOL;   /* the punch-in's anchor, worked out for all tracks at once */   /* each track's roll/repeat/half: since when (1.5);
+                                                   quiet: a punch-in's roll or repeat leaves it out (2.1.1) */
 settings_t SET;
 sound_t USER[NUSER] PL_POOL;
 /* a note that fires: what the LFOs do to it (seq_trigger reads HM while hm_on) */
@@ -696,6 +698,27 @@ static void tick(uint32_t t)
     if (mode == 0 && Q.fx_on[FX_SKIP] && pl_rng_range(&RNG, 1, 100) <= (int)fx_value(FX_SKIP))
         skip = SKIPS[pl_rng_range(&RNG, 0, 4)];    /* like a record that jumps */
 
+    /* a punch-in ROLL or REPEAT holds on to what sounds where it starts (2.1.1): the tracks with a note there.
+     * Where none has one, the last moment something sounded, the same moment for all tracks; before, each
+     * track went back to its own last note, so the kick (mostly the latest) rolled under everything. */
+    if (anchor && (mode == 1 || mode == 2)) {
+        int gd[NTRK], dmin = 0x7FFF;
+        for (i = 0; i < NTRK; i++) {
+            const track_t *tr = &pat->t[i];
+            int len = tr->len ? tr->len : STEPS, div = trk_div(tr), mul = trk_mul(tr), j, w;
+            int p0 = CH[i].pos;
+            if (Q.tick_count % (uint32_t)div == 0) p0 = p0 + 1 >= len ? 0 : p0 + 1;
+            if (p0 < 0) p0 = 0;
+            w = mode == 2 ? (rep_len > 0 ? rep_len : 1) : 1;
+            gd[i] = 0x7FFF; G_ap[i] = (int8_t)p0;
+            for (j = 0; j < w && j < len; j++) if (pat->t[i].s[(p0 + j) % len].on) { gd[i] = 0; break; }
+            if (gd[i]) for (j = 1; j < len; j++)
+                if (tr->s[(p0 - j + len) % len].on) { gd[i] = j * div * 2 / mul; G_ap[i] = (int8_t)((p0 - j + len) % len); break; }
+            if (gd[i] < dmin) dmin = gd[i];
+        }
+        for (i = 0; i < NTRK; i++) G_quiet[i] = (int8_t)(gd[i] != dmin);
+    }
+
     dur = seq_step_samples();
     sw = seq_swing_of(Q.tick_count);
     Q.ring_head = (Q.ring_head + 1) & 15;
@@ -720,7 +743,7 @@ static void tick(uint32_t t)
             }
         }
         tanchor = tmode != TH[i].mode || (anchor && tmode == mode);
-        if (tanchor) { TH[i].mode = (int8_t)tmode; TH[i].start = (int)Q.tick_count; }
+        if (tanchor) { TH[i].mode = (int8_t)tmode; TH[i].start = (int)Q.tick_count; TH[i].quiet = 0; }
         tsince = (int)Q.tick_count - TH[i].start;
         for (sub = 0; sub < mul; sub++) {
             int play, fire = on_grid, e = tsince * mul + sub;
@@ -738,7 +761,10 @@ static void tick(uint32_t t)
                 int p0 = ch->pos > 0 ? ch->pos : 0, w = tmode == 2 ? (trep > 0 ? trep : 1) : 1, j, hit = 0;
                 for (j = 0; j < w && j < len; j++) if (tr->s[(p0 + j) % len].on) { hit = 1; break; }
                 ch->apos = p0;
-                if (!hit && (tmode == 1 || tmode == 2))
+                if (anchor && tmode == mode && (tmode == 1 || tmode == 2)) {   /* the punch-in: all tracks alike */
+                    ch->apos = G_ap[i];
+                    TH[i].quiet = G_quiet[i];
+                } else if (!hit && (tmode == 1 || tmode == 2))   /* a track's own LFO: its last note */
                     for (j = 1; j < len; j++) if (tr->s[(p0 - j + len) % len].on) { ch->apos = (p0 - j + len) % len; break; }
             }
             play = ch->pos < 0 ? 0 : ch->pos;
@@ -755,6 +781,7 @@ static void tick(uint32_t t)
                 play = (ch->apos + e / (div * 2)) % len;
             }
             ch->shown = play;
+            if (fire && tmode == mode && (tmode == 1 || tmode == 2) && TH[i].quiet) fire = 0;
             if (fire && !Q.sync_silent) {
                 const step_t *st = Q.ev_amt ? ev_step(i, tr, play, len) : &tr->s[play];
                 int prob = st ? st->prob : 100, dly = st ? st->dly : 0;

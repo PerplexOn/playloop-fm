@@ -459,6 +459,11 @@ int main(int argc, char **argv)
             }
             printf("\n");
         }
+        else if (!strcmp(cmd, "setstep")) {      /* setstep T I [SND]: a default note on track T (0..3), step I (0..15) of the pattern in use */
+            step_t *st = &S.pat[Q.cur_slot].t[atoi(a) & 3].s[atoi(b) & 15];
+            *st = step_default(atoi(a) & 3);
+            if (n >= 4) st->snd = (int8_t)(atoi(arg3) & 3);
+        }
         else if (!strcmp(cmd, "fill")) {         /* a big song: every step of every pattern, a kit of its own each */
             int nn, t, i, k;
             for (nn = 0; nn < SLOTS; nn++) {

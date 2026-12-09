@@ -1,0 +1,36 @@
+# punch-in ROLL / REPEAT (2.1.1): they hold on to the tracks with a note where they start (not each track's own last
+# note, which put the kick under every roll); started where nothing plays: the last moment that sounded
+wait 4600
+setstep 0 0
+setstep 0 8
+setstep 1 4
+setstep 1 12
+setstep 2 2
+setstep 2 6
+setstep 2 10
+setstep 2 14
+setstep 3 3
+setstep 3 11
+tap PLAY
+wait 600
+echo --- no punch-in
+hitlog 12
+wait 1000
+echo --- ROLL held (FX page, w2) at varied moments
+tap FX
+wait 130
+down w2
+hitlog 40
+wait 1000
+up w2
+wait 300
+down w2
+hitlog 40
+wait 1000
+up w2
+echo --- ROLL started where no track has a note: the last moment that sounded, alike for all
+wait 437
+down w2
+hitlog 12
+wait 600
+up w2

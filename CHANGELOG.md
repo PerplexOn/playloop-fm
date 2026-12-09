@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Next
+
+- **ROLL and REPEAT punch-ins fixed:** they roll what sounds where they start (the tracks with a note
+  there; on an empty step, the last moment that sounded). Since 2.0 every track went back to its own last note,
+  so the kick rolled under almost every roll. A track's own LFO on ROLL or REPEAT works as before.
+
 ## 2.1.0
 
 - **A kit to every pattern** (as on the Perkons): on PATTERNS, hold a pattern and press ENV; ENV again gives its
