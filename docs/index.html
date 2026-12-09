@@ -71,9 +71,9 @@
   body.live #screen { display: block; }
   body.touch #screen { touch-action: none; -webkit-touch-callout: none; }
   body:not(.kits) #bar .kit { display: none; }        /* kits: PlayLoop FM 2.0.2 and later */
-  /* KIT, SONG, WAV open their choices in the bar (X closes them) */
+  /* LIBRARY, WAV, BACKUP open their choices in the bar (X closes them) */
   #bar .ask, body.menu #bar button:not(.ask) { display: none; }
-  body.m-kit #bar .m-kit, body.m-song #bar .m-song, body.m-wav #bar .m-wav, body.menu #bar #menuno { display: inline-block; }
+  body.m-lib #bar .m-lib, body.m-bak #bar .m-bak, body.m-wav #bar .m-wav, body.menu #bar #menuno { display: inline-block; }
   @media (max-width: 640px) { body.menu #status { display: none; } body.menu #bar { justify-content: flex-end; flex-wrap: wrap; } }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -338,16 +338,16 @@
       iPhone open it in the <b>MIDIWeb Browser</b> app; on a computer use Chrome or Edge. Plug in the FM-1, press
       <b>Connect</b> and allow MIDI with SysEx. The mirrored screen is a touchscreen: touch a cell to press its
       key, slide up or down on a held punch-in to set its amount. In full screen the bar goes away; tap beside the picture to bring it back.</p>
-    <p><b>Kits:</b> in the bar, <b>KIT</b> then <b>SAVE</b> saves the kit of the pattern on screen (all 16 sounds and their
-      tune, decay, tone and morph target) as a file on your computer or iPad. <b>KIT</b> then <b>LOAD</b> puts a saved kit into
+    <p><b>Library:</b> in the bar, <b>LIBRARY</b> then <b>SAVE KIT</b> saves the kit of the pattern on screen (all 16 sounds and
+      their tune, decay, tone and morph target) as a file on your computer or iPad. <b>LOAD KIT</b> puts a saved kit into
       the pattern on screen; its notes stay, and <kbd>UNDO</kbd> on the FM-1 brings back the kit it had. Share kit
-      files with other PlayLoop FM users.</p>
-    <p><b>Songs:</b> <b>SONG</b> then <b>SAVE</b> saves the song you are working on as a file (.plsong); <b>LOAD</b>
+      files with other PlayLoop FM users. <b>SAVE SONG</b> saves the song you are working on as a file (.plsong); <b>LOAD SONG</b>
       sends one back. The FM-1 asks first (<kbd>ENV</kbd>: load it, any other key: keep yours), as your unsaved work
-      goes; <kbd>SAVE</kbd> on the FM-1 then puts the loaded song in the library. <b>BACKUP</b> saves all 16 library
+      goes; <kbd>SAVE</kbd> on the FM-1 then puts the loaded song in the library. Songs from older PlayLoop FM versions load as they always did.</p>
+    <p><b>Backup:</b> <b>BACKUP</b> then <b>BACKUP ALL</b> saves all 16 library
       songs and your user sounds and settings as one zip. <b>RESTORE</b> puts a backup back (the zip, or its files
       if your computer unpacked it): the FM-1 asks once, then all 16 places become the backup's, an empty one
-      emptied too. Songs from older PlayLoop FM versions load as they always did.</p>
+      emptied too.</p>
     <p><b>WAV:</b> <b>WAV</b> in the bar takes the song from the FM-1 and plays it here, with PlayLoop's own sound
       engine, faster than real time. If the song has a song chain, choose <b>PATTERNS</b> or <b>SONG</b>.
       PATTERNS gives each pattern in use as its own WAV, exactly one loop long and seamless: the start already
@@ -374,17 +374,17 @@
 <div id="bar">
   <div id="status" aria-live="polite"></div>
   <button id="full" aria-label="Fullscreen"></button>
-  <button id="kit" class="kit" aria-label="Kit: save or load"></button>
-  <button id="song" class="kit" aria-label="Song: save, load, backup, restore"></button>
-  <button id="kitsave" class="ask m-kit" aria-label="Save the kit to a file"></button>
-  <button id="kitload" class="ask m-kit" aria-label="Load a kit from a file"></button>
-  <button id="songsave" class="ask m-song" aria-label="Save the song to a file"></button>
-  <button id="songload" class="ask m-song" aria-label="Load a song from a file"></button>
-  <button id="backup" class="ask m-song" aria-label="Back up the whole library to a file"></button>
-  <button id="restore" class="ask m-song" aria-label="Restore the whole library from a backup"></button>
+  <button id="lib" class="kit" aria-label="Library: save or load a kit or a song"></button>
+  <button id="kitsave" class="ask m-lib" aria-label="Save the kit to a file"></button>
+  <button id="kitload" class="ask m-lib" aria-label="Load a kit from a file"></button>
+  <button id="songsave" class="ask m-lib" aria-label="Save the song to a file"></button>
+  <button id="songload" class="ask m-lib" aria-label="Load a song from a file"></button>
+  <button id="backup" class="ask m-bak" aria-label="Back up the whole library to a file"></button>
+  <button id="restore" class="ask m-bak" aria-label="Restore the whole library from a backup"></button>
   <input id="songfile" type="file" accept=".plsong,.zip,application/zip,application/octet-stream" hidden>
   <input id="kitfile" type="file" accept=".json,application/json" hidden>
   <button id="wav" class="kit" aria-label="Download the patterns or the song as WAV"></button>
+  <button id="bak" class="kit" aria-label="Backup: save or restore the whole library"></button>
   <button id="wavpat" class="ask m-wav" aria-label="WAV of each pattern, one loop each"></button>
   <button id="wavsong" class="ask m-wav" aria-label="WAV of the song, once through"></button>
   <button id="menuno" class="ask" aria-label="Close"></button>
@@ -663,10 +663,10 @@ if (typeof document !== "undefined") {
   function sizeAll() {
     setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
     const u = innerWidth < 520 ? 2 : 3;
-    pixCaps($("full"), "FULL", u);
-    pixCaps($("kit"), "KIT", u); pixCaps($("song"), "SONG", u); pixCaps($("wav"), "WAV", u);
-    pixCaps($("kitsave"), "SAVE", u); pixCaps($("kitload"), "LOAD", u);
-    pixCaps($("songsave"), "SAVE", u); pixCaps($("songload"), "LOAD", u); pixCaps($("backup"), "BACKUP", u); pixCaps($("restore"), "RESTORE", u);
+    pixCaps($("full"), "FULLSCREEN", u);
+    pixCaps($("lib"), "LIBRARY", u); pixCaps($("wav"), "WAV", u); pixCaps($("bak"), "BACKUP", u);
+    pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u);
+    pixCaps($("songsave"), "SAVE SONG", u); pixCaps($("songload"), "LOAD SONG", u); pixCaps($("backup"), "BACKUP ALL", u); pixCaps($("restore"), "RESTORE", u);
     pixCaps($("wavpat"), "PATTERNS", u); pixCaps($("wavsong"), "SONG", u); pixCaps($("menuno"), "X", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
@@ -1142,7 +1142,7 @@ if (typeof document !== "undefined") {
   }
   // ---- songs (2.0.2): the song in work to a file and back, the whole library as a backup (fm1_mirror.h)
   function menu(name) {
-    body.classList.remove("menu", "m-kit", "m-song", "m-wav");
+    body.classList.remove("menu", "m-lib", "m-bak", "m-wav");
     if (name) body.classList.add("menu", "m-" + name);
   }
   const sum21 = (b) => b.reduce((a, v) => a + v, 0) & 0x1FFFFF;
@@ -1282,8 +1282,8 @@ if (typeof document !== "undefined") {
   $("wavpat").onclick = (e) => { e.stopPropagation(); wavPick(0); };
   $("wavsong").onclick = (e) => { e.stopPropagation(); wavPick(1); };
   $("menuno").onclick = (e) => { e.stopPropagation(); menu(""); wavSong = null; };
-  $("kit").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("kit"); note("Kit of the pattern on screen: save it to a file, or load one into it"); } };
-  $("song").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("song"); note("Song: save it, load one, or back up / restore the whole library"); } };
+  $("lib").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("lib"); note("Library: save or load the kit of the pattern on screen, or the song"); } };
+  $("bak").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("bak"); note("Backup: all 16 library songs, user sounds and settings as one zip, or put one back"); } };
   $("kitsave").onclick = (e) => { e.stopPropagation(); menu(""); kitSave(); };
   $("kitload").onclick = (e) => { e.stopPropagation(); menu(""); $("kitfile").value = ""; $("kitfile").click(); };
   $("kitfile").onchange = () => { const f = $("kitfile").files[0]; if (f) kitLoad(f); };
