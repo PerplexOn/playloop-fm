@@ -108,6 +108,15 @@ static void draw_frame(void)
     float m;
     if (step > 15) step = 15;
     g_clear(C_INK);
+    {   /* the version, small, bottom middle (2.0.2): which firmware this is, at a glance */
+        const char *v = plat_version();
+        char b[16];
+        int n = 0;
+        while (*v && !(*v >= '0' && *v <= '9')) v++;               /* "PLAYLOOP FM 2.0.2": from the first digit */
+        while (*v && *v != ' ' && n < 15) b[n++] = *v++;
+        b[n] = 0;
+        g_caps_c(b, GW / 2, 225, 1, C_PAPER);
+    }
     m = ease_out(phase(0, 12));
     if (m > 0.0f) {
         int r = (int)(8.0f * m + 0.5f);
