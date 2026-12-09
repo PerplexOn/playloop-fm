@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.0.1
 
 - **Notes in:** a drum pad (Roland SPD, a drum module) on the MIDI IN jack, or a computer over USB, plays K S H P
   with velocity, and with REC on records the hits. Channel in SETUP: hold K and turn KNOB 4 (OFF, 1-16; default 10).
