@@ -4,6 +4,10 @@ Newest first.
 
 ## Next
 
+- **Patterns on the Launchpad:** Session turns the steps' 4 x 4 into the 16 patterns, mint against the amber
+  punch-ins (playing bright, the next one blinking white, used ones dim). A pad plays that pattern next, at the bar
+  line, or at once when stopped; the punch-ins keep working meanwhile. Session again: the steps. On a monome 128:
+  the third pad of the right half.
 - **Synth voices:** any sound slot can be a synth that plays notes. Four machines, each with its own COLOR:
   DUAL (two saws, detuned up to 30 cents, then a sync voice sweeping in), PULSE (two pulses breathing on their
   own PWM), TONE (phase-modulated sines: electric piano, brass, bells) and BITS (a chip from a 4-bit triangle to

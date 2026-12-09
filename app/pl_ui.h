@@ -134,6 +134,7 @@ void grid_pump(void);                    /* the LEDs that changed, once a frame 
 /* what its pads do (pl_ui.c) */
 void ui_grid_step(int w);                /* a step of the current track: set / clear */
 void ui_grid_track(int ch);
+void ui_grid_pattern(int w);             /* a pattern: queued to the bar line while playing, at once when stopped */
 void ui_grid_mute(int ch);
 void ui_grid_len(int ch, int len);       /* a track's length, 1..16 (its pad held + a step) */
 void ui_grid_fx(int k, int on);          /* a punch-in, held on any page */

@@ -10,7 +10,12 @@
  *   row 3  [ punch-in 5-8      ]                      [   ...     ]
  *   row 2  [ punch-in 9-12     ]                      [   ...     ]
  *   row 1  [ punch-in 13-16    ]                      [morph 0 %  ]
- *   top row: the first button plays / stops.
+ *   top row: the first button plays / stops, the second arms REC, Session (the fifth) shows the patterns.
+ *
+ * Patterns view (Session, again: back to the steps): the steps' 4 x 4 are the 16 patterns, mint against the amber
+ * punch-ins below: the one playing bright, the one queued for the bar line blinking white, patterns with notes
+ * dim, empty ones barely lit. A pad picks a pattern as the PATTERNS page does (the bar line when playing). The
+ * rest of the grid stays as it is, so the punch-ins play on while you switch.
  *
  * Steps: the track picked in column 5 (as the FM-1's grid and rail); a pad sets or clears its step. Column 6
  * mutes. The punch-ins (laid out as on the FM-1's punch-in page) work on every page, held as long as the pad;
@@ -27,6 +32,7 @@
 
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
+#define LP_PATS 95                           /* Session: the patterns view */
 static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
 static const uint8_t DEVID[3] = {0x0D, 0x0E, 0x0C};   /* SysEx device: Mini MK3, Pro MK3, X */
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
@@ -47,6 +53,8 @@ static const uint32_t TRACK_RGB[NTRK] = {0x7F1000u, 0x7F5A00u, 0x00607Fu, 0x6A00
 #define WHITE 0x7F7F7Fu
 #define FX_RGB 0x7F3A00u                     /* amber */
 #define MORPH_RGB 0x10307Fu
+#define PAT_RGB 0x147F46u                    /* mint: the patterns, against the amber punch-ins */
+static uint8_t lp_pats;                      /* the patterns view on the steps' 4 x 4 */
 
 static int pad(int col, int row) { return row * 10 + col; }   /* col 1..8, row 1 (bottom) .. 8 */
 
@@ -224,6 +232,14 @@ static void compose(void)
         else if (i == head) c = WHITE;
         lp_want[pad(1 + i % 4, 8 - i / 4)] = c;
     }
+    if (lp_pats) {                                   /* the patterns instead of the steps */
+        int blink = (int)(eng_now() / 5512u) & 1;    /* eighth seconds */
+        for (i = 0; i < SLOTS && i < 16; i++) {
+            uint32_t c = i == Q.cur_slot ? PAT_RGB : pattern_has_notes(i) ? dim(PAT_RGB, 1, 6) : rgb(1, 4, 2);
+            if (i == Q.queued) c = blink ? WHITE : PAT_RGB;
+            lp_want[pad(1 + i % 4, 8 - i / 4)] = c;
+        }
+    }
     for (i = 0; i < NTRK; i++) {                     /* tracks, mutes */
         lp_want[pad(5, 8 - i)] = i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 8);
         lp_want[pad(6, 8 - i)] = CH[i].mute ? rgb(127, 0, 0) : rgb(6, 14, 6);
@@ -257,6 +273,7 @@ static void compose(void)
         lp_want[pad(6 + i % 2, 2 - i / 2)] = lp_hit[i] ? WHITE : i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 4);
     lp_want[LP_PLAY] = Q.playing ? rgb(0, 127, 20) : rgb(0, 14, 3);
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
+    lp_want[LP_PATS] = lp_pats ? PAT_RGB : dim(PAT_RGB, 1, 10);
 }
 
 /* ------------------------------------------------------------ a pad controller (M-VAVE SMC-PAD Pocket)
@@ -382,7 +399,8 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
             int r = 8 - row;
             if (col == 5) lp_trk_held = on ? (uint8_t)(r + 1) : lp_trk_held == r + 1 ? 0 : lp_trk_held;
             if (!on) return;
-            if (col <= 4 && lp_trk_held) ui_grid_len(lp_trk_held - 1, r * 4 + col);   /* track held: its last step */
+            if (col <= 4 && lp_pats) ui_grid_pattern(r * 4 + col - 1);
+            else if (col <= 4 && lp_trk_held) ui_grid_len(lp_trk_held - 1, r * 4 + col);   /* track held: its last step */
             else if (col <= 4) ui_grid_step(r * 4 + col - 1);
             else if (col == 5) ui_grid_track(r);
             else if (col == 6) ui_grid_mute(r);
@@ -417,6 +435,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
     }
     if (d1 == LP_PLAY && on) ui_grid_play();
     if (d1 == LP_REC && on) ui_grid_rec();
+    if (d1 == LP_PATS && on) lp_pats ^= 1;
 }
 
 void grid_pump(void)

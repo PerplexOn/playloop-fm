@@ -648,6 +648,24 @@ void ui_grid_track(int ch)
     U.pad_flash[ch] = 6;
 }
 
+void ui_grid_pattern(int w)                         /* a pattern from the grid, as on the PATTERNS page */
+{
+    char msg[24];
+    if (w < 0 || w >= SLOTS) return;
+    if (S.song_on && Q.playing) { toast("song mode is on"); return; }
+    if (Q.playing) {
+        Q.queued = w != Q.cur_slot ? w : -1;
+        if (Q.queued >= 0) { g_fmt(msg, sizeof msg, "next up: %02d", w + 1); toast(msg); }
+    } else {
+        seq_enter_slot(w, Q.cur_slot);               /* an empty pattern takes the kit in use */
+        Q.cur_slot = w;
+        Q.slot_pop = 0;
+        Q.queued = -1;
+        U.full_redraw = 1;
+    }
+    U.pop[w] = 2;
+}
+
 void ui_grid_len(int ch, int len)
 {
     static const char TR[4] = {'K', 'S', 'H', 'P'};
