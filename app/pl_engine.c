@@ -773,6 +773,7 @@ static float rv_mph[RV_N] PL_POOL;                 /* SPACE (2.2): the lines' sl
 static int rv_space_for PL_POOL;                   /* (0 ROOM, 1 SPACE; the decay is set again on any change) */
 static int rv_mode PL_POOL;                        /* the mode the lines hold now (1 + space; 0 empty): a change clears them */
 static float rv_lpi PL_POOL;                       /* SPACE: the input's low-pass before the quarter rate */
+static float rv_h2 PL_POOL, rv_h2x PL_POOL;        /* SPACE: the low cut's second pole */
 static int rv_tick;
 
 static void rv_set_decay(float amt, int space)     /* RT60 0.4 .. 3.4 s with the amount; SPACE 3 .. 25 s */
@@ -799,6 +800,8 @@ static float c_env, c_gain = 1.0f, c_target = 1.0f;
 static float c_sd PL_POOL, c_ss PL_POOL, c_rat = 1.0f;           /* the compressor hears the drums: their share of the mix (2.2) */
 static float dr_xl PL_POOL, dr_xr PL_POOL, dr_gl PL_POOL, dr_gr PL_POOL;         /* drive: the last input and its antiderivative, per side */
 static float dr_l1 PL_POOL, dr_l2 PL_POOL, dr_r1 PL_POOL, dr_r2 PL_POOL;         /* drive: the last two outputs, for the top-end lift */
+static float dr_pl PL_POOL, dr_pr PL_POOL, dr_ql PL_POOL, dr_qr PL_POOL;         /* drive: the bass taken out before, put back after */
+static float c_hl PL_POOL, c_hxl PL_POOL, c_hr PL_POOL, c_hxr PL_POOL;          /* compressor: its ears' low cut */
 /* the antiderivative of pl_ftanh: x^2/18 + 4/3 ln(1 + x^2/3) inside +-3, |x| + c beyond (continuous, as is
  * its slope); the drive takes the slope between two samples of it, which keeps its overtones from folding */
 static inline float drive_G(float x)
@@ -1269,98 +1272,6 @@ static void render_block(float *outl, float *outr, int n)
         }
     }
 
-    if (vamt > 0.0f || rv_sm > 0.0005f) {          /* reverb: FDN at half rate (SPACE: a quarter), stereo */
-        float sm = rv_sm, acc = rv_acc, l0 = rv_l0, r0 = rv_r0, l1 = rv_l1, r1 = rv_r1;
-        float hp = rv_hp, hpx = rv_hpx, lpi = rv_lpi, wet, damp, apg, hpc, inmix, irate, dry;
-        int ph = rv_tick, space = mx_verb < 0.0f, rate, j, io[RV_N];
-        float fr[RV_N];
-        int sends = (tk_send[0] & tk_send[1] & tk_send[2] & tk_send[3]) != 255;
-        if (sm == 0.0f || rv_mode != 1 + space) {  /* from silence, or the other mode: no old tail (at another rate) */
-            pl_memset(rv_line, 0, sizeof rv_line);
-            pl_memset(rv_ap1, 0, sizeof rv_ap1);
-            pl_memset(rv_ap2, 0, sizeof rv_ap2);
-            pl_memset(rv_lp, 0, sizeof rv_lp);
-            l0 = r0 = l1 = r1 = acc = hp = hpx = lpi = 0.0f;
-            ph = 0;
-            rv_mode = 1 + space;
-        }
-        /* SPACE (2.2): the same lines run at a quarter of the rate, so each is twice as long (94 .. 163 ms): a hall,
-         * not a room. A long tail (up to 25 s), a dense start, the lines wobbling a few samples (no metal ring), the
-         * low end kept out, and turned up the dry signal steps back: the notes sink into the wash. No extra memory,
-         * and half the work of ROOM. */
-        rate = space ? 4 : 2;
-        irate = space ? 0.25f : 0.5f;
-        damp = space ? 0.5f : 0.55f;
-        apg = space ? 0.75f : 0.6f;
-        hpc = space ? 0.9f : 0.976f;               /* low cut ~170 Hz (SPACE ~190 at its rate) */
-        inmix = space ? 0.5f : 0.35f;
-        if (pl_absf(rv_decay_for - vamt) > 0.01f || rv_space_for != space) rv_set_decay(vamt, space);
-        wet = space ? 1.2f + 1.6f * sm : 0.9f;
-        if (space) {                               /* the wobble: 1 .. 9 samples early, 0.1 .. 0.25 Hz, once a block */
-            for (j = 0; j < RV_N; j++) {
-                float mp = rv_mph[j] + 0.0000095f * (float)(j + 2) * (float)n * irate, tri, off;
-                if (mp >= 1.0f) mp -= 1.0f;
-                rv_mph[j] = mp;
-                tri = mp < 0.5f ? mp * 2.0f : 2.0f - mp * 2.0f;
-                off = 1.0f + tri * 8.0f;
-                io[j] = (int)off;
-                fr[j] = 1.0f - (off - (float)io[j]);
-            }
-        } else {
-            for (j = 0; j < RV_N; j++) { io[j] = 0; fr[j] = 1.0f; }
-        }
-        dry = 1.0f - 0.5f * sm * sm;               /* SPACE full: the dry signal 6 dB down */
-        for (i = 0; i < n; i++) {
-            float src = sends ? vk[i] : L[i] + R[i];   /* all sends full: the bus as before (with its effects) */
-            if (space) { lpi += 0.4f * (src - lpi); src = lpi; }   /* (~3 kHz: nothing above the quarter rate's reach) */
-            acc += src;
-            if (++ph >= rate) {                    /* everything slow runs here */
-                float in, x, d[RV_N], s, y[RV_N];
-                ph = 0;
-                sm += (vamt - sm) * 0.004f * (float)rate * 0.5f;
-                dry = 1.0f - 0.5f * sm * sm;
-                in = acc * 0.5f * irate;
-                acc = 0.0f;
-                hp = hpc * (hp + in - hpx);        /* no muddy kick tails */
-                hpx = in;
-                x = allpass(rv_ap1, &rv_p1, AP1, hp, apg);
-                x = allpass(rv_ap2, &rv_p2, AP2, x, apg);
-                s = 0.0f;
-                for (j = 0; j < RV_N; j++) {
-                    int a2 = rv_pos[j] + io[j], b2;
-                    float o;
-                    if (a2 >= rv_len[j]) a2 -= rv_len[j];
-                    b2 = a2 + 1; if (b2 >= rv_len[j]) b2 -= rv_len[j];
-                    o = ((float)rv_line[j][a2] + ((float)rv_line[j][b2] - (float)rv_line[j][a2]) * (1.0f - fr[j])) * (1.0f / RV_SCALE);
-                    rv_lp[j] += damp * (o - rv_lp[j]);    /* damping: the tail darkens */
-                    d[j] = rv_lp[j];
-                    s += d[j];
-                }
-                s *= 0.5f;                         /* Householder: y = d - (2/N) sum(d) */
-                for (j = 0; j < RV_N; j++) {
-                    float q;
-                    y[j] = (d[j] - s) * rv_g[j];
-                    q = (y[j] + x * inmix) * RV_SCALE;
-                    rv_line[j][rv_pos[j]] = (int16_t)(q > 32767.0f ? 32767.0f : q < -32767.0f ? -32767.0f : q);
-                    if (++rv_pos[j] >= rv_len[j]) rv_pos[j] = 0;
-                }
-                l0 = l1; r0 = r1;
-                l1 = (d[0] + d[2] - d[1] * 0.5f) * sm * wet;
-                r1 = (d[1] + d[3] - d[2] * 0.5f) * sm * wet;
-                if (pl_absf(l1) > pk_verb) pk_verb = pl_absf(l1);
-            }
-            {
-                float t = (float)(ph + 1) * irate;     /* glide between the slow outputs */
-                if (space) { L[i] *= dry; R[i] *= dry; }
-                L[i] += l0 + (l1 - l0) * t;
-                R[i] += r0 + (r1 - r0) * t;
-            }
-        }
-        if (vamt == 0.0f && sm < 0.0005f) { sm = 0.0f; rv_mode = 0; }
-        rv_sm = sm; rv_acc = acc; rv_l0 = l0; rv_r0 = r0; rv_l1 = l1; rv_r1 = r1; rv_tick = ph;
-        rv_hp = hp; rv_hpx = hpx; rv_lpi = lpi;
-    }
-
     {   /* capture the mix for tape stop and reverse, only while they may be asked for */
         uint32_t cw0 = cap_w;
         int capnow = cap_on || (mask & (FXE_TAPE | FXE_REV)) || fx_mix > 0.0f;
@@ -1433,21 +1344,31 @@ static void render_block(float *outl, float *outr, int n)
         float gi = (1.0f + drv * 7.0f) * 0.5f;
         float dout = 1.0f / pl_ftanh(gi) * (1.0f + drv * 0.15f);
         float xl = dr_xl, xr = dr_xr, gl = dr_gl, gr = dr_gr, l1 = dr_l1, l2 = dr_l2, r1 = dr_r1, r2 = dr_r2;
+        float pl = dr_pl, pr = dr_pr, ql = dr_ql, qr = dr_qr;
         const float ea = 0.1f;                    /* the slope between samples dulls the top (cos(pi f / fs)): */
+        /* (2.2) the bass goes in 8 dB lower and is lifted back after: kick and bass keep their weight, but no longer
+         * intermodulate with everything above them (the mush of a driven mix); the top saturates as before */
+        const float bk = 0.0214f * 44100.0f * INV_SR, ba = 0.6f;   /* ~150 Hz */
         for (i = 0; i < n; i++) {                  /* a 3-tap lift puts it back to about 12 kHz */
-            float a = L[i] * gi, b = R[i] * gi, ga = drive_G(a), gb = drive_G(b), da = a - xl, db = b - xr, l, r, h;
+            float a, b, ga, gb, da, db, l, r, h;
+            pl += bk * (L[i] - pl); pr += bk * (R[i] - pr);
+            a = (L[i] - ba * pl) * gi; b = (R[i] - ba * pr) * gi;
+            ga = drive_G(a); gb = drive_G(b); da = a - xl; db = b - xr;
             l = (da > 1e-3f || da < -1e-3f) ? (ga - gl) / da : pl_ftanh(0.5f * (a + xl));
             r = (db > 1e-3f || db < -1e-3f) ? (gb - gr) / db : pl_ftanh(0.5f * (b + xr));
             xl = a; xr = b; gl = ga; gr = gb;
             h = pl_absf(a) - pl_absf(l);
-            L[i] = ((1.0f + 2.0f * ea) * l1 - ea * (l + l2)) * dout;
-            R[i] = ((1.0f + 2.0f * ea) * r1 - ea * (r + r2)) * dout;
+            L[i] = ((1.0f + 2.0f * ea) * l1 - ea * (l + l2)) * dout + ba * ql;   /* the bass back: 1 / (1 - ba LP) */
+            R[i] = ((1.0f + 2.0f * ea) * r1 - ea * (r + r2)) * dout + ba * qr;
+            ql += bk * (L[i] - ql); qr += bk * (R[i] - qr);
             l2 = l1; l1 = l; r2 = r1; r1 = r;
             if (h > pk_heat) pk_heat = h;
         }
         dr_xl = xl; dr_xr = xr; dr_gl = gl; dr_gr = gr; dr_l1 = l1; dr_l2 = l2; dr_r1 = r1; dr_r2 = r2;
+        dr_pl = pl; dr_pr = pr; dr_ql = ql; dr_qr = qr;
     } else {
         dr_xl = dr_xr = dr_gl = dr_gr = dr_l1 = dr_l2 = dr_r1 = dr_r2 = 0.0f;
+        dr_pl = dr_pr = dr_ql = dr_qr = 0.0f;
     }
 
     if (cmp > 0.001f) {                            /* stereo-linked compressor */
@@ -1460,10 +1381,18 @@ static void render_block(float *outl, float *outr, int n)
             rat += (t - rat) * (t < rat ? 0.6f : 0.15f);
         }
         c_rat = rat;
-        /* its make-up is the drum bus's: the synths' share of the mix does not push the output clip */
-        make = 1.0f + cmp * 2.4f * rat;
+        /* its make-up is the drum bus's: the synths' share of the mix does not push the output clip. (2.2) The make-up
+         * is what the curve takes from a full-scale peak, plus 1 dB: before, it gave up to 4 dB more than that and
+         * pushed the mix into the soft clip (the mush with COMP and DRIVE up) */
+        make = 1.0f + (pl_exp2f(-ex * pl_log2f(thr)) * 1.12f - 1.0f) * rat;
+        {
+        float hl = c_hl, hxl = c_hxl, hr = c_hr, hxr = c_hxr;
+        const float hc = 1.0f - 0.0128f * 44100.0f * INV_SR;   /* its ears cut below ~90 Hz: a sub no longer pumps the mix */
         for (i = 0; i < n; i++) {
-            float al = pl_absf(L[i]) * rat, ar = pl_absf(R[i]) * rat, a, g;
+            float al, ar, a, g;
+            hl = hc * (hl + L[i] - hxl); hxl = L[i];
+            hr = hc * (hr + R[i] - hxr); hxr = R[i];
+            al = pl_absf(hl) * rat; ar = pl_absf(hr) * rat;
             a = al > ar ? al : ar;
             env += (a - env) * (a > env ? ka : kr2);          /* 3 ms / 140 ms */
             if ((i & 15) == 0)
@@ -1474,9 +1403,111 @@ static void render_block(float *outl, float *outr, int n)
             R[i] *= g;
             if (1.0f - gain > pk_gr) pk_gr = 1.0f - gain;
         }
+        c_hl = hl; c_hxl = hxl; c_hr = hr; c_hxr = hxr;
+        }
         c_env = env; c_gain = gain; c_target = tgt;
     } else {
         c_gain = 1.0f;
+    }
+
+    /* the reverb (2.2: after drive and compressor, a return as on a desk): its tail is neither crushed by the drive
+     * nor pumped by the compressor, and a full SPACE no longer turns the whole mix to mush through them */
+    if (vamt > 0.0f || rv_sm > 0.0005f) {          /* reverb: FDN at half rate (SPACE: a quarter), stereo */
+        float sm = rv_sm, acc = rv_acc, l0 = rv_l0, r0 = rv_r0, l1 = rv_l1, r1 = rv_r1;
+        float hp = rv_hp, hpx = rv_hpx, lpi = rv_lpi, h2 = rv_h2, h2x = rv_h2x, wet, damp, apg, hpc, inmix, irate, dry;
+        int ph = rv_tick, space = mx_verb < 0.0f, rate, j, io[RV_N];
+        float fr[RV_N];
+        int sends = (tk_send[0] & tk_send[1] & tk_send[2] & tk_send[3]) != 255;
+        if (sm == 0.0f || rv_mode != 1 + space) {  /* from silence, or the other mode: no old tail (at another rate) */
+            pl_memset(rv_line, 0, sizeof rv_line);
+            pl_memset(rv_ap1, 0, sizeof rv_ap1);
+            pl_memset(rv_ap2, 0, sizeof rv_ap2);
+            pl_memset(rv_lp, 0, sizeof rv_lp);
+            l0 = r0 = l1 = r1 = acc = hp = hpx = lpi = h2 = h2x = 0.0f;
+            ph = 0;
+            rv_mode = 1 + space;
+        }
+        /* SPACE (2.2): the same lines run at a quarter of the rate, so each is twice as long (94 .. 163 ms): a hall,
+         * not a room. A long tail (up to 25 s), a dense start, the lines wobbling a few samples (no metal ring), the
+         * low end kept out, and turned up the dry signal steps back: the notes sink into the wash. No extra memory,
+         * and half the work of ROOM. */
+        rate = space ? 4 : 2;
+        irate = space ? 0.25f : 0.5f;
+        damp = space ? 0.5f : 0.55f;
+        apg = space ? 0.75f : 0.6f;
+        hpc = space ? 0.853f : 0.976f;             /* low cut ~170 Hz; SPACE 400 Hz at 12 dB an octave (two poles) */
+        inmix = space ? 0.5f : 0.35f;
+        if (pl_absf(rv_decay_for - vamt) > 0.01f || rv_space_for != space) rv_set_decay(vamt, space);
+        wet = space ? 1.2f + 1.6f * sm : 0.9f;
+        if (space) {                               /* the wobble: 1 .. 9 samples early, 0.1 .. 0.25 Hz, once a block */
+            for (j = 0; j < RV_N; j++) {
+                float mp = rv_mph[j] + 0.0000095f * (float)(j + 2) * (float)n * irate, tri, off;
+                if (mp >= 1.0f) mp -= 1.0f;
+                rv_mph[j] = mp;
+                tri = mp < 0.5f ? mp * 2.0f : 2.0f - mp * 2.0f;
+                off = 1.0f + tri * 8.0f;
+                io[j] = (int)off;
+                fr[j] = 1.0f - (off - (float)io[j]);
+            }
+        } else {
+            for (j = 0; j < RV_N; j++) { io[j] = 0; fr[j] = 1.0f; }
+        }
+        dry = 1.0f - 0.5f * sm * sm;               /* SPACE full: the dry signal 6 dB down */
+        for (i = 0; i < n; i++) {
+            float src = sends ? vk[i] : L[i] + R[i];   /* all sends full: the bus as before (with its effects) */
+            if (space) { lpi += 0.4f * (src - lpi); src = lpi; }   /* (~3 kHz: nothing above the quarter rate's reach) */
+            acc += src;
+            if (++ph >= rate) {                    /* everything slow runs here */
+                float in, x, d[RV_N], s, y[RV_N];
+                ph = 0;
+                sm += (vamt - sm) * 0.004f * (float)rate * 0.5f;
+                dry = 1.0f - 0.5f * sm * sm;
+                in = acc * 0.5f * irate;
+                acc = 0.0f;
+                hp = hpc * (hp + in - hpx);        /* no muddy kick tails */
+                hpx = in;
+                x = hp;
+                if (space) {                       /* SPACE: no bass in the hall at all, the low mids thinned */
+                    h2 = hpc * (h2 + x - h2x);
+                    h2x = x;
+                    x = h2;
+                }
+                x = allpass(rv_ap1, &rv_p1, AP1, x, apg);
+                x = allpass(rv_ap2, &rv_p2, AP2, x, apg);
+                s = 0.0f;
+                for (j = 0; j < RV_N; j++) {
+                    int a2 = rv_pos[j] + io[j], b2;
+                    float o;
+                    if (a2 >= rv_len[j]) a2 -= rv_len[j];
+                    b2 = a2 + 1; if (b2 >= rv_len[j]) b2 -= rv_len[j];
+                    o = ((float)rv_line[j][a2] + ((float)rv_line[j][b2] - (float)rv_line[j][a2]) * (1.0f - fr[j])) * (1.0f / RV_SCALE);
+                    rv_lp[j] += damp * (o - rv_lp[j]);    /* damping: the tail darkens */
+                    d[j] = rv_lp[j];
+                    s += d[j];
+                }
+                s *= 0.5f;                         /* Householder: y = d - (2/N) sum(d) */
+                for (j = 0; j < RV_N; j++) {
+                    float q;
+                    y[j] = (d[j] - s) * rv_g[j];
+                    q = (y[j] + x * inmix) * RV_SCALE;
+                    rv_line[j][rv_pos[j]] = (int16_t)(q > 32767.0f ? 32767.0f : q < -32767.0f ? -32767.0f : q);
+                    if (++rv_pos[j] >= rv_len[j]) rv_pos[j] = 0;
+                }
+                l0 = l1; r0 = r1;
+                l1 = (d[0] + d[2] - d[1] * 0.5f) * sm * wet;
+                r1 = (d[1] + d[3] - d[2] * 0.5f) * sm * wet;
+                if (pl_absf(l1) > pk_verb) pk_verb = pl_absf(l1);
+            }
+            {
+                float t = (float)(ph + 1) * irate;     /* glide between the slow outputs */
+                if (space) { L[i] *= dry; R[i] *= dry; }
+                L[i] += l0 + (l1 - l0) * t;
+                R[i] += r0 + (r1 - r0) * t;
+            }
+        }
+        if (vamt == 0.0f && sm < 0.0005f) { sm = 0.0f; rv_mode = 0; }
+        rv_sm = sm; rv_acc = acc; rv_l0 = l0; rv_r0 = r0; rv_l1 = l1; rv_r1 = r1; rv_tick = ph;
+        rv_hp = hp; rv_hpx = hpx; rv_lpi = lpi; rv_h2 = h2; rv_h2x = h2x;
     }
 
     if (not_finite(L[n - 1]) || not_finite(R[n - 1]) || not_finite(c_env)) {   /* see panic_reset */

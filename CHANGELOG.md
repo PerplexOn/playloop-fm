@@ -6,10 +6,17 @@ Newest first.
 
 - **SPACE reverb:** the Reverb knob on MIX now turns both ways from OFF in the middle: right is ROOM as before,
   left is SPACE, a big dark hall of 3 to 25 seconds. Its delay lines run at a quarter of the rate, so they are
-  twice as long (a hall, not a room); a denser start, the lines wobbling slowly so nothing rings metallic, the
-  low end kept out. Turned up, the wash comes up and the dry sound steps back (6 dB at full): the notes sink into
+  twice as long (a hall, not a room); a denser start, the lines wobbling slowly so nothing rings metallic, and
+  a low cut at 400 Hz, 12 dB an octave, so no bass and little low mid reach the hall (no mud). Turned up, the wash comes up and the dry sound steps back (6 dB at full): the notes sink into
   it. No extra memory, and half the work of ROOM; the track sends feed both. Older firmware plays a SPACE song
   with ROOM at full.
+- **Clearer mix with COMP, DRIVE and reverb:** the reverb now comes after drive and compressor, as a return on
+  a desk: its tail is no longer crushed by the drive and pumped by the compressor. DRIVE takes the bass in 8 dB
+  lower and puts it back after, so kick and bass keep their weight without intermodulating with everything
+  above them. COMP's make-up is now what its curve takes from a full-scale peak (plus 1 dB); before it gave up
+  to 4 dB more and pushed the mix into the output's soft clip. Its detector no longer hears below ~90 Hz, so a
+  sub does not pump the mix. Drums alone sound as before within a dB; a synth pattern with DRIVE up keeps about
+  twice the dynamics (crest factor 3 to 6 dB).
 - **Fewer dropouts with synths:** the voices' code (the oscillators, filters and envelopes of all four tracks)
   now runs from RAM instead of through the flash cache, so the screen's code can no longer push it out in the
   middle of a render; with four synths that was where the load peaks came from. (The Bluetooth build has no room
