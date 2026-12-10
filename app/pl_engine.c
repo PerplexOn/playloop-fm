@@ -1272,74 +1272,6 @@ static void render_block(float *outl, float *outr, int n)
         }
     }
 
-    {   /* capture the mix for tape stop and reverse, only while they may be asked for */
-        uint32_t cw0 = cap_w;
-        int capnow = cap_on || (mask & (FXE_TAPE | FXE_REV)) || fx_mix > 0.0f;
-        int want_tape = (mask & FXE_TAPE) != 0, want_rev = (mask & FXE_REV) != 0;
-        float target;
-        if (capnow) {
-            uint32_t ci = cw0 % PL_CAPN;
-            for (i = 0; i < n; i++) {
-                int16_t *cp = &cap[ci * 2u];
-                cp[0] = to_cap(L[i]);
-                cp[1] = to_cap(R[i]);
-                if (++ci >= PL_CAPN) ci = 0;
-            }
-            cap_w = cw0 + (uint32_t)n;
-            if (cap_count < PL_CAPN) cap_count += (uint32_t)n;
-        } else {
-            cap_count = 0;                         /* what is left in there is old */
-        }
-        if (want_tape && !tape_on) { tape_on = 1; tape_lag = 0.0f; tape_el = 0.0f; }
-        if (!want_tape) tape_on = 0;
-        if (want_rev && !rev_on) { rev_on = 1; rev_anchor = cw0 + 1u; rev_k = 0; }
-        if (!want_rev) rev_on = 0;
-        if (tape_on) last_mode = 1; else if (rev_on) last_mode = 2;
-        target = (tape_on || rev_on) ? 1.0f : 0.0f;
-        if (target > 0.0f || fx_mix > 0.0f) {
-            float tape_len = (fx_tape_sec < 0.05f ? 0.05f : fx_tape_sec) * SR, mixv = fx_mix;
-            int rdiv = fx_rev_div < 1 ? 1 : fx_rev_div;
-            uint32_t rev_len = pl_f2u((float)rdiv * SR * 15.0f / tempo);
-            const float mk = 0.01f * 44100.0f * INV_SR;
-            if (rev_len > PL_CAPN - 2048u) rev_len = PL_CAPN - 2048u;
-            if (rev_len < 512u) rev_len = 512u;
-            if (last_mode == 1) {                  /* tape: the platter slows down linearly */
-                float inv = 1.0f / tape_len;
-                for (i = 0; i < n; i++) {
-                    uint32_t cw = cw0 + (uint32_t)i + 1u;
-                    float rate, g;
-                    mixv += (target - mixv) * mk;
-                    if (mixv <= 0.0005f) { mixv = 0.0f; continue; }
-                    rate = 1.0f - tape_el * inv;
-                    if (rate < 0.0f) rate = 0.0f;
-                    tape_lag += 1.0f - rate;
-                    tape_el += 1.0f;
-                    if (tape_lag > (float)(PL_CAPN - 8)) tape_lag = (float)(PL_CAPN - 8);
-                    g = rate * 6.0f; if (g > 1.0f) g = 1.0f;
-                    if (tape_lag + 4.0f >= pl_u2f(cap_count)) g = 0.0f;   /* older than the capture */
-                    L[i] += (cap_read_back(cw, 0, tape_lag) * g - L[i]) * mixv;
-                    R[i] += (cap_read_back(cw, 1, tape_lag) * g - R[i]) * mixv;
-                }
-            } else {                               /* reverse: the last chunk backwards, re-anchored */
-                for (i = 0; i < n; i++) {
-                    uint32_t cw = cw0 + (uint32_t)i + 1u, idx;
-                    float w = 1.0f / CAPS;
-                    mixv += (target - mixv) * mk;
-                    if (mixv <= 0.0005f) { mixv = 0.0f; continue; }
-                    if (rev_k >= rev_len) { rev_k = 0; rev_anchor = cw; }
-                    idx = (rev_anchor - 1u - rev_k) % PL_CAPN;
-                    if (rev_k < 256u) w = (float)rev_k * (1.0f / (256.0f * CAPS));
-                    if (rev_len - rev_k < 256u) w = (float)(rev_len - rev_k) * (1.0f / (256.0f * CAPS));
-                    if (cw - rev_anchor + rev_k + 1u >= cap_count) w = 0.0f;   /* not captured */
-                    L[i] += ((float)cap[idx * 2u] * w - L[i]) * mixv;
-                    R[i] += ((float)cap[idx * 2u + 1u] * w - R[i]) * mixv;
-                    rev_k++;
-                }
-            }
-            fx_mix = mixv;
-        }
-    }
-
     if (drv > 0.001f) {                            /* drive: antiderivative anti-aliasing (ADAA, first order) */
         float gi = (1.0f + drv * 7.0f) * 0.5f;
         float dout = 1.0f / pl_ftanh(gi) * (1.0f + drv * 0.15f);
@@ -1411,7 +1343,8 @@ static void render_block(float *outl, float *outr, int n)
     }
 
     /* the reverb (2.2: after drive and compressor, a return as on a desk): its tail is neither crushed by the drive
-     * nor pumped by the compressor, and a full SPACE no longer turns the whole mix to mush through them */
+     * nor pumped by the compressor, and a full SPACE no longer turns the whole mix to mush through them. Tape stop
+     * and reverse come after it, so they still take the tail along */
     if (vamt > 0.0f || rv_sm > 0.0005f) {          /* reverb: FDN at half rate (SPACE: a quarter), stereo */
         float sm = rv_sm, acc = rv_acc, l0 = rv_l0, r0 = rv_r0, l1 = rv_l1, r1 = rv_r1;
         float hp = rv_hp, hpx = rv_hpx, lpi = rv_lpi, h2 = rv_h2, h2x = rv_h2x, wet, damp, apg, hpc, inmix, irate, dry;
@@ -1508,6 +1441,75 @@ static void render_block(float *outl, float *outr, int n)
         if (vamt == 0.0f && sm < 0.0005f) { sm = 0.0f; rv_mode = 0; }
         rv_sm = sm; rv_acc = acc; rv_l0 = l0; rv_r0 = r0; rv_l1 = l1; rv_r1 = r1; rv_tick = ph;
         rv_hp = hp; rv_hpx = hpx; rv_lpi = lpi; rv_h2 = h2; rv_h2x = h2x;
+    }
+
+    /* tape stop and reverse (2.2: last, after the reverb): they take the whole sound, the hall's tail included */
+    {   /* capture the mix for tape stop and reverse, only while they may be asked for */
+        uint32_t cw0 = cap_w;
+        int capnow = cap_on || (mask & (FXE_TAPE | FXE_REV)) || fx_mix > 0.0f;
+        int want_tape = (mask & FXE_TAPE) != 0, want_rev = (mask & FXE_REV) != 0;
+        float target;
+        if (capnow) {
+            uint32_t ci = cw0 % PL_CAPN;
+            for (i = 0; i < n; i++) {
+                int16_t *cp = &cap[ci * 2u];
+                cp[0] = to_cap(L[i]);
+                cp[1] = to_cap(R[i]);
+                if (++ci >= PL_CAPN) ci = 0;
+            }
+            cap_w = cw0 + (uint32_t)n;
+            if (cap_count < PL_CAPN) cap_count += (uint32_t)n;
+        } else {
+            cap_count = 0;                         /* what is left in there is old */
+        }
+        if (want_tape && !tape_on) { tape_on = 1; tape_lag = 0.0f; tape_el = 0.0f; }
+        if (!want_tape) tape_on = 0;
+        if (want_rev && !rev_on) { rev_on = 1; rev_anchor = cw0 + 1u; rev_k = 0; }
+        if (!want_rev) rev_on = 0;
+        if (tape_on) last_mode = 1; else if (rev_on) last_mode = 2;
+        target = (tape_on || rev_on) ? 1.0f : 0.0f;
+        if (target > 0.0f || fx_mix > 0.0f) {
+            float tape_len = (fx_tape_sec < 0.05f ? 0.05f : fx_tape_sec) * SR, mixv = fx_mix;
+            int rdiv = fx_rev_div < 1 ? 1 : fx_rev_div;
+            uint32_t rev_len = pl_f2u((float)rdiv * SR * 15.0f / tempo);
+            const float mk = 0.01f * 44100.0f * INV_SR;
+            if (rev_len > PL_CAPN - 2048u) rev_len = PL_CAPN - 2048u;
+            if (rev_len < 512u) rev_len = 512u;
+            if (last_mode == 1) {                  /* tape: the platter slows down linearly */
+                float inv = 1.0f / tape_len;
+                for (i = 0; i < n; i++) {
+                    uint32_t cw = cw0 + (uint32_t)i + 1u;
+                    float rate, g;
+                    mixv += (target - mixv) * mk;
+                    if (mixv <= 0.0005f) { mixv = 0.0f; continue; }
+                    rate = 1.0f - tape_el * inv;
+                    if (rate < 0.0f) rate = 0.0f;
+                    tape_lag += 1.0f - rate;
+                    tape_el += 1.0f;
+                    if (tape_lag > (float)(PL_CAPN - 8)) tape_lag = (float)(PL_CAPN - 8);
+                    g = rate * 6.0f; if (g > 1.0f) g = 1.0f;
+                    if (tape_lag + 4.0f >= pl_u2f(cap_count)) g = 0.0f;   /* older than the capture */
+                    L[i] += (cap_read_back(cw, 0, tape_lag) * g - L[i]) * mixv;
+                    R[i] += (cap_read_back(cw, 1, tape_lag) * g - R[i]) * mixv;
+                }
+            } else {                               /* reverse: the last chunk backwards, re-anchored */
+                for (i = 0; i < n; i++) {
+                    uint32_t cw = cw0 + (uint32_t)i + 1u, idx;
+                    float w = 1.0f / CAPS;
+                    mixv += (target - mixv) * mk;
+                    if (mixv <= 0.0005f) { mixv = 0.0f; continue; }
+                    if (rev_k >= rev_len) { rev_k = 0; rev_anchor = cw; }
+                    idx = (rev_anchor - 1u - rev_k) % PL_CAPN;
+                    if (rev_k < 256u) w = (float)rev_k * (1.0f / (256.0f * CAPS));
+                    if (rev_len - rev_k < 256u) w = (float)(rev_len - rev_k) * (1.0f / (256.0f * CAPS));
+                    if (cw - rev_anchor + rev_k + 1u >= cap_count) w = 0.0f;   /* not captured */
+                    L[i] += ((float)cap[idx * 2u] * w - L[i]) * mixv;
+                    R[i] += ((float)cap[idx * 2u + 1u] * w - R[i]) * mixv;
+                    rev_k++;
+                }
+            }
+            fx_mix = mixv;
+        }
     }
 
     if (not_finite(L[n - 1]) || not_finite(R[n - 1]) || not_finite(c_env)) {   /* see panic_reset */

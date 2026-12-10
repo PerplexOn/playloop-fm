@@ -15,7 +15,8 @@ Newest first.
   off, next 05"); stopped, PLAY then plays the picked one. The song chain stays; on SONG its start slot twice
   turns it on again.
 - **Clearer mix with COMP, DRIVE and reverb:** the reverb now comes after drive and compressor, as a return on
-  a desk: its tail is no longer crushed by the drive and pumped by the compressor. DRIVE takes the bass in 8 dB
+  a desk: its tail is no longer crushed by the drive and pumped by the compressor. TAPE and REVERSE come last,
+  after it, so they still take the hall's tail along. DRIVE takes the bass in 8 dB
   lower and puts it back after, so kick and bass keep their weight without intermodulating with everything
   above them. COMP's make-up is now what its curve takes from a full-scale peak (plus 1 dB); before it gave up
   to 4 dB more and pushed the mix into the output's soft clip. Its detector no longer hears below ~90 Hz, so a
