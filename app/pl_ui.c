@@ -1090,7 +1090,11 @@ static void button_down(int b)
         toast(rec ? (U.page == PG_FX ? "rec: hold fx" : "rec: play the pads") : "rec off");
         break;
     case B_HOME: break;                               /* on release: STEP; held: the page map */
-    case B_SCL: scl_was = U.page == PG_PITCH; go_page(PG_PITCH); break;   /* again, released: the keyboard; held: it too */
+    case B_SCL:
+        scl_was = U.page == PG_PITCH;
+        if (ui_keys()) { keys_toggle_to(0); btn_used[B_SCL] = 1; }   /* out of the keyboard: a plain press, at once */
+        else go_page(PG_PITCH);
+        break;   /* again, released: the keyboard; held: it too */
     case B_LFO: go_page(U.page == PG_GROOVE ? PG_LFO : PG_GROOVE); break;
     case B_ENV:
         if (ui_pattern_held() >= 0) {                /* PATTERNS, a pattern held: its kit to all */
