@@ -803,7 +803,7 @@ static void draw_help(void)
          "1 2 3 4: sound of the track", "M: mute   hold M: solo", "M + K S H P: mute that track", "C held: clear   U: undo"},
         {"KNOB 1-4: values of the page", "SELECT: tempo (HOME held: page)", "ALGORITHM: morph all sounds", "PRESETS: browse the sound",
          "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
-        {"HOME steps, again: tracks", "SCL pitch, again: keys", "ENV sound, again: dice", "EDIT synth   ARP random",
+        {"HOME steps, again: tracks", "SCL pitch, held: keys", "ENV sound, again: dice", "EDIT synth   ARP random",
          "FX punch-in   GLO mix, setup", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC: K S H P drum, C held erase", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
          "Library: hold a key to load", "SAVE twice: save the song", "K S H P held + ARP: humanize"},
@@ -1078,6 +1078,36 @@ static void draw_steps(void)
     for (s = 0; s < STEPS; s++) draw_cell(s, tr, s == head, silent);
     for (s = 0; s < STEPS; s++)
         if (((U.held_steps >> s) & 1u) || (s == U.cursor && !U.held_steps)) cursor_brackets(s, 3);
+}
+
+/* the keyboard mode (SCL held or again on PITCH): a banner and the 27 keys as a piano, the last one played black */
+static void draw_keys(void)
+{
+    int w, b, x0 = 6, kw = 11, y0 = 46, kh = 92, bh = 56, last = ui_keys_last(), pt = 0;
+    char t[32];
+    g_fill(GX, GY, 189, 20, C_INK);
+    g_fmt(t, sizeof t, "KEYBOARD  %c  OCT %+d", TRK[Q.cur], ui_keys_oct());
+    g_caps_c(t, GX + 94, GY + 3, 2, C_PAPER);
+    for (w = 0; w < 16; w++) {
+        int x = x0 + w * kw;
+        g_rect(x, y0, kw + 1, kh, C_INK);
+        if (WHITE_KEY[w] == last) g_fill(x, y0, kw + 1, kh, C_INK);
+    }
+    for (b = 0; b < NBK; b++) {
+        int k = BLACK_KEY[b], i;
+        if (k == 0) continue;
+        for (i = 0; i < 16 && WHITE_KEY[i] != k - 1; i++) {}
+        if (i < 16) {
+            int x = x0 + (i + 1) * kw - 3;
+            g_fill(x, y0, 7, bh, C_INK);
+            if (k == last) g_fill(x + 1, y0 + 1, 5, bh - 2, C_PAPER);
+        }
+    }
+    if (last >= 0) {
+        pt = pl_clampi(last - 7 + ui_keys_oct() * 12, -24, 24);
+        g_fmt(t, sizeof t, "%s%d", NOTE_NAMES[((pt % 12) + 12) % 12], pt >= 0 ? pt / 12 : -((-pt + 11) / 12));
+        g_caps_c(t, GX + 94, y0 + kh + 12, 4, C_INK);
+    } else g_caps_c("PLAY THE KEYS", GX + 94, y0 + kh + 16, 2, C_INK);
 }
 
 /* ---- the effects as pictures: 16 little scenes on a 24 x 24 grid. Nothing loops: each scene is a pose
@@ -1998,7 +2028,7 @@ void ui_draw(void)
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
     case PG_TRACK: draw_tracks(); break;
-    default: if (ui_fx_held()) draw_fx_grid(); else draw_steps();
+    default: if (ui_fx_held()) draw_fx_grid(); else if (ui_keys()) draw_keys(); else draw_steps();
     }
     if (rail_page()) draw_rail();
     draw_band(band_kind());

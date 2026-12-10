@@ -3,8 +3,13 @@
 wait 4600
 tap SCL
 tap SCL
+wait 100
+tap SCL 900
+wait 100
+tap SCL 900
 turn K1 3
 cur
+shot keys0
 hitlog 4
 tap w5
 tap w6
@@ -28,3 +33,10 @@ stepv
 tap SCL
 tap w16
 steps
+# SCL held from another page: straight into the keyboard
+tap HOME
+wait 100
+tap SCL 900
+wait 100
+hitlog 1
+tap w16

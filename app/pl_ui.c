@@ -24,6 +24,8 @@ static uint32_t key_at[NKEYS], btn_at[NBTN];
 static uint8_t key_used[NKEYS], key_had[NKEYS], btn_used[NBTN];
 static void kit_ask_all(int src);
 static void keys_octave(int d);
+static uint8_t scl_was;                          /* SCL went down on PITCH already */
+static int8_t keys_on, keys_oct, keys_last = -1;   /* the keyboard (see keys_toggle_to) */
 static int white_of[NKEYS], black_of[NKEYS];     /* note key -> white index / black index, -1 */
 static uint32_t both_at;                         /* OCT- and OCT+ both down since */
 static int rec;                                  /* REC armed */
@@ -184,6 +186,7 @@ int ui_lfo_sel(void) { int h = tracks_held(); return h >= 0 ? h + 1 : lfo_pick; 
 static void go_page(int p)
 {
     if (p == U.page) return;
+    if (p != PG_PITCH) keys_on = 0;                   /* the keyboard belongs to PITCH */
     U.hdr_focus_t = now_ms;                           /* a cut; the header shows the new page's name, big, the pip glides */
     U.page = p;
     U.full_redraw = 1;
@@ -862,15 +865,15 @@ int ui_fx_held(void) { return (prev.buttons >> B_FX) & 1u; }
  * eighth from the left) its own note; OCT- / OCT+ shift an octave, KNOB 1 picks the track, KNOB 2 the octave,
  * KNOB 3 and 4 stay the next note's bend (filter on a synth). REC on and playing: recorded onto the nearest step,
  * with its note. FX held: the punch-ins, as always. Another page or SCL again: the sequencer keys. */
-static int8_t keys_on, keys_oct, keys_last = -1;
 int ui_keys(void) { return keys_on && U.page == PG_PITCH; }
 int ui_keys_oct(void) { return keys_oct; }
 int ui_keys_last(void) { return keys_last; }
 static int keys_live(void) { return ui_keys() && !fx_mode(); }
 static int keys_pit(int key) { return pl_clampi(key - 7 + keys_oct * 12, -24, 24); }
-static void keys_toggle(void)
+static void keys_toggle_to(int on)
 {
-    keys_on = !keys_on;
+    if (on && U.page != PG_PITCH) go_page(PG_PITCH);
+    keys_on = (int8_t)on;
     keys_last = -1;
     toast(keys_on ? "keys: play notes" : "keys: steps");
     U.full_redraw = 1;
@@ -1087,7 +1090,7 @@ static void button_down(int b)
         toast(rec ? (U.page == PG_FX ? "rec: hold fx" : "rec: play the pads") : "rec off");
         break;
     case B_HOME: break;                               /* on release: STEP; held: the page map */
-    case B_SCL: if (U.page == PG_PITCH) keys_toggle(); else go_page(PG_PITCH); break;
+    case B_SCL: scl_was = U.page == PG_PITCH; go_page(PG_PITCH); break;   /* again, released: the keyboard; held: it too */
     case B_LFO: go_page(U.page == PG_GROOVE ? PG_LFO : PG_GROOVE); break;
     case B_ENV:
         if (ui_pattern_held() >= 0) {                /* PATTERNS, a pattern held: its kit to all */
@@ -1359,6 +1362,7 @@ static void button_up(int b, uint32_t held)
     if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(U.page == PG_STEP ? PG_TRACK : PG_STEP);   /* again: TRACKS */
     if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
+    if (b == B_SCL && scl_was && U.page == PG_PITCH && !btn_used[B_SCL]) keys_toggle_to(!ui_keys());
     if (b == B_ENV && U.page == PG_SOUND && !btn_used[B_ENV]) dice();
     if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b] && ui_keys()) keys_octave(b == B_OCTUP ? 1 : -1);
     else if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
@@ -1504,6 +1508,11 @@ void ui_frame(const pl_input_t *in)
     if (((in->buttons >> B_ENV) & 1u) && U.page == PG_SOUND && !btn_used[B_ENV] && U.ask_kind == 0 && now_ms - btn_at[B_ENV] >= HOLD_MS) {
         btn_used[B_ENV] = 1;                         /* ENV held on SOUND: the whole kit */
         kit_roll();
+    }
+    /* SCL held (from any page): the keyboard, on or off; the second press must not toggle it back */
+    if (((in->buttons >> B_SCL) & 1u) && !btn_used[B_SCL] && now_ms - btn_at[B_SCL] >= HOLD_MS) {
+        btn_used[B_SCL] = 1;
+        keys_toggle_to(!ui_keys());
     }
     if (((in->buttons >> B_ARP) & 1u) && U.page == PG_RANDOM && !btn_used[B_ARP] && now_ms - btn_at[B_ARP] >= HOLD_MS) {
         btn_used[B_ARP] = 1;
@@ -1660,6 +1669,7 @@ void ui_leds(void)
     for (i = 0; i < NBTN; i++) pl_leds[i] = back;
     for (; i < NLEDS; i++) pl_leds[i] = LED_GLOW;
     pl_leds[PAGE_BTN[U.page]] = LED_ON;
+    if (ui_keys()) pl_leds[B_SCL] = ((now / 30000u) & 1u) ? LED_ON : LED_OFF;   /* the keyboard: SCL blinks slowly */
     beat = Q.playing && (int32_t)(now - Q.beat_at) >= 0 && now - Q.beat_at < sp;
     if (Q.playing) pl_leds[B_PLAY] = beat ? LED_MID : LED_ON;   /* playing: lit, a dip on each beat (the backlight is the mid level) */
     if (rec) pl_leds[B_REC] = Q.rec_arm ? LED_ON : LED_BREATH;

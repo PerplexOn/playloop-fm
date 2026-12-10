@@ -4,8 +4,9 @@ Newest first.
 
 ## Next
 
-- **Keyboard on the FM-1:** on the Pitch page, SCL again turns the 27 keys into a keyboard for the selected
-  track (the title reads KEYS): chromatic, the C key its own note, OCT- / OCT+ an octave, KNOB 1 the track,
+- **Keyboard on the FM-1:** holding SCL on any page (or SCL again on Pitch) turns the 27 keys into a keyboard
+  for the selected track. The screen shows a piano under a KEYBOARD banner, the title reads KEYS and the SCL
+  light blinks slowly: chromatic, the C key its own note, OCT- / OCT+ an octave, KNOB 1 the track,
   KNOB 2 the octave. With REC on and playing, notes land on the nearest step with their pitch: synth lines played
   in. FX held still fires the punch-ins; SCL again or another page gives the steps back.
 - **New Launchpad layout:** the 16 patterns sit bottom right as a 4 x 4 (orange, playing bright, the next one
