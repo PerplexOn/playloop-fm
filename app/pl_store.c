@@ -105,7 +105,7 @@ static int step_pack(const step_t *s, uint8_t *o)   /* 38 bits in 5 bytes, 1.1: 
     uint32_t lo = 0, hi = 0;
     lo |= (uint32_t)(pl_clampi(s->vol, 1, 8) - 1);
     lo |= (uint32_t)(pl_clampi(s->len, 1, 12) - 1) << 3;
-    lo |= (uint32_t)(pl_clampi(s->pit, -24, 24) + 24) << 7;
+    lo |= (uint32_t)(pl_clampi(s->pit, PIT_LO, PIT_HI) + 24) << 7;   /* 2.2: up to +39 (older firmware reads +24) */
     lo |= (uint32_t)(pl_clampi(s->bnd, -8, 8) + 8) << 13;
     lo |= (uint32_t)(pl_clampi(s->bln, 1, 12) - 1) << 18;
     lo |= (uint32_t)(s->snd & 3) << 22;
@@ -125,7 +125,7 @@ static void step_unpack(const uint8_t *o, step_t *s, int v2)
     s->on = 1;
     s->vol = (int8_t)((lo & 7u) + 1);
     s->len = (int8_t)pl_clampi((int)((lo >> 3) & 15u) + 1, 1, 12);
-    s->pit = (int8_t)pl_clampi((int)((lo >> 7) & 63u) - 24, -24, 24);
+    s->pit = (int8_t)pl_clampi((int)((lo >> 7) & 63u) - 24, PIT_LO, PIT_HI);
     s->bnd = (int8_t)pl_clampi((int)((lo >> 13) & 31u) - 8, -8, 8);
     s->bln = (int8_t)pl_clampi((int)((lo >> 18) & 15u) + 1, 1, 12);
     s->snd = (int8_t)((lo >> 22) & 3u);

@@ -285,7 +285,7 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
 static int8_t hit_vol;                           /* a velocity pad's hit: its volume 1..8 (0: the track's own) */
 void seq_hit_vol(int v) { hit_vol = (int8_t)(v < 0 ? 0 : v > 8 ? 8 : v); }
 static int8_t hit_pit = SEQ_NO_PIT;              /* the keyboard's note (semitones, SEQ_NO_PIT: the track's own) */
-void seq_hit_pit(int p) { hit_pit = (int8_t)(p == SEQ_NO_PIT ? SEQ_NO_PIT : p < -24 ? -24 : p > 24 ? 24 : p); }
+void seq_hit_pit(int p) { hit_pit = (int8_t)(p == SEQ_NO_PIT ? SEQ_NO_PIT : pl_clampi(p, -KEYS_RANGE, KEYS_RANGE)); }
 
 void seq_audition(int ch, int snd)
 {
@@ -853,7 +853,12 @@ int seq_live_pad(int ch)
     *st = CH[ch].last;
     st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1;
     if (hit_vol) st->vol = hit_vol;               /* how hard it was hit (Launchpad Pro) */
-    if (hit_pit != SEQ_NO_PIT) st->pit = hit_pit; /* the note the keyboard played */
+    if (hit_pit != SEQ_NO_PIT) {                /* the note the keyboard played; past a step's range an octave nearer */
+        int p = hit_pit;
+        while (p > PIT_HI) p -= 12;
+        while (p < PIT_LO) p += 12;
+        st->pit = (int8_t)p;
+    }
     if (future) Q.live_skip[ch] = (int)Q.tick_count;
     seq_trigger(ch, st, now, 1.0f);
     return 1;

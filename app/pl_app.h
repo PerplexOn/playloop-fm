@@ -215,6 +215,9 @@ int seq_following(void);
 float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
 void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
 #define SEQ_NO_PIT (-128)
+#define PIT_LO (-24)                     /* a step's note, semitones (2.2: up to +39, what its 6 bits hold) */
+#define PIT_HI 39
+#define KEYS_RANGE 60                    /* the keyboard: five octaves either way (OCT -3..+3) */
 void seq_hit_pit(int p);                /* the next audition / live note at this pitch (the keyboard) */
 void seq_audition(int ch, int snd);
 int ch_silent(int ch);

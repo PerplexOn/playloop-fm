@@ -24,7 +24,7 @@ jobs:
       - name: Host simulator tests
         run: |
           cd host && ./build.sh
-          for t in t_func t_save0 t_load t_pages t_grid t_pads t_evsave t_songfill t_styles t_tracks t_speed t_drum t_sync t_xdrop t_human t_lfo t_mono t_notes t_kitall t_lfomorph t_wavsong t_xfer t_roll t_synth t_lppat t_rollsyn t_lpkit t_lpundo t_keys; do ./sim $t.txt /tmp/o_$t > /dev/null; done && cc -O2 -std=gnu99 -I../app synth_test.c ../app/pl_engine.c ../app/pl_data.c -lm -o /tmp/synth_test && /tmp/synth_test && python3 test_bt_clock_recovery.py ..
+          for t in t_func t_save0 t_load t_pages t_grid t_pads t_evsave t_songfill t_styles t_tracks t_speed t_drum t_sync t_xdrop t_human t_lfo t_mono t_notes t_kitall t_lfomorph t_wavsong t_xfer t_roll t_synth t_lppat t_rollsyn t_lpkit t_lpundo t_keys t_keysoct; do ./sim $t.txt /tmp/o_$t > /dev/null; done && cc -O2 -std=gnu99 -I../app synth_test.c ../app/pl_engine.c ../app/pl_data.c -lm -o /tmp/synth_test && /tmp/synth_test && python3 test_bt_clock_recovery.py ..
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
         with:

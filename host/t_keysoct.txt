@@ -1,0 +1,31 @@
+# The keyboard (2.2): OCT up to +3 plays past C2 (+41, +55); a recorded note past a step's range is folded an octave down (+43 -> +31)
+wait 4600
+tap SCL 900
+wait 100
+tap OCT+
+tap OCT+
+tap OCT+
+hitlog 3
+tap w8
+tap w16
+tap OCT-
+tap OCT-
+tap OCT-
+tap OCT-
+tap OCT-
+tap OCT-
+tap w1
+tap OCT+
+tap OCT+
+tap OCT+
+tap OCT+
+tap OCT+
+tap REC
+tap PLAY
+wait 300
+tap w16
+wait 300
+tap PLAY
+tap REC
+tap SCL
+stepv

@@ -233,8 +233,8 @@ static void edit_steps(int knob, int d)
         if (i < 0 && n) continue;
         switch (U.page) {
         case PG_PITCH:
-            if (knob == 0) st->pit = (int8_t)pl_clampi(st->pit + d, -24, 24);
-            else if (knob == 1) st->pit = (int8_t)pl_clampi(st->pit + d * 12, -24, 24);
+            if (knob == 0) st->pit = (int8_t)pl_clampi(st->pit + d, PIT_LO, PIT_HI);
+            else if (knob == 1) st->pit = (int8_t)pl_clampi(st->pit + d * 12, PIT_LO, PIT_HI);
             else if (knob == 2) st->bnd = (int8_t)pl_clampi(st->bnd + d, -8, 8);
             else st->bln = (int8_t)pl_clampi(st->bln + d, 1, 12);
             break;
@@ -869,7 +869,7 @@ int ui_keys(void) { return keys_on && U.page == PG_PITCH; }
 int ui_keys_oct(void) { return keys_oct; }
 int ui_keys_last(void) { return keys_last; }
 static int keys_live(void) { return ui_keys() && !fx_mode(); }
-static int keys_pit(int key) { return pl_clampi(key - 7 + keys_oct * 12, -24, 24); }
+static int keys_pit(int key) { return pl_clampi(key - 7 + keys_oct * 12, -KEYS_RANGE, KEYS_RANGE); }
 static void keys_toggle_to(int on)
 {
     if (on && U.page != PG_PITCH) go_page(PG_PITCH);
@@ -881,7 +881,7 @@ static void keys_toggle_to(int on)
 static void keys_octave(int d)
 {
     char msg[20];
-    keys_oct = (int8_t)pl_clampi(keys_oct + d, -2, 2);
+    keys_oct = (int8_t)pl_clampi(keys_oct + d, -3, 3);
     g_fmt(msg, sizeof msg, keys_oct ? "octave %+d" : "octave 0", keys_oct);
     toast(msg);
     U.full_redraw = 1;

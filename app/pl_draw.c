@@ -278,14 +278,14 @@ static void fill_step_slots(kslot_t *k, char *cap, int capn)
         {
             int o = t->pit >= 0 ? t->pit / 12 : -((-t->pit + 11) / 12);
             g_fmt(k[1].value, 20, o ? "%+d" : "%d", o);
-            k[1].frac = (float)o / 2.0f; k[1].bi = 1;
+            k[1].frac = pl_clampf((float)o / 2.0f, -1.0f, 1.0f); k[1].bi = 1;
         }
         if (ui_keys()) {                             /* the keyboard (2.2): KNOB 1 the track, KNOB 2 the octave */
             int o = ui_keys_oct(), kl = ui_keys_last();
             slot_label(&k[0], "Track"); g_fmt(k[0].value, 20, "%c", TRK[Q.cur]); k[0].frac = Q.cur / 3.0f;
-            slot_label(&k[1], "Octave"); g_fmt(k[1].value, 20, o ? "%+d" : "%d", o); k[1].frac = o / 2.0f; k[1].bi = 1;
+            slot_label(&k[1], "Octave"); g_fmt(k[1].value, 20, o ? "%+d" : "%d", o); k[1].frac = o / 3.0f; k[1].bi = 1;
             if (kl >= 0) {
-                int pt = pl_clampi(kl - 7 + o * 12, -24, 24);
+                int pt = pl_clampi(kl - 7 + o * 12, -KEYS_RANGE, KEYS_RANGE);
                 g_fmt(cap, capn, "Keys on %c: %s%+d", TRK[Q.cur], NOTE_NAMES[((pt % 12) + 12) % 12], pt >= 0 ? pt / 12 : -((-pt + 11) / 12));
             } else g_fmt(cap, capn, "Keys on %c", TRK[Q.cur]);
         }
@@ -1104,7 +1104,7 @@ static void draw_keys(void)
         }
     }
     if (last >= 0) {
-        pt = pl_clampi(last - 7 + ui_keys_oct() * 12, -24, 24);
+        pt = pl_clampi(last - 7 + ui_keys_oct() * 12, -KEYS_RANGE, KEYS_RANGE);
         g_fmt(t, sizeof t, "%s%d", NOTE_NAMES[((pt % 12) + 12) % 12], pt >= 0 ? pt / 12 : -((-pt + 11) / 12));
         g_caps_c(t, GX + 94, y0 + kh + 12, 4, C_INK);
     } else g_caps_c("PLAY THE KEYS", GX + 94, y0 + kh + 16, 2, C_INK);

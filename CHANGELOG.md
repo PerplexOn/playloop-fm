@@ -7,7 +7,7 @@ Newest first.
 - **Keyboard on the FM-1:** holding SCL on any page (or SCL again on Pitch) turns the 27 keys into a keyboard
   for the selected track. The screen shows a piano under a KEYBOARD banner, the title reads KEYS and the SCL
   light blinks slowly: chromatic, the C key its own note, OCT- / OCT+ an octave, KNOB 1 the track,
-  KNOB 2 the octave. With REC on and playing, notes land on the nearest step with their pitch: synth lines played
+  KNOB 2 the octave (±3). A step now holds notes up to +39 semitones (older firmware plays them at +24). With REC on and playing, notes land on the nearest step with their pitch: synth lines played
   in. FX held still fires the punch-ins; SCL again or another page gives the steps back.
 - **New Launchpad layout:** the 16 patterns sit bottom right as a 4 x 4 (orange, playing bright, the next one
   blinking white, used ones dim), always there beside the yellow punch-ins; the Session switch is gone. The four
