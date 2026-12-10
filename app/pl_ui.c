@@ -24,8 +24,8 @@ static uint32_t key_at[NKEYS], btn_at[NBTN];
 static uint8_t key_used[NKEYS], key_had[NKEYS], btn_used[NBTN];
 static void kit_ask_all(int src);
 static void keys_octave(int d);
-static uint8_t scl_was;                          /* SCL went down on PITCH already */
-static int8_t keys_on, keys_oct, keys_last = -1;   /* the keyboard (see keys_toggle_to) */
+static uint8_t scl_was PL_POOL;                          /* SCL went down on PITCH already */
+static int8_t keys_on PL_POOL, keys_oct PL_POOL, keys_last PL_POOL;   /* the keyboard (see keys_toggle_to) */
 static int white_of[NKEYS], black_of[NKEYS];     /* note key -> white index / black index, -1 */
 static uint32_t both_at;                         /* OCT- and OCT+ both down since */
 static int rec;                                  /* REC armed */

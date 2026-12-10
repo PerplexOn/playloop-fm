@@ -39,7 +39,7 @@
 static uint8_t lp_undo_flash[2];             /* frames each flashes white after a press */
 #define LP_KIT 96                            /* Drums: the kit rolled wide (red) */
 #define LP_PDICE 97                          /* Keys: the whole pattern rolled, with the kit (orange) */
-static uint8_t lp_kit_flash, lp_pdice_flash; /* frames the dice buttons flash white after a roll */
+static uint8_t lp_kit_flash PL_POOL, lp_pdice_flash PL_POOL; /* frames the dice buttons flash white after a roll */
 static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
 static const uint8_t DEVID[3] = {0x0D, 0x0E, 0x0C};   /* SysEx device: Mini MK3, Pro MK3, X */
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
