@@ -224,7 +224,7 @@
       <tr><th>BUTTON</th><th>PAGE</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
       <tr><td><kbd>HOME</kbd></td><td>Step</td><td>Level · Ratchet (1–6 hits) · Chance · Loops (play only on loop n of m)</td></tr>
       <tr><td><kbd>HOME</kbd> again</td><td>Tracks</td><td>Length of K · S · H · P. A white key ends the picked track there. Hold a track key + knob: its clock, x2 · x1 · /2 · /4 (1/32 to 1/4), shown under its length.</td></tr>
-      <tr><td><kbd>SCL</kbd></td><td>Pitch</td><td>Note · Octave · Bend · Bend rate</td></tr>
+      <tr><td><kbd>SCL</kbd></td><td>Pitch, again: keyboard</td><td>Note · Octave · Bend · Bend rate</td></tr>
       <tr><td><kbd>LFO</kbd></td><td>Groove</td><td>Delay · Pan · Note length · Swing (whole song)</td></tr>
       <tr><td><kbd>LFO</kbd> again</td><td>LFO</td><td>Target · Shape · Rate · Depth of one LFO (see LFO below).</td></tr>
       <tr><td><kbd>ENV</kbd></td><td>Sound</td><td>Tune · Decay · Tone · Morph target. <kbd>ENV</kbd> again: roll the dice on the sound, gently first, then harder. Hold <kbd>ENV</kbd>: roll the whole kit, wide (all 16 sounds, each its own way; the notes stay).</td></tr>
@@ -252,6 +252,12 @@
       negative closes it), and <b>Rate</b> becomes <b>F.Decay</b>, how long that takes: an accent per step.
       Tune, Decay, Tone (the filter) and Morph on the Sound page, the LFOs, FM, PITCH and the dice work on it too;
       the dice keep its notes.</p>
+    <p><b>Keyboard:</b> on the Pitch page press <kbd>SCL</kbd> again (the title reads KEYS). Now all 27 keys play
+      the selected track chromatically, the C key (the fifth white key) its own note. <kbd>OCT-</kbd> and
+      <kbd>OCT+</kbd> shift an octave (±2), KNOB 1 picks the track, KNOB 2 the octave, KNOB 3 and 4 stay the next
+      note's bend (Filter on a synth). With <kbd>REC</kbd> on and playing, each note lands on the nearest step with
+      its pitch. <kbd>FX</kbd> held still fires the punch-ins. <kbd>SCL</kbd> again, or any other page: the keys
+      are steps again.</p>
     <p>A synth is one of four <b>machines</b>, each with its own Color. All of them drift a little, like two analogue
       oscillators, and run warm into the filter. The filter envelope also moves the machine's timbre, so a note
       opens and settles.</p>
@@ -361,7 +367,13 @@
         </table>
         <h3>Controllers</h3>
         <p><b>Launchpad</b> Mini MK3, Pro MK3 or X, and <b>monome grid</b> (64 or 128), in <kbd>GRID</kbd>: steps on
-          top, punch-ins below, mute and morph beside them. Hold a track pad and tap a step: the track ends there. <b>Session</b> (on a monome 128 the third pad of the right half) turns the steps into the 16 patterns, in orange against the yellow punch-ins: tap one to play it next (at the bar line, it blinks until then; at once when stopped). Session again: the steps. The arrows <b>left</b> and <b>right</b> (blue) are undo and redo, as the FM-1's UNDO. <b>Drums</b> (red; monome 128: the fourth pad of the right half) rolls the whole kit wide, as holding <kbd>ENV</kbd> on SOUND: the notes stay, UNDO brings the old kit back. On a monome 128 the fifth and sixth pads of the right half undo and redo. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
+          top, punch-ins below them; track select, mute and the four drum pads (K S over H P, played live, recorded with
+          <kbd>REC</kbd>) beside the steps; the 16 patterns bottom right, in orange against the yellow punch-ins: tap
+          one to play it next (at the bar line, it blinks until then; at once when stopped). Morph in the right column.
+          Hold a track pad and tap a step: the track ends there. Top row: play, REC, the arrows <b>left</b> and
+          <b>right</b> (blue) undo and redo as the FM-1's UNDO, <b>Drums</b> (red) rolls the whole kit wide as holding
+          <kbd>ENV</kbd> on SOUND, <b>Keys</b> (orange) rolls the whole pattern with its kit as holding <kbd>ARP</kbd>
+          on RANDOM. On a monome 128 the right half's first six pads: play, REC, pattern dice, kit dice, undo, redo. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
           middle pads play K S H P in <kbd>DRUM</kbd>; press both lower corner pads to switch. The FM-1 gives no
           power: use a powered USB-C hub with PD passthrough. GRID and DRUM reset at power-on.</p>
         <h3>Notes in</h3>

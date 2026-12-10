@@ -1,0 +1,30 @@
+# The keyboard (2.2): SCL again on PITCH. The keys play the track chromatically (C = its own note),
+# OCT+ an octave up, KNOB 1 the track; REC + PLAY: recorded onto the steps with the note; SCL again: the steps
+wait 4600
+tap SCL
+tap SCL
+turn K1 3
+cur
+hitlog 4
+tap w5
+tap w6
+tap K
+tap OCT+
+tap w5
+wait 100
+shot keys1
+tap OCT-
+steps
+tap REC
+tap PLAY
+wait 300
+tap w8
+wait 400
+tap w8
+wait 400
+tap PLAY
+tap REC
+stepv
+tap SCL
+tap w16
+steps

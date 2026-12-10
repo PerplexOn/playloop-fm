@@ -4,6 +4,16 @@ Newest first.
 
 ## Next
 
+- **Keyboard on the FM-1:** on the Pitch page, SCL again turns the 27 keys into a keyboard for the selected
+  track (the title reads KEYS): chromatic, the C key its own note, OCT- / OCT+ an octave, KNOB 1 the track,
+  KNOB 2 the octave. With REC on and playing, notes land on the nearest step with their pitch: synth lines played
+  in. FX held still fires the punch-ins; SCL again or another page gives the steps back.
+- **New Launchpad layout:** the 16 patterns sit bottom right as a 4 x 4 (orange, playing bright, the next one
+  blinking white, used ones dim), always there beside the yellow punch-ins; the Session switch is gone. The four
+  drum pads moved up beside the track pads (K S over H P). The amount slider in column 8 only takes over while a
+  punch-in is held.
+- **Pattern dice on the Launchpad:** Keys (orange, next to the red Drums) rolls the whole pattern with a new kit,
+  as holding ARP on RANDOM (one undo step). On a monome 128: the third pad of the right half.
 - **Undo and redo on the Launchpad:** the left and right arrows (blue, flashing white when pressed), the same
   steps as the FM-1's UNDO. On a monome 128: the fifth and sixth pads of the right half.
 - **Kit dice on the Launchpad:** the red Drums button rolls the whole kit of the pattern wide, as holding ENV
@@ -24,10 +34,6 @@ Newest first.
   against the kick just rolled, gates that fit the tempo, accents on the filter, basses mixed under the kick.
   Slot 2 is a brighter take of the synth (MORPH opens it); slots 3 and 4 stay percussion. Most rolls still give
   plain drums. A roll of P alone writes a new line in the same key.
-- **Patterns on the Launchpad:** Session turns the steps' 4 x 4 into the 16 patterns, orange against the yellow
-  punch-ins (playing bright, the next one blinking white, used ones dim). A pad plays that pattern next, at the bar
-  line, or at once when stopped; the punch-ins keep working meanwhile. Session again: the steps. On a monome 128:
-  the third pad of the right half.
 - **Synth voices:** any sound slot can be a synth that plays notes. Four machines, each with its own COLOR:
   DUAL (two saws, detuned up to 30 cents, then a sync voice sweeping in), PULSE (two pulses breathing on their
   own PWM), TONE (phase-modulated sines: electric piano, brass, bells) and BITS (a chip from a 4-bit triangle to

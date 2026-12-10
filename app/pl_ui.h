@@ -80,7 +80,10 @@ extern const int8_t NAV_SLOT[16];         /* the page map: a page, the tempo, th
 const char *nav_info(int slot);           /* one line: what you do there */
 const char *page_button(int p, int *twice); /* the button that goes to p; *twice: 1 its second press, 2 a pair */
 const char *page_again(int p);            /* what pressing that button again does here, or "" */
-int ui_fx_held(void);                    /* the FX button is down */
+int ui_fx_held(void);
+int ui_keys(void);                      /* the keyboard is on (SCL again on PITCH) */
+int ui_keys_oct(void);
+int ui_keys_last(void);                 /* the last key it played, -1 */                    /* the FX button is down */
 void ui_meter_feed(int r, float level);  /* a meter peak this frame: fast up, smooth fall, peak hold */
 void ui_spring(float *x, float *v, float target, float omega, float dt);
 void ui_draw(void);
@@ -157,6 +160,7 @@ void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel);   /* a note from MI
 extern uint8_t notes_last[3];            /* the last note in: note, velocity, track * 4 + sound + 1 (0: none yet) */
 void ui_grid_padmode(void);              /* pad controller: toggle punch-ins / finger drumming */
 void ui_grid_undo(int redo);             /* undo (0) or redo (1), as the FM-1's UNDO */
+void ui_grid_patdice(void);              /* the whole pattern and the kit rolled, as ARP held on RANDOM */
 void ui_grid_kitdice(void);              /* the whole kit rolled wide, as ENV held on SOUND */
 void ui_grid_rec(void);                  /* REC on / off, as the FM-1's REC */
 const uint8_t *ui_fx_pixels(void);       /* a punch-in's scene now, 24 x 24 (1 lit), or 0 (pl_draw.c) */

@@ -280,6 +280,15 @@ static void fill_step_slots(kslot_t *k, char *cap, int capn)
             g_fmt(k[1].value, 20, o ? "%+d" : "%d", o);
             k[1].frac = (float)o / 2.0f; k[1].bi = 1;
         }
+        if (ui_keys()) {                             /* the keyboard (2.2): KNOB 1 the track, KNOB 2 the octave */
+            int o = ui_keys_oct(), kl = ui_keys_last();
+            slot_label(&k[0], "Track"); g_fmt(k[0].value, 20, "%c", TRK[Q.cur]); k[0].frac = Q.cur / 3.0f;
+            slot_label(&k[1], "Octave"); g_fmt(k[1].value, 20, o ? "%+d" : "%d", o); k[1].frac = o / 2.0f; k[1].bi = 1;
+            if (kl >= 0) {
+                int pt = pl_clampi(kl - 7 + o * 12, -24, 24);
+                g_fmt(cap, capn, "Keys on %c: %s%+d", TRK[Q.cur], NOTE_NAMES[((pt % 12) + 12) % 12], pt >= 0 ? pt / 12 : -((-pt + 11) / 12));
+            } else g_fmt(cap, capn, "Keys on %c", TRK[Q.cur]);
+        }
         {   /* on a synth voice (2.2) the bend and rate move its filter envelope: amount and length */
             int syn = lab_synth(KIT(Q.cur, t->snd & 3).p);
             slot_label(&k[2], syn ? "Filter" : "Bend"); g_fmt(k[2].value, 20, t->bnd ? "%+d" : "%d", t->bnd); k[2].frac = t->bnd / 8.0f; k[2].bi = 1;
@@ -334,7 +343,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     switch (U.page) {
     case PG_STEP: case PG_PITCH: case PG_GROOVE:
         fill_step_slots(k, cap, capn);
-        *hint = U.held_steps ? "" : "hold a step, turn";
+        *hint = ui_keys() ? "play the keys" : U.held_steps ? "" : "hold a step, turn";
         break;
     case PG_LFO: {
         const lfo_t *l = &S.lfo[ui_lfo_sel()];
@@ -794,7 +803,7 @@ static void draw_help(void)
          "1 2 3 4: sound of the track", "M: mute   hold M: solo", "M + K S H P: mute that track", "C held: clear   U: undo"},
         {"KNOB 1-4: values of the page", "SELECT: tempo (HOME held: page)", "ALGORITHM: morph all sounds", "PRESETS: browse the sound",
          "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
-        {"HOME steps, again: tracks", "SCL pitch   LFO groove, LFO", "ENV sound, again: dice", "EDIT synth   ARP random",
+        {"HOME steps, again: tracks", "SCL pitch, again: keys", "ENV sound, again: dice", "EDIT synth   ARP random",
          "FX punch-in   GLO mix, setup", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC: K S H P drum, C held erase", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
          "Library: hold a key to load", "SAVE twice: save the song", "K S H P held + ARP: humanize"},
@@ -966,6 +975,7 @@ static void draw_top(const char *title, int with_pips)
 static void page_title(char *b, int n)
 {
     if (U.page == PG_SYNTH) g_fmt(b, n, "SYNTH %s", lab_colname(Q.cur, CH[Q.cur].last.snd & 3, U.sub));
+    else if (ui_keys()) pl_strncpy(b, "KEYS", (size_t)n);
     else pl_strncpy(b, page_name(U.page), (size_t)n);
 }
 

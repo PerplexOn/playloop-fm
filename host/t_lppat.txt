@@ -1,4 +1,5 @@
-# Launchpad patterns view (2.2): Session shows the 16 patterns on the steps' 4 x 4; stopped: at once, playing: at the bar line
+# Launchpad patterns (2.2): the 16 patterns bottom right, orange; stopped: at once, playing: at the bar line.
+# Keys (97) rolls the whole pattern with the kit; the drum pads sit beside the tracks (77 78 / 67 68)
 wait 4600
 tap GLO
 wait 100
@@ -10,25 +11,28 @@ tap HOME
 wait 300
 lp 81 1
 lp 81 0
-lp 95 1
-lp 95 0
 wait 200
 lpshot pats1
-lp 82 1
-lp 82 0
+lp 46 1
+lp 46 0
 wait 100
 steps
 tap PLAY
 wait 300
-lp 81 1
-lp 81 0
+lp 45 1
+lp 45 0
 wait 150
 lpshot pats2
 steps
 wait 2200
 steps
 tap PLAY
-lp 95 1
-lp 95 0
-wait 200
+lp 77 1
+lp 77 0
+wait 100
+lp 97 1
+wait 50
 lpshot pats3
+lp 97 0
+wait 200
+steps

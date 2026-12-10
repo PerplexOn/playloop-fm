@@ -214,6 +214,8 @@ void seq_clock_in(uint8_t st, uint32_t at);
 int seq_following(void);
 float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
 void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
+#define SEQ_NO_PIT (-128)
+void seq_hit_pit(int p);                /* the next audition / live note at this pitch (the keyboard) */
 void seq_audition(int ch, int snd);
 int ch_silent(int ch);
 void seq_hit_vol(int v);                 /* the next pad hits at volume v 1..8 (0: the track's own) */

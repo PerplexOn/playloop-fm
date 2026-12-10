@@ -3,20 +3,20 @@
  *
  *            1    2    3    4    5    6    7    8      right column
  *   row 8  [ steps 1-4         ] [K] [mK]            [morph 100 %]
- *   row 7  [ steps 5-8         ] [S] [mS]            [   ...     ]
- *   row 6  [ steps 9-12        ] [H] [mH]            [   ...     ]
+ *   row 7  [ steps 5-8         ] [S] [mS] [K] [S]    [   ...     ]
+ *   row 6  [ steps 9-12        ] [H] [mH] [H] [P]    [   ...     ]
  *   row 5  [ steps 13-16       ] [P] [mP]            [   ...     ]
- *   row 4  [ punch-in 1-4      ]                      [   ...     ]
- *   row 3  [ punch-in 5-8      ]                      [   ...     ]
- *   row 2  [ punch-in 9-12     ]                      [   ...     ]
- *   row 1  [ punch-in 13-16    ]                      [morph 0 %  ]
- *   top row: the first button plays / stops, the second arms REC, Session (the fifth) shows the patterns,
- *   the arrows left and right (third and fourth) undo and redo, Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it back).
+ *   row 4  [ punch-in 1-4      ] [ patterns 1-4   ]  [   ...     ]
+ *   row 3  [ punch-in 5-8      ] [ patterns 5-8   ]  [   ...     ]
+ *   row 2  [ punch-in 9-12     ] [ patterns 9-12  ]  [   ...     ]
+ *   row 1  [ punch-in 13-16    ] [ patterns 13-16 ]  [morph 0 %  ]
+ *   top row: the first button plays / stops, the second arms REC, the arrows left and right (third and fourth) undo
+ *   and redo, Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it
+ *   back), Keys (the seventh, orange) rolls the whole pattern and the kit, as ARP held on RANDOM.
  *
- * Patterns view (Session, again: back to the steps): the steps' 4 x 4 are the 16 patterns, orange against the yellow
- * punch-ins below: the one playing bright, the one queued for the bar line blinking white, patterns with notes
- * dim, empty ones barely lit. A pad picks a pattern as the PATTERNS page does (the bar line when playing). The
- * rest of the grid stays as it is, so the punch-ins play on while you switch.
+ * Patterns (bottom right, 4 x 4): orange against the yellow punch-ins: the one playing bright, the one queued for
+ * the bar line blinking white, patterns with notes dim, empty ones barely lit. A pad picks a pattern as the PATTERNS
+ * page does (the bar line when playing). The drum pads (2 x 2 beside the tracks): K S over H P, played live.
  *
  * Steps: the track picked in column 5 (as the FM-1's grid and rail); a pad sets or clears its step. Column 6
  * mutes. The punch-ins (laid out as on the FM-1's punch-in page) work on every page, held as long as the pad;
@@ -33,13 +33,13 @@
 
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
-#define LP_PATS 95                           /* Session: the patterns view */
 #define LP_UNDO 93                           /* left and right arrows: undo, redo (light blue) */
 #define LP_REDO 94
 #define UNDO_RGB 0x103A7Fu
 static uint8_t lp_undo_flash[2];             /* frames each flashes white after a press */
 #define LP_KIT 96                            /* Drums: the kit rolled wide (red) */
-static uint8_t lp_kit_flash;                 /* frames the kit button flashes white after a roll */
+#define LP_PDICE 97                          /* Keys: the whole pattern rolled, with the kit (orange) */
+static uint8_t lp_kit_flash, lp_pdice_flash; /* frames the dice buttons flash white after a roll */
 static uint8_t lp_hit[NTRK];                 /* a drum pad just hit: frames it flashes */
 static const uint8_t DEVID[3] = {0x0D, 0x0E, 0x0C};   /* SysEx device: Mini MK3, Pro MK3, X */
 static uint32_t lp_want[100], lp_led[100];   /* r << 16 | g << 8 | b, 0..127 each (lp_led 0xFFFFFFFF: unknown) */
@@ -61,7 +61,6 @@ static const uint32_t TRACK_RGB[NTRK] = {0x7F1000u, 0x7F5A00u, 0x00607Fu, 0x6A00
 #define FX_RGB 0x7F7400u                     /* yellow */
 #define MORPH_RGB 0x10307Fu
 #define PAT_RGB 0x7F3A00u                    /* orange: the patterns, against the yellow punch-ins */
-static uint8_t lp_pats;                      /* the patterns view on the steps' 4 x 4 */
 
 static int pad(int col, int row) { return row * 10 + col; }   /* col 1..8, row 1 (bottom) .. 8 */
 
@@ -239,12 +238,12 @@ static void compose(void)
         else if (i == head) c = WHITE;
         lp_want[pad(1 + i % 4, 8 - i / 4)] = c;
     }
-    if (lp_pats) {                                   /* the patterns instead of the steps */
+    {                                                /* the patterns, bottom right */
         int blink = (int)(eng_now() / 5512u) & 1;    /* eighth seconds */
         for (i = 0; i < SLOTS && i < 16; i++) {
             uint32_t c = i == Q.cur_slot ? PAT_RGB : pattern_has_notes(i) ? dim(PAT_RGB, 1, 6) : rgb(5, 2, 0);
             if (i == Q.queued) c = blink ? WHITE : PAT_RGB;
-            lp_want[pad(1 + i % 4, 8 - i / 4)] = c;
+            lp_want[pad(5 + i % 4, 4 - i / 4)] = c;
         }
     }
     for (i = 0; i < NTRK; i++) {                     /* tracks, mutes */
@@ -277,10 +276,10 @@ static void compose(void)
         lp_want[pad(9, i + 1)] = i == held ? WHITE : i <= lvl && S.morph > 0.0f ? (i == lvl ? MORPH_RGB : dim(MORPH_RGB, 1, 4))
                                                                                   : rgb(2, 3, 8);
     for (i = 0; i < NTRK && !scene; i++)             /* the drum pads: a punch-in's scene covers them (they still play) */
-        lp_want[pad(6 + i % 2, 2 - i / 2)] = lp_hit[i] ? WHITE : i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 4);
+        lp_want[pad(7 + i % 2, 7 - i / 2)] = lp_hit[i] ? WHITE : i == Q.cur ? TRACK_RGB[i] : dim(TRACK_RGB[i], 1, 4);
     lp_want[LP_PLAY] = Q.playing ? rgb(0, 127, 20) : rgb(0, 14, 3);
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
-    lp_want[LP_PATS] = lp_pats ? PAT_RGB : dim(PAT_RGB, 1, 10);
+    lp_want[LP_PDICE] = lp_pdice_flash ? WHITE : PAT_RGB;
     lp_want[LP_KIT] = lp_kit_flash ? WHITE : rgb(100, 0, 6);
     lp_want[LP_UNDO] = lp_undo_flash[0] ? WHITE : dim(UNDO_RGB, 1, 2);
     lp_want[LP_REDO] = lp_undo_flash[1] ? WHITE : dim(UNDO_RGB, 1, 2);
@@ -392,13 +391,20 @@ void grid_mono_key(int x, int y, int down)           /* a monome key: the Launch
     else grid_event(down ? 0x90 : 0x80, (uint8_t)i, down ? 127u : 0u);
 }
 
+static int fx_any_live(void)
+{
+    int i;
+    for (i = 0; i < NFX; i++) if (Q.fx_live[i]) return 1;
+    return 0;
+}
+
 void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
 {
     if (plat_grid_model() == 3) { sp_event(status & 0xF0, status & 0x0F, d1, d2); return; }
     int ty = status & 0xF0, on = (ty == 0x90 || ty == 0xB0) && d2 > 0, col = d1 % 10, row = d1 / 10;
     if (ty == 0x90 || ty == 0x80) {                  /* the 8 x 8 pads */
         if (col < 1 || col > 8 || row < 1 || row > 8) return;
-        if (col == 8) {                              /* amount slider, held: only with a punch-in held */
+        if (col == 8 && (lp_amt_held[row - 1] || fx_any_live())) {   /* amount slider, held: only with a punch-in held */
             int i, top = -1;
             lp_amt_held[row - 1] = (uint8_t)on;
             for (i = 0; i < 8; i++) if (lp_amt_held[i]) top = i;
@@ -409,16 +415,8 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
             int r = 8 - row;
             if (col == 5) lp_trk_held = on ? (uint8_t)(r + 1) : lp_trk_held == r + 1 ? 0 : lp_trk_held;
             if (!on) return;
-            if (col <= 4 && lp_pats) ui_grid_pattern(r * 4 + col - 1);
-            else if (col <= 4 && lp_trk_held) ui_grid_len(lp_trk_held - 1, r * 4 + col);   /* track held: its last step */
-            else if (col <= 4) ui_grid_step(r * 4 + col - 1);
-            else if (col == 5) ui_grid_track(r);
-            else if (col == 6) ui_grid_mute(r);
-            return;
-        }
-        if (col >= 6 && col <= 7 && row <= 2) {      /* the drum pads, 2 x 2: K S over H P (REC: recorded) */
-            if (on) {
-                int ch = (2 - row) * 2 + col - 6;
+            if (col >= 7 && (row == 7 || row == 6)) {   /* the drum pads, 2 x 2 beside the tracks: K S over H P (REC: recorded) */
+                int ch = (7 - row) * 2 + col - 7;
                 int vol = 0;
                 if (plat_grid_model() == 1) {         /* Pro MK3: velocity pads. A gentle curve: a light touch is a
                                                        * ghost note, an ordinary hit lands high (x^0.7 over 1..8) */
@@ -427,9 +425,15 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
                 }
                 lp_hit[ch] = 4;
                 ui_grid_pad(ch, vol);
+                return;
             }
+            if (col <= 4 && lp_trk_held) ui_grid_len(lp_trk_held - 1, r * 4 + col);   /* track held: its last step */
+            else if (col <= 4) ui_grid_step(r * 4 + col - 1);
+            else if (col == 5) ui_grid_track(r);
+            else if (col == 6) ui_grid_mute(r);
             return;
         }
+        if (col >= 5) { if (on) ui_grid_pattern((4 - row) * 4 + col - 5); return; }   /* a pattern, bottom right */
         if (col <= 4 && row <= 4) ui_grid_fx((4 - row) * 4 + col - 1, on);   /* a punch-in, as on the FM-1's page */
         return;
     }
@@ -445,7 +449,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
     }
     if (d1 == LP_PLAY && on) ui_grid_play();
     if (d1 == LP_REC && on) ui_grid_rec();
-    if (d1 == LP_PATS && on) lp_pats ^= 1;
+    if (d1 == LP_PDICE && on) { ui_grid_patdice(); lp_pdice_flash = 4; }
     if (d1 == LP_KIT && on) { ui_grid_kitdice(); lp_kit_flash = 4; }
     if ((d1 == LP_UNDO || d1 == LP_REDO) && on) { ui_grid_undo(d1 == LP_REDO); lp_undo_flash[d1 == LP_REDO] = 4; }
 }
@@ -490,8 +494,8 @@ void grid_pump(void)
         if (cc != cols) { cols = cc; pl_memset(lp_led, 0xFF, sizeof lp_led); }
         for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
         if (lp_kit_flash) lp_kit_flash--;
+    if (lp_pdice_flash) lp_pdice_flash--;
         for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
-    for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
         compose();
         room = plat_grid_room() - 4;
         for (i = 11; i <= 99 && room > 0 && sent < 24; i++) {
@@ -525,6 +529,7 @@ void grid_pump(void)
     }
     for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
     if (lp_kit_flash) lp_kit_flash--;
+    if (lp_pdice_flash) lp_pdice_flash--;
     for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
     compose();
     room = plat_grid_room() - 4;
