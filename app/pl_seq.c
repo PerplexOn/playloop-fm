@@ -363,11 +363,13 @@ void kit_default(void)                   /* the factory kit in every pattern; on
     S.kown[0] = 1;
 }
 
+int mix_verb(void) { return S.mix.verb <= 100 ? S.mix.verb : -(pl_clampi(S.mix.verb, 101, 200) - 100); }
+
 void mix_send(void)
 {
     float v = (float)S.mix.vol / 80.0f;
     int c;
-    eng_set_mix(v > 0.0f ? pl_powf(v, 1.6f) : 0.0f, S.mix.comp / 100.0f, S.mix.drive / 100.0f, S.mix.verb / 100.0f);
+    eng_set_mix(v > 0.0f ? pl_powf(v, 1.6f) : 0.0f, S.mix.comp / 100.0f, S.mix.drive / 100.0f, mix_verb() / 100.0f);
     for (c = 0; c < NTRK; c++) {
         const tmix_t *t = &S.tmix[c];
         float g = (float)t->lev / 100.0f;

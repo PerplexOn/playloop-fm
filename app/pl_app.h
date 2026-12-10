@@ -103,7 +103,7 @@ typedef struct { uint8_t shape, rate, tgt; int8_t dep; } lfo_t;   /* tgt LT_*; d
 
 /* ------------------------------------------------------------ the song state (saved) */
 typedef struct {
-    uint8_t vol, comp, drive, verb;      /* 0..100 */
+    uint8_t vol, comp, drive, verb;      /* 0..100; verb 101..200: SPACE 1..100 (2.2; older firmware: ROOM 100) */
 } mix_t;
 
 typedef struct {                         /* 1.3: a track's place in the mix (song-wide) */
@@ -243,6 +243,7 @@ void cond_set(step_t *st, int c);
 extern const int8_t COND[7][2];
 
 /* sounds */
+int mix_verb(void);                     /* the reverb, -100 (SPACE) .. 100 (ROOM) */
 void kit_send(int ch, int snd);          /* a sound of the pattern in use to the engine */
 void kit_send_slot(int n);               /* pattern n's kit */
 void kit_send_all(void);                 /* every pattern's kit */

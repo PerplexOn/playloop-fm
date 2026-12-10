@@ -436,7 +436,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     }
     case PG_MIX: {
         static const char *const L[4] = {"Level", "Comp", "Drive", "Reverb"};
-        const uint8_t v[4] = {S.mix.vol, S.mix.comp, S.mix.drive, S.mix.verb};
+        const uint8_t v[3] = {S.mix.vol, S.mix.comp, S.mix.drive};
         int h = tracks_held();
         if (h >= 0) {                                 /* a track key held: that track's place in the mix */
             const tmix_t *t = &S.tmix[h];
@@ -455,12 +455,19 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
             *hint = "turn: this track";
             break;
         }
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < 3; i++) {
             slot_label(&k[i], L[i]);
             if (i && v[i] == 0) pl_strncpy(k[i].value, "OFF", 20);
             else if (i) g_fmt(k[i].value, 20, "%d%%", v[i]);
             else g_itoa(v[i], k[i].value);
             k[i].frac = v[i] / 100.0f;
+        }
+        {   /* Reverb, both ways from the middle: ROOM to the right, SPACE to the left */
+            int sv = mix_verb();
+            slot_label(&k[3], sv < 0 ? "Space" : "Room");
+            if (!sv) { pl_strncpy(k[3].value, "OFF", 20); slot_label(&k[3], "Reverb"); }
+            else g_fmt(k[3].value, 20, "%d%%", sv < 0 ? -sv : sv);
+            k[3].frac = (float)sv / 100.0f; k[3].bi = 1;
         }
         pl_strncpy(cap, U.load_txt, (size_t)capn);
         *hint = "GLO: setup";
@@ -2019,9 +2026,11 @@ void ui_draw(void)
     switch (U.page) {
     case PG_FX: draw_fx_grid(); break;
     case PG_MIX: {                                    /* the sum; a track key held: that track (its tab lit) */
-        static const char *const MIX_INFO[4] = {"Master level", "Glue and punch", "Warm saturation", "Stereo room"};
         static const char *const TRK_INFO[4] = {"Track volume", "Left or right", "Its own saturation", "Its reverb send"};
-        draw_knob_rows(tracks_held() >= 0 ? TRK_INFO : MIX_INFO, 1);
+        const char *mix_info[4] = {"Master level", "Glue and punch", "Warm saturation", "Stereo room"};
+        int sv = mix_verb();
+        mix_info[3] = sv > 0 ? "Stereo room" : sv < 0 ? "Wide endless space" : "Right room, left space";
+        draw_knob_rows(tracks_held() >= 0 ? TRK_INFO : mix_info, 1);
         break;
     }
     case PG_SETUP: draw_knob_rows(tracks_held() >= 0 ? SETUP_INFO_N : SETUP_INFO, 0); break;

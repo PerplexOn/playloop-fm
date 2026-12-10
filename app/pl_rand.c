@@ -662,10 +662,11 @@ static void t_kit(int t, int key)
     switch (tonal()) {
     case TS_MELODY:
         /* IDM: an acid / FM / reese bass, a slow pad, a bright arp with glide, a sad line above */
-        if (t == 0) t_voice(t, MB, 3, 0.8f, 0.8f, -1, -1, 0.06f, -1, key);
-        else if (t == 1) t_voice(t, MH, 3, 0.45f, 3.0f, 0.4f + rndf() * 0.5f, -1, 0.3f, 0.05f, key);
-        else if (t == 2) t_voice(t, MM, 4, 0.9f, 0.6f + rndf() * 0.4f, -1, -1, 0.02f + rndf() * 0.05f, -1, key);
-        else t_voice(t, MS, 3, 0.6f, 1.6f, 0.05f, -1, 0.1f, -1, key);
+        /* no glide anywhere: the notes stay clear */
+        if (t == 0) t_voice(t, MB, 3, 0.8f, 0.8f, -1, -1, 0.0f, -1, key);
+        else if (t == 1) t_voice(t, MH, 3, 0.45f, 3.0f, 0.4f + rndf() * 0.5f, -1, 0.0f, 0.05f, key);
+        else if (t == 2) t_voice(t, MM, 4, 0.9f, 0.5f + rndf() * 0.3f, -1, -1, 0.0f, -1, key);
+        else t_voice(t, MS, 3, 0.6f, 1.6f, 0.05f, -1, 0.0f, -1, key);
         break;
     case TS_MINIMAL:                                     /* short and woody: marimba, vibraphone, a soft pulse */
         if (t == 0) t_voice(t, NB, 2, 0.6f, 0.5f, -1, -1, -1, -1, key);
@@ -771,15 +772,15 @@ static void t_melody(track_t *tr, int t)
     const int8_t *c = t_ch;
     switch (t) {
     case 0: {                                        /* the bass: the root, its octave, the fifth and seventh, sliding */
-        static const char *const BR[6] = {"1001001000100100", "1011010110110101", "1000100101001001",
-                                          "1001000110010010", "1100101001101001", "1000001010000010"};
+        static const char *const BR[6] = {"1001001000100100", "1000001010000010", "1000100100001000",
+                                          "1001000000100010", "1000000010010000", "1000001000100100"};
         static const int8_t BX[6] = {0, 0, 0, 12, -2, 7 - 12};
         const char *br = BR[rnd(0, 5)];
         for (s = 0; s < STEPS; s++) if (br[s] == '1') {
             int d = s == 0 ? 0 : BX[rnd(0, 5)];
             tput(tr, t, s, d == -2 ? deg(sc, 6) - 12 : d, s % 4 == 0 ? 6 : 5, 0);
             tr->s[s].bnd = (int8_t)rnd(2, 6);
-            if (s && rnd(0, 7) == 0) tr->s[s].rat = 2;
+            if (s && rnd(0, 15) == 0) tr->s[s].rat = 2;
             if (s && rnd(0, 5) == 0) { tr->s[s].met = 2; tr->s[s].mph = (int8_t)rnd(0, 1); }
         }
         t_gates(tr, t, 0.9f);
@@ -793,8 +794,8 @@ static void t_melody(track_t *tr, int t)
         for (b = 0; b < 4; b++) tr->s[b * 4].len = 12;
         break;
     }
-    case 2: {                                        /* the arp: the mode's colours, an odd length */
-        static const int8_t LN[5] = {12, 13, 14, 15, 16};
+    case 2: {                                        /* the arp, in eighths: the mode's colours, an odd length */
+        static const int8_t LN[5] = {5, 6, 7, 7, 9};
         static const int8_t POOL[7] = {0, 2, 4, 6, 8, 9, 11};   /* root, 3rd, 5th, 7th, 9th, 3rd up, 5th up */
         int set[5], n = rnd(4, 5), i, j, shape = rnd(0, 3), len = LN[rnd(0, 4)], lift = KIT(t, 0).p[1] < 200.0f ? 12 : 0;
         int8_t cell[16];
@@ -814,11 +815,12 @@ static void t_melody(track_t *tr, int t)
             }
             cell[s] = (int8_t)set[k];
         }
+        tr->div = 2;
         for (s = 0; s < len; s++) {
-            if (s && rnd(0, 6) == 0) continue;       /* a gap now and then */
+            if (s && rnd(0, 3) == 0) continue;       /* gaps: room to breathe */
             tput(tr, t, s, deg(sc, cell[s]) + lift + (shape == 2 && s % 2 == 0 && rnd(0, 1) ? -12 : 0), s == 0 ? 7 : (s % 4 == 0 ? 6 : 5), (s % 2) ? 2 : -2);
             tr->s[s].bnd = (int8_t)rnd(2, 5);
-            if (rnd(0, 9) == 0) tr->s[s].rat = 2;
+            if (rnd(0, 19) == 0) tr->s[s].rat = 2;
             if (rnd(0, 6) == 0) tr->s[s].prob = 75;
             if (s && tr->s[s].pit <= 19 && rnd(0, 7) == 0) { tr->s[s].pit = (int8_t)(tr->s[s].pit + 12); tr->s[s].met = 2; tr->s[s].mph = 1; }
         }
@@ -827,14 +829,15 @@ static void t_melody(track_t *tr, int t)
         break;
     }
     default:
-        if (rnd(0, 1)) {                             /* a sad slow line in eighths: falling, a step at a time */
-            int d = rnd(4, 7), pd = -99, n = rnd(4, 6), k, at = 0;
+        if (rnd(0, 9) < 4) break;                    /* often nothing: the arp alone is enough */
+        if (rnd(0, 3)) {                             /* a sad slow line in eighths: falling, a step at a time */
+            int d = rnd(4, 7), pd = -99, n = rnd(3, 4), k, at = 0;
             tr->div = 2;
             for (k = 0; k < n && at < STEPS; k++) {
                 int ch = c[(at * 2 / 8) & 3], nd = mel_pick(1, 9, (float)(d - (k > n / 2 ? 1 : 0)), d, pd, ch, ch, at % 4 == 0);
                 pd = d; d = nd;
                 tput(tr, t, at, deg(sc, d) + 12, 4, rnd(-2, 2));
-                at += rnd(2, 4);
+                at += rnd(3, 5);
             }
             t_gates(tr, t, 1.6f);
         } else {                                     /* a second arp, slower and shorter: three notes in 10 or 7 */

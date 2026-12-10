@@ -4,12 +4,16 @@ Newest first.
 
 ## Next
 
+- **SPACE reverb:** the Reverb knob on MIX now turns both ways from OFF in the middle: right is ROOM as before,
+  left is SPACE, a wide dark wash of 2 to 12 seconds (the same delay lines, longer and darker, a denser start,
+  the lines wobbling slowly so nothing rings metallic, more low end kept out). No extra memory; the track sends
+  feed both. Older firmware plays a SPACE song with ROOM at full.
 - **Three synth styles in the dice:** MELODY, MINIMAL and DRONE (after AMBIENT) roll four synths in one key and
   mode, no drums. MELODY, IDM after Aphex Twin, Orbital and Squarepusher: a dark
-  mode (dorian, aeolian, phrygian, lydian, harmonic minor) over a pedal; an acid, FM or reese bass in sixteenths
-  with octave jumps, slides and ratchets; a slow pad led through four chords over four bars; an arp of the mode's
-  colours in 12 to 15 steps turning against the bar (up, up and down, Chime-like around the root, leaping), with
-  gaps, chance and octave jumps every other round; above it a sad falling line or a second arp in eighths. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
+  mode (dorian, aeolian, phrygian, lydian, harmonic minor) over a pedal; a sparse acid, FM or reese bass with the
+  odd octave and ratchet; a slow pad led through four chords over four bars; an arp of the mode's colours in
+  eighths and 5 to 9 steps, turning against the bar, with room between its notes; now and then a sad falling
+  line above. No glide anywhere. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
   a step longer on H (they drift a step a loop and meet again), a pulse on K, a second cell in 5, 7, 9 or 11 on P.
   DRONE: a root, a fifth and colours held for many seconds, slow attacks, glide; tracks a quarter note a
   step in 16, 15, 13 and 11 steps, most notes only every second or fourth round (S turns between the fifth and a

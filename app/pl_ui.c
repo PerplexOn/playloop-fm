@@ -372,8 +372,13 @@ static void knob(int k, int d)
             }
             key_used[BLACK_KEY[BK_K + h]] = 1;
         } else {
-            uint8_t *v = k == 0 ? &S.mix.vol : k == 1 ? &S.mix.comp : k == 2 ? &S.mix.drive : &S.mix.verb;
-            *v = (uint8_t)pl_clampi(*v + step, 0, 100);
+            if (k == 3) {                            /* Reverb, both ways: right ROOM, left SPACE (2.2) */
+                int sv = pl_clampi(mix_verb() + step, -100, 100);
+                S.mix.verb = (uint8_t)(sv >= 0 ? sv : 100 - sv);
+            } else {
+                uint8_t *v = k == 0 ? &S.mix.vol : k == 1 ? &S.mix.comp : &S.mix.drive;
+                *v = (uint8_t)pl_clampi(*v + step, 0, 100);
+            }
         }
         mix_send();
         ui_mark_dirty();

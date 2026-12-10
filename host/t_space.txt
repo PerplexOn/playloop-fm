@@ -1,0 +1,10 @@
+# SPACE reverb (2.2): the Reverb knob on MIX turns both ways: right ROOM, left SPACE (stored 101..200)
+wait 4600
+tap GLO
+wait 100
+turn K4 20
+shot room
+mix
+turn K4 -40
+shot space
+mix

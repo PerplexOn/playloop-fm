@@ -445,6 +445,7 @@ int main(int argc, char **argv)
             for (i = 0; i < 16; i++) { const step_t *x = &tr->s[i]; if (x->on) printf(" %d:%+d/%d/%d", i, x->pit, x->len, x->bnd); }
             printf("\n");
         }
+        else if (!strcmp(cmd, "mix")) printf("mix vol %d comp %d drive %d verb %d (%+d)\n", S.mix.vol, S.mix.comp, S.mix.drive, S.mix.verb, mix_verb());
         else if (!strcmp(cmd, "tonal")) {    /* every track: its sound, length, clock, each note's pitch / gate (2.2) */
             int i, t;
             printf("%s\n", style_name(SET.rnd_style));

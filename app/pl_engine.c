@@ -769,15 +769,18 @@ static float rv_lp[RV_N], rv_g[RV_N];
 static float rv_ap1[AP1], rv_ap2[AP2];
 static int rv_p1, rv_p2;
 static float rv_sm, rv_hp, rv_hpx, rv_acc, rv_l0, rv_r0, rv_l1, rv_r1, rv_decay_for = -1.0f;
+static float rv_mph[RV_N] PL_POOL;                 /* SPACE (2.2): the lines' slow wobble */
+static int rv_space_for PL_POOL;                   /* (0 ROOM, 1 SPACE; the decay is set again on any change) */
 static int rv_tick;
 
-static void rv_set_decay(float amt)                /* RT60 0.4 .. 3.4 s with the amount */
+static void rv_set_decay(float amt, int space)     /* RT60 0.4 .. 3.4 s with the amount; SPACE 2 .. 12 s */
 {
-    float rt = 0.4f + amt * amt * 3.0f, sr2 = SR * 0.5f;
+    float rt = space ? 2.0f + amt * amt * 10.0f : 0.4f + amt * amt * 3.0f, sr2 = SR * 0.5f;
     int i;
     for (i = 0; i < RV_N; i++)                     /* g = 10^(-3 len / (rt sr)) */
         rv_g[i] = pl_exp2f(-3.0f * 3.3219281f * (float)rv_len[i] / (rt * sr2));
     rv_decay_for = amt;
+    rv_space_for = space;
 }
 
 static inline float allpass(float *buf, int *pos, int len, float x, float g)
@@ -1073,7 +1076,7 @@ static void render_block(float *outl, float *outr, int n)
     tempo = fx_tempo < 30.0f ? 30.0f : fx_tempo;
     drv = pl_clampf(mx_drive, 0.0f, 1.0f);
     cmp = pl_clampf(mx_comp, 0.0f, 1.0f);
-    vamt = pl_clampf(mx_verb, 0.0f, 1.0f);
+    vamt = pl_clampf(pl_absf(mx_verb), 0.0f, 1.0f);   /* below zero: SPACE */
     step = fx_step < 1000.0f ? 1000.0f : fx_step;
 
     {   /* bus: kick dry, everything else ducked by the kick */
@@ -1276,8 +1279,12 @@ static void render_block(float *outl, float *outr, int n)
             pl_memset(rv_lp, 0, sizeof rv_lp);
             l0 = r0 = l1 = r1 = acc = hp = hpx = 0.0f;
         }
-        if (pl_absf(rv_decay_for - vamt) > 0.01f) rv_set_decay(vamt);
-        wet = 0.9f;
+        int space = mx_verb < 0.0f;
+        /* SPACE: the same lines, a longer and darker tail, a denser start, the lines wobbling a few samples
+         * (no metal ring, a wide wash), the low end kept out. No extra memory. */
+        float damp = space ? 0.3f : 0.55f, apg = space ? 0.72f : 0.6f, hpc = space ? 0.95f : 0.976f;
+        if (pl_absf(rv_decay_for - vamt) > 0.01f || rv_space_for != space) rv_set_decay(vamt, space);
+        wet = space ? 1.1f : 0.9f;
         for (i = 0; i < n; i++) {
             acc += sends ? vk[i] : L[i] + R[i];   /* all sends full: the bus as before (with its effects) */
             if (++ph >= 2) {                       /* everything slow runs here, at SR / 2 */
@@ -1287,14 +1294,25 @@ static void render_block(float *outl, float *outr, int n)
                 sm += (vamt - sm) * 0.004f;
                 in = acc * 0.25f;
                 acc = 0.0f;
-                hp = 0.976f * (hp + in - hpx);     /* low cut ~170 Hz: no muddy kick tails */
+                hp = hpc * (hp + in - hpx);        /* low cut ~170 Hz (SPACE ~350): no muddy kick tails */
                 hpx = in;
-                x = allpass(rv_ap1, &rv_p1, AP1, hp, 0.6f);
-                x = allpass(rv_ap2, &rv_p2, AP2, x, 0.6f);
+                x = allpass(rv_ap1, &rv_p1, AP1, hp, apg);
+                x = allpass(rv_ap2, &rv_p2, AP2, x, apg);
                 s = 0.0f;
                 for (j = 0; j < RV_N; j++) {
-                    float o = (float)rv_line[j][rv_pos[j]] * (1.0f / RV_SCALE);
-                    rv_lp[j] += 0.55f * (o - rv_lp[j]);   /* damping: the tail darkens */
+                    float o;
+                    if (space) {                   /* read 1 .. 9 samples early, moving slowly (0.2 .. 0.5 Hz) */
+                        float mp = rv_mph[j] += 0.0000095f * (float)(j + 2), tri, off, fr;
+                        int io, a, b;
+                        if (mp >= 1.0f) rv_mph[j] = mp -= 1.0f;
+                        tri = mp < 0.5f ? mp * 2.0f : 2.0f - mp * 2.0f;
+                        off = 1.0f + tri * 8.0f;
+                        io = (int)off; fr = off - (float)io;
+                        a = rv_pos[j] + io; if (a >= rv_len[j]) a -= rv_len[j];
+                        b = a + 1; if (b >= rv_len[j]) b -= rv_len[j];
+                        o = ((float)rv_line[j][a] + ((float)rv_line[j][b] - (float)rv_line[j][a]) * (1.0f - fr)) * (1.0f / RV_SCALE);
+                    } else o = (float)rv_line[j][rv_pos[j]] * (1.0f / RV_SCALE);
+                    rv_lp[j] += damp * (o - rv_lp[j]);    /* damping: the tail darkens */
                     d[j] = rv_lp[j];
                     s += d[j];
                 }
@@ -1568,7 +1586,7 @@ void eng_init(float sample_rate)
 {
     SR = sample_rate > 8000.0f ? sample_rate : 44100.0f;
     INV_SR = 1.0f / SR;
-    rv_set_decay(0.0f);
+    rv_set_decay(0.0f, 0);
 }
 
 static uint8_t sm_k PL_POOL;
