@@ -47,6 +47,7 @@ static uint32_t blank;                   /* bit per sector: known to be erased *
 typedef char irec_fits[(sizeof(rec_t) + sizeof(index_t) <= IREC) ? 1 : -1];
 static uint32_t usr_seq;
 static int usr_copy = -1;
+static uint32_t usr_crc PL_POOL, usr_len PL_POOL;   /* what the newest record holds: the same again is not written */
 static uint8_t blob[BLOB_MAX] PL_POOL;
 
 static uint32_t crc32(const void *p, uint32_t n)
@@ -769,6 +770,7 @@ int store_prep_step(void)
     int sec, other = idx_copy == 0 ? 1 : 0;
     if (BG.on) return 0;
     if (idx_copy >= 0 && !((blank >> other) & 1u)) sec = other;   /* the next index sector (the newest is in idx_copy) */
+    else if (usr_copy >= 0 && !((blank >> (usr_copy == 2 ? 3 : 2)) & 1u)) sec = usr_copy == 2 ? 3 : 2;   /* the next settings record (2.2) */
     else {
         for (sec = POOL0; sec < PL_NSEC; sec++)
             if (!((blank >> sec) & 1u) && sector_free(&IDX, sec, -1)) break;
@@ -821,12 +823,17 @@ int plat_slot_info(int slot, int *bpm, int *pats)
 int plat_save_user(void)
 {
     int len, to = usr_copy == 2 ? 3 : 2;
+    uint32_t crc;
     bg_cancel();
     len = store_user_encode(blob, (int)(SEC - sizeof(rec_t)));
     if (len < 0) return -1;
+    crc = crc32(blob, (uint32_t)len);
+    if (usr_copy >= 0 && crc == usr_crc && (uint32_t)len == usr_len) return 0;   /* unchanged (2.2): no erase, no click */
     if (write_record(to, USR_MAGIC, usr_seq + 1u, blob, (uint32_t)len)) return -2;
     usr_seq++;
     usr_copy = to;
+    usr_crc = crc;
+    usr_len = (uint32_t)len;
     return 0;
 }
 
@@ -849,11 +856,13 @@ int store_boot(void)
     if (oka && (!okb || newer(sa, sb))) {
         uint32_t m;
         read_record(2, USR_MAGIC, &sa, blob, SEC, &m);
+        usr_crc = crc32(blob, m); usr_len = m;
         store_user_decode(blob, (int)m);
         usr_seq = sa; usr_copy = 2;
     } else if (okb) {
         uint32_t m;
         read_record(3, USR_MAGIC, &sb, blob, SEC, &m);
+        usr_crc = crc32(blob, m); usr_len = m;
         store_user_decode(blob, (int)m);
         usr_seq = sb; usr_copy = 3;
     }

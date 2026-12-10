@@ -300,6 +300,36 @@ def symv_in(syms, name):
 
 
 
+def ram_dsp_far_refs():
+    """every relocation in a .ram_dsp section of the app objects: anything but an absolute data address
+    (type 5, MOV_ABS32, to an object or section that is not code) is a reach into the flash"""
+    import struct
+    bad = []
+    for o in sorted(OUT.glob("*.o")):
+        e = o.read_bytes()
+        if e[:4] != b"\x7fELF" or e[4] != 1:
+            continue
+        shoff, = struct.unpack_from("<I", e, 0x20)
+        shentsize, shnum, shstrndx = struct.unpack_from("<HHH", e, 0x2E)
+        sh = [struct.unpack_from("<IIIIIIIIII", e, shoff + i * shentsize) for i in range(shnum)]
+        def name(off, tab):
+            end = e.index(b"\0", sh[tab][4] + off)
+            return e[sh[tab][4] + off:end].decode()
+        names = [name(x[0], shstrndx) for x in sh]
+        for i, x in enumerate(sh):
+            if x[1] != 4 or names[x[7]] != ".ram_dsp":    # SHT_RELA for .ram_dsp
+                continue
+            symtab = sh[x[6]]
+            for k in range(x[5] // 12):
+                _, info, _ = struct.unpack_from("<IIi", e, x[4] + k * 12)
+                st = struct.unpack_from("<IIIBBH", e, symtab[4] + (info >> 8) * 16)
+                sname = name(st[0], symtab[6]) if st[0] else names[st[5]] if st[5] < shnum else "?"
+                target = names[st[5]] if 0 < st[5] < shnum else ""
+                if (info & 255) != 5 or (st[3] & 15) == 2 or (target.startswith(".text") and target != ".ram_dsp"):
+                    bad.append(f"{o.name}: {sname} (type {info & 255})")
+    return bad
+
+
 def check(img, syms, dis, rt):
     errors, notes = [], []
     m = re.search(r"^([0-9a-f]+) .*\s_start$", syms, re.M)
@@ -307,6 +337,15 @@ def check(img, syms, dis, rt):
         errors.append(f"_start is not at {APP_XIP:#x}")
     if img[:4] != bytes.fromhex("04818000"):
         errors.append(f"image starts with {img[:4].hex()}, not the entry stub")
+    rd0, rd1 = symv_in(syms, "_rd_start"), symv_in(syms, "_rd_end")
+    if rd1 > rd0:                   # the voices in RAM (pl_port.h PL_HOT): only data references, never a jump to flash
+        rt = "\n".join(ln for ln in rt.splitlines()     # (their FPU code confuses objdump: judged by relocations)
+                        if not (LINE.match(ln) and rd0 <= int(LINE.match(ln).group(1), 16) < rd1))
+        far = ram_dsp_far_refs()
+        if far:
+            errors.append(f".ram_dsp refers to code outside RAM: {far[:3]}")
+        else:
+            notes.append(f".ram_dsp: {rd1 - rd0} B of voice code in RAM, data references only")
     rt_calls = [ln.strip() for ln in rt.splitlines() if LINE.match(ln) and re.search(r"\bcall\b", ln)]
     if BLE:                         # the radio calibration calls within RAM: nothing indirect, nothing in XIP
         bad = []

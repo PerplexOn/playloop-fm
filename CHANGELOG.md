@@ -5,9 +5,19 @@ Newest first.
 ## Next
 
 - **SPACE reverb:** the Reverb knob on MIX now turns both ways from OFF in the middle: right is ROOM as before,
-  left is SPACE, a wide dark wash of 2 to 12 seconds (the same delay lines, longer and darker, a denser start,
-  the lines wobbling slowly so nothing rings metallic, more low end kept out). No extra memory; the track sends
-  feed both. Older firmware plays a SPACE song with ROOM at full.
+  left is SPACE, a big dark hall of 3 to 25 seconds. Its delay lines run at a quarter of the rate, so they are
+  twice as long (a hall, not a room); a denser start, the lines wobbling slowly so nothing rings metallic, the
+  low end kept out. Turned up, the wash comes up and the dry sound steps back (6 dB at full): the notes sink into
+  it. No extra memory, and half the work of ROOM; the track sends feed both. Older firmware plays a SPACE song
+  with ROOM at full.
+- **Fewer dropouts with synths:** the voices' code (the oscillators, filters and envelopes of all four tracks)
+  now runs from RAM instead of through the flash cache, so the screen's code can no longer push it out in the
+  middle of a render; with four synths that was where the load peaks came from. (The Bluetooth build has no room
+  for it and runs as before.)
+- **Saving while playing:** a save now fits each of its small flash writes into the gap after a render, as the
+  background autosave does, instead of writing straight through; with heavy voices a write could make the next
+  half late (a click). The settings are only written when they changed, and their next sector is erased ahead
+  while the device rests, so a library save no longer stops the audio for an erase (about 20 ms of silence).
 - **Three synth styles in the dice:** MELODY, MINIMAL and DRONE (after AMBIENT) roll four synths in one key and
   mode, no drums. MELODY, IDM after Aphex Twin, Orbital and Squarepusher: a dark
   mode (dorian, aeolian, phrygian, lydian, harmonic minor) over a pedal; a sparse acid, FM or reese bass with the

@@ -694,11 +694,34 @@ static void chunk_learn(uint32_t took)
     else chunk_us -= (chunk_us - took - 100u) / 16u;
 }
 
+/* a save while the audio runs (2.2): each 32-byte write waits for the gap after a render and goes in only when it
+ * is sure to end before the next audio interrupt, as the background autosave does (plat_flash_prog_rt). Before, the
+ * writes went out back to back; one that landed just before an interrupt delayed that render, and with heavy voices
+ * (four synths, long reverb) the half came late: a click. Should the audio not run, or no gap come within a few
+ * halves (a render as long as the half), it writes anyway. Returns with the interrupts off (f), ready to write. */
+static uint32_t prog_gap(int *audio_seen)
+{
+    const uint32_t half_us = HALF_FRAMES * 1000000u / 44118u, margin = 300u;
+    uint32_t f, h, t0, el, tries;
+    for (tries = 0; *audio_seen && chunk_us + margin < half_us && tries < 8u; tries++) {
+        h = audio_halves;
+        t0 = fm1_ticks();
+        f = irq_save();
+        el = (fm1_ticks() - audio_t0) / FM1_TICKS_PER_US;   /* still in this half's gap, with room? write now */
+        if (el + chunk_us + margin <= half_us) return f;
+        irq_restore(f);
+        while (audio_halves == h)            /* the end of the next render */
+            if (fm1_ticks() - t0 > 4000u * FM1_TICKS_PER_US) { *audio_seen = 0; break; }   /* no audio: no wait */
+    }
+    return irq_save();
+}
+
 int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
 {
     static uint8_t bounce[256] __attribute__((aligned(4)));   /* the source must be in RAM */
     const uint8_t *p = (const uint8_t *)src;
     uint32_t a;
+    int audio_seen = 1;
     if (!flash_ok || s < 0 || s >= 24 || off + n > 4096u) return -1;
     a = sector_off(s) + off;
     if (!FL_XDATA_OK(a, n)) return -8;
@@ -707,7 +730,8 @@ int plat_flash_prog(int s, uint32_t off, const void *src, uint32_t n)
         int rc;
         if (k > n) k = n;
         for (i = 0; i < k; i++) bounce[i] = p[i];
-        f = irq_save();
+        f = prog_gap(&audio_seen);
+        fm1__led_lines(0);                   /* (no LED column stays lit meanwhile) */
         t0 = fm1_ticks();
         rc = FL_FAR(fl_prog_ram)(a, bounce, k, &took);
         took = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
