@@ -836,6 +836,12 @@ static void panic_reset(void)
     pl_memset(rv_lp, 0, sizeof rv_lp);
     rv_sm = rv_hp = rv_hpx = rv_acc = rv_l0 = rv_r0 = rv_l1 = rv_r1 = 0.0f;
     c_env = 0.0f; c_gain = c_target = 1.0f;
+    /* (2.2) the states added since: one NaN left in any of them would be back in the next block, for good */
+    rv_lpi = rv_h2 = rv_h2x = 0.0f; rv_mode = 0;
+    dr_xl = dr_xr = dr_gl = dr_gr = dr_l1 = dr_l2 = dr_r1 = dr_r2 = 0.0f;
+    dr_pl = dr_pr = dr_ql = dr_qr = 0.0f;
+    c_hl = c_hxl = c_hr = c_hxr = 0.0f;
+    pl_memset(tk_gl, 0, sizeof tk_gl); pl_memset(tk_gr, 0, sizeof tk_gr);
 }
 
 /* ------------------------------------------------------------ morph and tone */
