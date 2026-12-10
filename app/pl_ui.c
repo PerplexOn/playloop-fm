@@ -666,22 +666,34 @@ void ui_grid_track(int ch)
     U.pad_flash[ch] = 6;
 }
 
-void ui_grid_pattern(int w)                         /* a pattern from the grid, as on the PATTERNS page */
+/* a pattern picked on the PATTERNS page or the Launchpad. (2.2) It also ends song mode: playing, the song's pattern
+ * plays to its end and this one follows; stopped, PLAY then plays this one. The song itself stays as it is (SONG:
+ * its start slot twice brings it back) */
+static void pattern_pick(int w)
 {
-    char msg[24];
-    if (w < 0 || w >= SLOTS) return;
-    if (S.song_on && Q.playing) { toast("song mode is on"); return; }
+    char msg[32];
+    int was = S.song_on;
+    if (was) { S.song_on = 0; Q.run_from = 0; ui_mark_dirty(); }
     if (Q.playing) {
         Q.queued = w != Q.cur_slot ? w : -1;
-        if (Q.queued >= 0) { g_fmt(msg, sizeof msg, "next up: %02d", w + 1); toast(msg); }
+        if (Q.queued >= 0) g_fmt(msg, sizeof msg, was ? "song off, next %02d" : "next up: %02d", w + 1);
+        else pl_strncpy(msg, was ? "song off" : "", sizeof msg);
     } else {
         seq_enter_slot(w, Q.cur_slot);               /* an empty pattern takes the kit in use */
         Q.cur_slot = w;
         Q.slot_pop = 0;
         Q.queued = -1;
         U.full_redraw = 1;
+        g_fmt(msg, sizeof msg, was ? "song off, %02d" : "", w + 1);
     }
+    if (msg[0]) toast(msg);
     U.pop[w] = 2;
+}
+
+void ui_grid_pattern(int w)                         /* a pattern from the grid, as on the PATTERNS page */
+{
+    if (w < 0 || w >= SLOTS) return;
+    pattern_pick(w);
 }
 
 void ui_grid_len(int ch, int len)
@@ -976,18 +988,7 @@ static void white_up(int w, int key, uint32_t held)
     case PG_TRACK: case PG_LFO: return;
     case PG_PATTERN:
         if (key_used[key]) return;
-        if (Q.playing && !S.song_on) {
-            char msg[24];
-            Q.queued = w != Q.cur_slot ? w : -1;
-            if (Q.queued >= 0) { g_fmt(msg, sizeof msg, "next up: %02d", w + 1); toast(msg); }
-        } else if (!Q.playing) {
-            seq_enter_slot(w, Q.cur_slot);           /* an empty pattern takes the kit in use */
-            Q.cur_slot = w;
-            Q.slot_pop = 0;
-        } else {
-            toast("song mode is on");
-        }
-        U.pop[w] = 2;
+        pattern_pick(w);
         return;
     case PG_SONG: {
         char msg[32];

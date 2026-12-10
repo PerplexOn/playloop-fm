@@ -10,6 +10,10 @@ Newest first.
   a low cut at 400 Hz, 12 dB an octave, so no bass and little low mid reach the hall (no mud). Turned up, the wash comes up and the dry sound steps back (6 dB at full): the notes sink into
   it. No extra memory, and half the work of ROOM; the track sends feed both. Older firmware plays a SPACE song
   with ROOM at full.
+- **Patterns leave the song:** picking a pattern on PATTERNS (or on the Launchpad) now ends song mode instead of
+  saying "song mode is on". Playing, the song's pattern plays to its bar end and the picked one follows ("song
+  off, next 05"); stopped, PLAY then plays the picked one. The song chain stays; on SONG its start slot twice
+  turns it on again.
 - **Clearer mix with COMP, DRIVE and reverb:** the reverb now comes after drive and compressor, as a return on
   a desk: its tail is no longer crushed by the drive and pumped by the compressor. DRIVE takes the bass in 8 dB
   lower and puts it back after, so kick and bass keep their weight without intermodulating with everything

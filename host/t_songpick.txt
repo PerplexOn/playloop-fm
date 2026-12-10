@@ -1,0 +1,24 @@
+# a pattern picked on PATTERNS ends song mode (2.2): playing, it follows the song's pattern; stopped, PLAY plays it
+wait 4600
+tap SEQ
+tap SEQ
+tap w1
+tap w1
+tap PLAY
+wait 500
+songmode
+tap SEQ
+tap w5
+songmode
+wait 6000
+songmode
+tap PLAY
+tap SEQ
+tap w1
+songmode
+tap SEQ
+tap w3
+songmode
+tap PLAY
+wait 3000
+songmode
