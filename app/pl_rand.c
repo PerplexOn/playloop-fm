@@ -565,7 +565,7 @@ static int tonal(void)
     const char *nm = style_name(SET.rnd_style % NSTYLES);
     return pl_streq(nm, "melody") ? TS_MELODY : pl_streq(nm, "minimal") ? TS_MINIMAL : pl_streq(nm, "drone") ? TS_DRONE : TS_NONE;
 }
-static int8_t t_sc PL_POOL, t_ch[2] PL_POOL, t_cell[16] PL_POOL, t_clen PL_POOL, t_all PL_POOL, t_have PL_POOL;
+static int8_t t_sc PL_POOL, t_ch[4] PL_POOL, t_cell[16] PL_POOL, t_clen PL_POOL, t_all PL_POOL, t_have PL_POOL;
 
 static int nearest_tone(int sc, int chord, int d)    /* the chord tone (a degree) nearest to degree d */
 {
@@ -580,14 +580,23 @@ static int nearest_tone(int sc, int chord, int d)    /* the chord tone (a degree
 
 static void t_harmony(int fresh)                    /* the mode, the two chords, the cell */
 {
-    static const int8_t MEL_SC[5] = {SC_MAJOR, SC_MAJOR, SC_LYDIAN, SC_MIXO, SC_DORIAN};
+    /* pop: four chords, one a bar; the first and third share two tones, so the tune's first bar fits both */
+    static const int8_t POP_MAJ[6][4] = {{0, 4, 5, 3}, {5, 3, 0, 4}, {0, 3, 5, 4}, {0, 2, 5, 3}, {5, 4, 3, 4}, {0, 5, 3, 4}};
+    static const int8_t POP_MIN[3][4] = {{0, 5, 2, 6}, {0, 6, 5, 6}, {5, 6, 0, 0}};
     static const int8_t MIN_SC[5] = {SC_MAJPENT, SC_DORIAN, SC_MAJOR, SC_MIXO, SC_LYDIAN};
     static const int8_t DRN_SC[4] = {SC_DORIAN, SC_LYDIAN, SC_MINOR, SC_MIXO};
     static const int8_t PROG[8][2] = {{0, 4}, {0, 3}, {5, 3}, {0, 5}, {3, 0}, {0, 1}, {5, 4}, {3, 4}};
     int k = tonal(), i, prev = -1;
     if (!fresh && t_have) return;
     t_have = 1;
-    t_sc = k == TS_MELODY ? MEL_SC[rnd(0, 4)] : k == TS_MINIMAL ? MIN_SC[rnd(0, 4)] : DRN_SC[rnd(0, 3)];
+    if (k == TS_MELODY) {
+        int m = rnd(0, 9) < 7, j;
+        const int8_t *pg = m ? POP_MAJ[rnd(0, 5)] : POP_MIN[rnd(0, 2)];
+        t_sc = m ? SC_MAJOR : SC_MINOR;
+        for (j = 0; j < 4; j++) t_ch[j] = pg[j];
+        return;
+    }
+    t_sc = k == TS_MINIMAL ? MIN_SC[rnd(0, 4)] : DRN_SC[rnd(0, 3)];
     i = rnd(0, 7);
     t_ch[0] = PROG[i][0]; t_ch[1] = PROG[i][1];
     if (t_sc == SC_MAJPENT) { t_ch[0] = 0; t_ch[1] = rnd(0, 1) ? 3 : 1; }
@@ -644,7 +653,7 @@ static void t_voice(int t, const char *const *pre, int npre, float cut, float de
 static void t_kit(int t, int key)
 {
     static const char *const MB[2] = {"fm bass", "rubber"}, *const MH[2] = {"pad", "e.piano"},
-                      *const MM[3] = {"e.piano", "bell", "chip"}, *const MS[2] = {"bell", "chip"};
+                      *const MM[3] = {"e.piano", "sync", "brass"}, *const MS[2] = {"bell", "e.piano"};
     static const char *const NB[2] = {"stab", "fm bass"}, *const NC[3] = {"e.piano", "bell", "chip"},
                       *const NP[2] = {"bell", "chip"};
     static const char *const DB[2] = {"reese", "pad"}, *const DM[2] = {"pad", "sync"},
@@ -653,8 +662,8 @@ static void t_kit(int t, int key)
     case TS_MELODY:
         if (t == 0) t_voice(t, MB, 2, 0.7f, 1.2f, -1, -1, 0.04f, -1, key);
         else if (t == 1) t_voice(t, MH, 2, 0.8f, 1.0f, -1, -1, -1, -1, key);
-        else if (t == 2) t_voice(t, MM, 3, 0.9f, 0.9f, -1, 0.1f + rndf() * 0.15f, -1, -1, key);
-        else t_voice(t, MS, 2, 0.8f, 1.2f, -1, 0.05f, -1, -1, key);
+        else if (t == 2) t_voice(t, MM, 3, 0.8f, 1.0f, -1, -1, 0.03f, -1, key);   /* a lead: a touch of glide */
+        else t_voice(t, MS, 2, 0.7f, 1.4f, -1, -1, -1, -1, key);
         break;
     case TS_MINIMAL:                                     /* short and woody: marimba, vibraphone, a soft pulse */
         if (t == 0) t_voice(t, NB, 2, 0.6f, 0.5f, -1, -1, -1, -1, key);
@@ -689,78 +698,170 @@ static void t_gates(track_t *tr, int t, float legato)
 {
     int hit[STEPS], nh = 0, h, s, len = tr->len ? tr->len : STEPS, div = trk_div(tr);
     for (s = 0; s < len; s++) if (tr->s[s].on) hit[nh++] = s;
-    for (h = 0; h < nh; h++) {
-        int gap = h < nh - 1 ? hit[h + 1] - hit[h] : hit[0] + len - hit[h];
+    for (h = 0; h < nh; h++) {                       /* the next note heard after it (a loop's own notes: in that loop) */
+        const step_t *a = &tr->s[hit[h]];
+        int gap = len, j;
+        for (j = 1; j <= nh; j++) {
+            const step_t *b = &tr->s[hit[(h + j) % nh]];
+            if (a->met > 1 && b->met > 1 && a->mph != b->mph) continue;
+            gap = ((hit[(h + j) % nh] - hit[h]) % len + len) % len;
+            if (!gap) gap = len;
+            break;
+        }
         tr->s[hit[h]].len = fit_gate(KIT(t, 0).p, gap * div, legato);
     }
 }
 
+/* MELODY: a pop song's loop. Four chords, a bar each: bass, chords and the counterline run a quarter note a step
+ * (16 steps: the four bars). The tune runs in eighths (16 steps: two bars) and is heard twice per round: bar 1
+ * the same both times (on chords 1 and 3, which share two tones), bar 2 its own each time (a loop condition):
+ * first a question left open on chord 2, then the answer landing on chord 4, with a pickup back into the hook.
+ * The hook: a rhythm of syncopations, chord tones on the beats, steps between them, one leap turned back. */
+static int ctone(int sc, int c, int d, int dir)      /* the chord tone nearest to d, leaning in dir */
+{
+    int best = -99, j, o;
+    for (o = -1; o <= 2; o++)
+        for (j = 0; j < 3; j++) {
+            int x = c + 2 * j + o * 7, sc_d = (x - d) * (dir ? dir : 1);
+            if (dir && sc_d < 0) continue;
+            if (best == -99 || pl_absf((float)(x - d)) < pl_absf((float)(best - d))) best = x;
+        }
+    (void)sc;
+    return best == -99 ? nearest_tone(sc, c, d) : best;
+}
+static int pcl(int sc, int d) { return ((deg(sc, d) % 12) + 12) % 12; }
+static int is_ct(int d, int c) { int r = ((d - c) % 7 + 7) % 7; return r == 0 || r == 2 || r == 4; }
+static int mel_ok(int sc, int d, int c)              /* d sung over chord c: never a half step above one of its tones */
+{
+    int j;
+    for (j = 0; j < 3; j++) if ((pcl(sc, d) - pcl(sc, c + 2 * j) + 12) % 12 == 1) return 0;
+    return 1;
+}
+/* the tune's next note: near the contour's target, a chord tone on a beat (of chord a, and fitting b), steps
+ * preferred, no three alike in a row */
+static int mel_pick(int lo, int hi, float tg, int prev, int prev2, int a, int b, int strong)
+{
+    int d, best = lo;
+    float bs = 1e9f;
+    for (d = lo; d <= hi; d++) {
+        float sc_ = pl_absf((float)d - tg);
+        if (!mel_ok(t_sc, d, a) || !mel_ok(t_sc, d, b)) continue;
+        if (strong && !is_ct(d, a)) continue;
+        if (strong && !is_ct(d, b)) sc_ += 0.6f;
+        if (prev != -99) {
+            int st = d > prev ? d - prev : prev - d;
+            if (st > 3) sc_ += (float)(st - 3) * 1.5f;   /* a leap of more than a fourth: rare */
+            if (d == prev) sc_ += prev == prev2 ? 4.0f : 0.8f;
+        }
+        sc_ += rndf() * 0.9f;                        /* the composer's whim */
+        if (sc_ < bs) { bs = sc_; best = d; }
+    }
+    return best;
+}
+static void mput(track_t *tr, int t, int s, int d, int vol, int met, int mph, int lift)
+{
+    tput(tr, t, s, deg(t_sc, d) + lift, vol, 1);
+    tr->s[s].met = (int8_t)met; tr->s[s].mph = (int8_t)mph;
+    tr->s[s].bnd = (int8_t)(vol >= 7 ? 4 : 2);
+}
+
 static void t_melody(track_t *tr, int t)
 {
-    static const char *const RH[6] = {"1010100010101000", "1000101010001000", "1001001010000000",
-                                      "1010101000001000", "1000100110001000", "1011000010100000"};
-    int sc = t_sc, c0 = t_ch[0], c1 = t_ch[1], s;
+    int sc = t_sc, s, b;
+    const int8_t *c = t_ch;
+    if (t != 2) tr->div = 4;                         /* a quarter note a step: the four bars */
     switch (t) {
-    case 0: {                                        /* the root of each chord, a step leading into the next */
-        int r0 = deg(sc, c0), r1 = deg(sc, c1);
-        if (r0 > 7) r0 -= 12;
-        if (r1 > 7) r1 -= 12;
-        tput(tr, t, 0, r0, 5, 0);                    /* (under the tune: the bass is felt more than heard) */
-        tput(tr, t, 8, r1, 5, 0);
-        if (rnd(0, 1)) tput(tr, t, 6, r0 + (rnd(0, 1) ? 7 : 12), 3, 0);
-        if (rnd(0, 1)) tput(tr, t, 14, deg(sc, c0) > 7 ? deg(sc, c0) - 12 : deg(sc, c0), 3, 0);
-        t_gates(tr, t, 1.6f);
+    case 0:                                          /* bass: the root on 1, now and then 3, a push into the next bar */
+        for (b = 0; b < 4; b++) {
+            int r = deg(sc, c[b]);
+            if (r > 7) r -= 12;
+            tput(tr, t, b * 4, r, 6, 0);
+            if (rnd(0, 1)) tput(tr, t, b * 4 + 2, r + (rnd(0, 2) ? 0 : 12), 4, 0);
+            if (rnd(0, 2) == 0) {                    /* a scale step next to the coming root, an eighth early */
+                int ap = deg(sc, c[(b + 1) & 3] + (rnd(0, 1) ? 1 : -1));
+                if (ap > 8) ap -= 12;
+                tput(tr, t, b * 4 + 3, ap, 4, 0);
+                tr->s[b * 4 + 3].dly = 4;
+            }
+        }
+        t_gates(tr, t, 1.2f);
         break;
-    }
-    case 1:                                          /* chords: a held third, or broken softly */
-        if (pl_streq(KIT(t, 0).name, "pad") || rnd(0, 2) == 0) {
-            tput(tr, t, 0, deg(sc, c0 + 2), 5, -1);
-            tput(tr, t, 8, deg(sc, nearest_tone(sc, c1, c0 + 2)), 5, -1);
+    case 1:                                          /* chords: one voice led through the four, held, or broken */
+        if (pl_streq(KIT(t, 0).name, "pad") || rnd(0, 2)) {
+            int d = c[0] + 2 * rnd(1, 2);
+            for (b = 0; b < 4; b++) { d = ctone(sc, c[b], d, 0); tput(tr, t, b * 4, deg(sc, d), 5, -1); }
             t_gates(tr, t, 2.0f);
         } else {
-            for (s = 0; s < 3; s++) {
-                tput(tr, t, s * 3, deg(sc, c0 + 2 * s), s ? 4 : 5, -1);
-                tput(tr, t, 8 + s * 3, deg(sc, c1 + 2 * s), s ? 4 : 5, -1);
+            int d = c[0] + 2;                        /* a piano's push: the 1, then the and of 2 */
+            for (b = 0; b < 4; b++) {
+                d = ctone(sc, c[b], d, 0);
+                tput(tr, t, b * 4, deg(sc, d), 5, -1);
+                tput(tr, t, b * 4 + 1, deg(sc, d + 2), 4, -1);
+                tr->s[b * 4 + 1].dly = 4;
+                if (rnd(0, 2) == 0) tput(tr, t, b * 4 + 3, deg(sc, d), 3, -1);
             }
-            t_gates(tr, t, 1.4f);
+            t_gates(tr, t, 1.3f);
         }
         break;
-    case 2: {                                        /* the tune: a motif, then its answer landing on the chord */
-        const char *rh = RH[rnd(0, 5)];
-        int d = nearest_tone(sc, c0, rnd(2, 5)), seq = rnd(0, 1), first = 1, lasts = -1;
-        int8_t m[8];
-        for (s = 0; s < 8; s++) m[s] = -99;
-        for (s = 0; s < 8; s++) if (rh[s] == '1') {
-            static const int8_t MOVE[7] = {-1, 1, 1, -1, 2, -2, 0};
-            if (!first) d += MOVE[rnd(0, 6)];
-            if (s % 4 == 0) d = nearest_tone(sc, c0, d);
-            d = pl_clampi(d, 0, 9);
-            m[s] = (int8_t)d;
-            tput(tr, t, s, deg(sc, d), first ? 7 : 6, 1);
-            first = 0;
+    case 2: {                                        /* the tune */
+        static const char *const HOOK[8] = {"10101011", "10010010", "01010110", "10110100", "00101011", "10010101",
+                                            "11010010", "10100110"};
+        static const char *const QA[6][2] = {        /* bar 2: the question (held), the answer (ending in a pickup) */
+            {"10100000", "01010101"}, {"10010000", "01001011"}, {"11000000", "00101001"},
+            {"10101000", "01010011"}, {"10000000", "00110101"}, {"01100000", "10011001"}};
+        const char *hk = HOOK[rnd(0, 7)], *qa0 = QA[rnd(0, 5)][0], *qa1 = QA[rnd(0, 5)][1];
+        int lift = KIT(t, 0).p[1] < 200.0f ? 12 : 0, lo = rnd(1, 3), span = rnd(4, 5), shape = rnd(0, 3);
+        int pos[8], n = 0, i, d = -99, pd = -99, first;
+        for (s = 0; s < 8; s++) if (hk[s] == '1') pos[n++] = s;
+        for (i = 0; i < n; i++) {                    /* bar 1, both rounds: a contour, chord tones on the beats */
+            float u = n > 1 ? (float)i / (float)(n - 1) : 0.0f, tg;
+            tg = shape == 0 ? (float)lo + (float)span * pl_fsin01(u * 0.5f)
+               : shape == 1 ? (float)(lo + span) - (float)span * 0.8f * u
+               : shape == 2 ? (float)lo + (float)span * u
+               : (float)lo + (float)span * 0.5f + 1.5f * pl_fsin01(u);
+            pd = d;
+            d = mel_pick(lo - 1, lo + span + 1, tg, d, pd, c[0], c[2], pos[i] % 2 == 0);
+            mput(tr, t, pos[i], d, pos[i] % 2 == 0 ? 7 : 6, 1, 0, lift);
         }
-        for (s = 0; s < 8; s++) if (m[s] != -99) {   /* the answer: the motif again, or moved to the new chord */
-            int e = seq ? m[s] + (c1 - c0) : m[s];
-            if (s % 4 == 0) e = nearest_tone(sc, c1, e);
-            tput(tr, t, s + 8, deg(sc, pl_clampi(e, 0, 10)), s ? 6 : 7, 1);
-            lasts = s + 8;
+        first = pos[0];
+        {   /* the question: a little up, held on a tone of chord 2 */
+            int q = d, qp = pd, m = 0, k, last = -1;
+            for (k = 0; k < 8; k++) if (qa0[k] == '1') m++;
+            for (k = 0, i = 0; k < 8; k++) if (qa0[k] == '1') {
+                int ld = ++i == m, nq = mel_pick(lo, lo + span + 2, (float)(d + 1 + i), q, qp, c[1], c[1], ld || k % 2 == 0);
+                qp = q; q = nq;
+                mput(tr, t, 8 + k, q, 6, 2, 0, lift);
+                last = 8 + k;
+            }
+            if (last >= 0) tr->s[last].len = 12;
         }
-        if (lasts >= 0) tr->s[lasts].pit = (int8_t)deg(sc, nearest_tone(sc, c1, rnd(0, 1) ? c1 : c1 + 2));
-        t_gates(tr, t, 1.15f);
+        {   /* the answer: down onto chord 4, its last note a step from the hook's first: the pull back in */
+            int a = d, ap = pd, m = 0, k, h0 = tr->s[first].pit - lift, hd = 0;
+            while (deg(sc, hd) < h0 && hd < 14) hd++;
+            for (k = 0; k < 8; k++) if (qa1[k] == '1' && !tr->s[8 + k].on) m++;
+            for (k = 0, i = 0; k < 8; k++) if (qa1[k] == '1' && !tr->s[8 + k].on) {
+                int ld = ++i == m, na;
+                float tg = (float)d + ((float)(hd + 1) - (float)d) * (float)i / (float)m;
+                na = ld ? hd + (mel_ok(sc, hd + 1, c[3]) && hd + 1 != a ? 1 : -1)
+                        : mel_pick(lo - 1, lo + span + 1, tg, a, ap, c[3], c[3], k % 2 == 0);
+                ap = a; a = na;
+                mput(tr, t, 8 + k, a, k < 4 ? 6 : 5, 2, 1, lift);
+            }
+        }
+        t_gates(tr, t, 1.05f);
+        for (s = 8; s < 16; s++)                     /* the question's last note rings into the bar line */
+            if (tr->s[s].on && tr->s[s].met == 2 && tr->s[s].mph == 0 && tr->s[s].len == 12) tr->s[s].len = 9;
         break;
     }
-    default:                                         /* sparkles, now and then, high on the off-beats */
+    default:                                         /* a counterline above: a long note a bar, now and then */
         if (rnd(0, 9) < 3) break;
-        {
-            static const int8_t AT[6] = {2, 6, 10, 14, 5, 13};
-            int n = rnd(2, 4), k;
-            for (k = 0; k < n; k++) {
-                int at = AT[rnd(0, 5)], c = at < 8 ? c0 : c1;
-                tput(tr, t, at, deg(sc, c + 2 * rnd(0, 2)) + (rnd(0, 2) ? 0 : 12), rnd(3, 4), rnd(-3, 3));
-                if (rnd(0, 2) == 0) tr->s[at].prob = 70;
-            }
-            t_gates(tr, t, 1.8f);
+        for (b = 0; b < 4; b++) {
+            int at = b * 4 + (rnd(0, 1) ? 1 : 2);
+            if (rnd(0, 3) == 0) continue;
+            tput(tr, t, at, deg(sc, ctone(sc, c[b], c[b] + (rnd(0, 1) ? 4 : 1), 0)) + (KIT(t, 0).p[1] < 400.0f ? 12 : 0), 3, rnd(-3, 3));
+            if (rnd(0, 1)) tr->s[at].dly = 4;
         }
+        t_gates(tr, t, 1.8f);
         break;
     }
 }

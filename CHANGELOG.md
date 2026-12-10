@@ -5,8 +5,10 @@ Newest first.
 ## Next
 
 - **Three synth styles in the dice:** MELODY, MINIMAL and DRONE (after AMBIENT) roll four synths in one key and
-  mode, no drums. MELODY: a soft bass, chords held or broken, a small tune called and answered that lands on the
-  chord, sparkles above. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
+  mode, no drums. MELODY, a pop loop: four chords a bar each (I–V–vi–IV and kin, or i–VI–III–VII), bass with pushes into the
+  next bar, chords held or pushed, a lead (e.piano, sync or brass) in eighths whose hook comes back each round
+  with a question on chord 2 and an answer on chord 4 that leads back into the hook (loop conditions: a four-bar
+  phrase from a two-bar track), a counterline above. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
   a step longer on H (they drift a step a loop and meet again), a pulse on K, a second cell in 5, 7, 9 or 11 on P.
   DRONE: a root, a fifth and colours held for many seconds, slow attacks, glide, tracks a quarter note a step in
   different lengths, so the chord turns slowly. A roll of one track keeps the key, so the new line fits.

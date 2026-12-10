@@ -452,7 +452,7 @@ int main(int argc, char **argv)
                 const track_t *tr = &S.pat[Q.cur_slot].t[t];
                 printf("  %c %-8s%s key %+d len %2d /%d |", "KSHP"[t], KIT(t, 0).name, lab_synth(KIT(t, 0).p) ? "" : " !drum",
                        SHAPE(t, 0).tune, tr->len, trk_div(tr));
-                for (i = 0; i < 16; i++) { const step_t *x = &tr->s[i]; if (x->on) printf(" %d:%+d/%d", i, x->pit, x->len); }
+                for (i = 0; i < 16; i++) { const step_t *x = &tr->s[i]; if (x->on) printf(" %d:%+d/%d%s", i, x->pit, x->len, x->met == 2 ? (x->mph ? "b" : "a") : ""); }
                 printf("\n");
             }
         }
