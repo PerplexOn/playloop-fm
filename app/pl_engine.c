@@ -875,12 +875,31 @@ static void tone_patch(patch_t *o, float t)        /* bright opens the noise fil
     if (o->dist > 1.0f) o->dist = 1.0f;
 }
 
+/* an LFO on a synth's own value (2.2): v -1..1 across the value's whole range */
+static void synth_mod(patch_t *o, int k, float v)
+{
+    switch (k) {
+    case 0: o->mmode = (uint8_t)pl_clampi((int)((float)o->mmode + v * 3.0f + (v < 0.0f ? -0.5f : 0.5f)), 0, 3); break;
+    case 1: o->mrate = pl_clampf(o->mrate + v, 0.0f, 1.0f); break;
+    case 2: o->mamt = pl_clampf(o->mamt + v, 0.0f, 1.0f); break;
+    case 3: o->mix = pl_clampf(o->mix + v, 0.0f, 1.0f); break;
+    case 4: o->natk = pl_clampf(o->natk + v * 0.5f, 0.0f, 1.0f); break;
+    case 5: o->nq = pl_clampf(o->nq * pl_exp2f(v * 3.0f), 0.5f, 12.0f); break;
+    case 6: o->fenv = pl_clampf(o->fenv + v * 5.0f, -4.0f, 6.0f); break;
+    default: o->dist = pl_clampf(o->dist + v * 0.6f, 0.0f, 1.0f); break;
+    }
+}
+
 static void fire_event(const eng_event_t *e)
 {
     patch_t p;
     if (e->kind == 1) { duck = 0.2f; return; }
     if (e->ch >= ENG_NCH || e->snd >= ENG_NSND || e->bank >= ENG_NBANK) return;
     kit_get(&p, e->bank, e->ch, e->snd);
+    if (e->smk && p.wave == PL_SYNTH) {            /* the LFOs on the synth's own values: this note */
+        if (e->smk & 15) synth_mod(&p, (e->smk & 15) - 1, (float)e->smv[0] / 100.0f);
+        if (e->smk >> 4) synth_mod(&p, (e->smk >> 4) - 1, (float)e->smv[1] / 100.0f);
+    }
     if ((e->mamt > 0.001f && e->mto != e->snd) || e->tone != 0.0f) {
         patch_t t = p;
         if (e->mamt > 0.001f && e->mto != e->snd && e->mto < ENG_NSND) {
@@ -1552,6 +1571,13 @@ void eng_init(float sample_rate)
     rv_set_decay(0.0f);
 }
 
+static uint8_t sm_k PL_POOL;
+static int8_t sm_v[2] PL_POOL;
+void eng_synth_mod(int k0, int v0, int k1, int v1)
+{
+    sm_k = (uint8_t)((k0 & 15) | (k1 & 15) << 4);
+    sm_v[0] = (int8_t)v0; sm_v[1] = (int8_t)v1;
+}
 void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float decmul, float modamt,
                  float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt, int bank)
 {
@@ -1565,6 +1591,8 @@ void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float d
     e.pan = pan; e.xfm = xfm; e.tone = tone;
     e.mto = (uint8_t)(morph_to < 0 || morph_to >= ENG_NSND ? snd : morph_to);
     e.mamt = morph_amt;
+    e.smk = sm_k; e.smv[0] = sm_v[0]; e.smv[1] = sm_v[1];
+    sm_k = 0;
     eng_push(&e);
 }
 

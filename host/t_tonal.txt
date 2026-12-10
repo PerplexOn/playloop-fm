@@ -1,0 +1,22 @@
+# The tonal styles (2.2): MELODY, MINIMAL, DRONE roll four synths and lines in one key; a roll of one track keeps the key
+wait 4600
+tap ARP
+wait 100
+turn K1 14
+rollsyn 1
+tonal
+rollsyn 1
+tonal
+tap K
+tap ARP
+tonal
+turn K1 1
+rollsyn 1
+tonal
+rollsyn 1
+tonal
+turn K1 1
+rollsyn 1
+tonal
+rollsyn 1
+tonal

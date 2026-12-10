@@ -1,0 +1,29 @@
+# LFOs on a synth's own values (2.2): with a synth on P its LFO reaches MACHINE .. DRIVE (24..31);
+# after a drum style (no synth on P) the targets stop at MORPH (23)
+wait 4600
+tap ARP
+wait 100
+turn K1 16
+rollsyn 1
+tap LFO
+tap LFO
+wait 100
+tap P
+wait 100
+turn K1 30
+lfo
+shot lfo1
+turn K1 -3
+lfo
+tap ARP
+wait 100
+turn K1 -16
+rollsyn 0
+tap LFO
+tap LFO
+wait 100
+tap P
+wait 100
+turn K1 -40
+turn K1 40
+lfo

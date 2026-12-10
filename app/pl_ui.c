@@ -350,7 +350,7 @@ static void knob(int k, int d)
             int n = ui_lfo_sel(), t = l->tgt, st = d > 0 ? 1 : -1, c = d > 0 ? d : -d;
             while (c-- > 0) {
                 int u = t + st;
-                while (u >= 0 && u < NLTGT && !lfo_tgt_ok(n, u)) u += st;
+                while (u >= 0 && u < NLTGT && !lfo_tgt_shown(n, u)) u += st;
                 if (u < 0 || u >= NLTGT) break;
                 t = u;
             }

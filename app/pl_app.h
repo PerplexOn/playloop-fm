@@ -93,7 +93,10 @@ extern const fxdef_t FXDEF[NFX];
 
 /* ------------------------------------------------------------ LFOs (1.5): one for all tracks, one per track */
 enum { LS_SINE, LS_TRI, LS_RAMP, LS_SQUARE, LS_SH, LS_DRIFT, LS_HIT, NLSHAPE };
-enum { LT_OFF, LT_LEVEL, LT_PITCH, LT_PAN, LT_DELAY, LT_DECAY, LT_TONE, LT_CHANCE, LT_FX, NLTGT = LT_FX + NFX };
+/* 2.2: after the effects the synth's own values (a synth's notes only; older firmware reads them as MORPH) */
+enum { SY_MACHINE, SY_COLOR, SY_SUB, SY_NOISE, SY_GLIDE, SY_RESO, SY_FENV, SY_DRIVE, NSYT };
+enum { LT_OFF, LT_LEVEL, LT_PITCH, LT_PAN, LT_DELAY, LT_DECAY, LT_TONE, LT_CHANCE, LT_FX, LT_SYN = LT_FX + NFX,
+       NLTGT = LT_SYN + NSYT };
 #define NLFO (NTRK + 1)                  /* 0: all tracks; 1..4: K S H P */
 #define NLRATE 8                         /* 1/16 1/8 1/4 1/2 1 2 4 8 bars, always on the tempo */
 typedef struct { uint8_t shape, rate, tgt; int8_t dep; } lfo_t;   /* tgt LT_*; dep -100..100 */
@@ -317,6 +320,7 @@ void mix_send(void);
 void lfo_default(void);                  /* every LFO off: sine, a bar, depth 50 */
 int lfo_any(void);                       /* an LFO aims at something */
 int lfo_of_track(int ch);
+int lfo_tgt_shown(int n, int t);        /* ... and offered now (the synth's values: only with a synth on the track) */
 int lfo_tgt_ok(int n, int t);            /* LFO n may aim at t (a track's own: what one track can do) */                /* 1 an LFO plays on this track (its own or the one for all) */
 float lfo_wave(int n, float pos);        /* LFO n's wave at pos (steps since the start), -1..1 */
 float seq_pos_now(void);                 /* where the music is now, in steps; -1 stopped */

@@ -192,6 +192,8 @@ static const style_t STYLES[] = {
       {{"bell", "blip"}, {"wood"}, {"clave"}, {"rise"}}},
      {{-3, 0}, {-2, 2}, {-2, 2}, {-5, 5}}, {{1, 4}, {0, 3}, {0, 3}, {1, 4}}, {-6, -2},
      0, {0}, {0}, 0, 0, 0},
+    /* 2.2: the tonal styles, synths only (see "the tonal styles" below; nothing of the drum fields is read) */
+    {.name = "melody"}, {.name = "minimal"}, {.name = "drone"},
 };
 const int NSTYLES = (int)(sizeof STYLES / sizeof STYLES[0]);
 const char *style_name(int i) { return STYLES[i < 0 ? 0 : i >= NSTYLES ? NSTYLES - 1 : i].name; }
@@ -228,6 +230,13 @@ static int find_factory(const char *name)
         if (pl_streq(LAB_F[n].name, name)) return n;
     return -1;
 }
+static int find_synth(const char *name)          /* a synth preset by name ("bell" is also a drum) */
+{
+    int n;
+    for (n = 0; n < LAB_NF; n++)
+        if (LAB_F[n].fam == 'T' && pl_streq(LAB_F[n].name, name)) return n;
+    return find_factory(name);
+}
 
 /* ------------------------------------------------------------ synth lines (2.2)
  * Now and then a roll of everything puts a synth on P (its slot 1; slot 2 a brighter take of it, the morph
@@ -236,9 +245,10 @@ static int find_factory(const char *name)
  * against the kick that was just rolled, and the gates fit the gaps at the tempo. One key per pattern (the
  * slot's TUNE), so a roll of P alone writes a new line in the same key. */
 enum { R_OFFBASS, R_KICKBASS, R_ACID, R_STAB, R_LEAD, R_ARP, R_PAD, R_REESE, R_EUCLID, R_SKANK };
-enum { SC_MINOR, SC_DORIAN, SC_PHRYG, SC_PENT, SC_HMINOR };
-static const int8_t SCALES[5][7] = {
+enum { SC_MINOR, SC_DORIAN, SC_PHRYG, SC_PENT, SC_HMINOR, SC_MAJOR, SC_LYDIAN, SC_MIXO, SC_MAJPENT };
+static const int8_t SCALES[9][7] = {
     {0, 2, 3, 5, 7, 8, 10}, {0, 2, 3, 5, 7, 9, 10}, {0, 1, 3, 5, 7, 8, 10}, {0, 3, 5, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 8, 11},
+    {0, 2, 4, 5, 7, 9, 11}, {0, 2, 4, 6, 7, 9, 11}, {0, 2, 4, 5, 7, 9, 10}, {0, 2, 4, 7, 9, 12, 14},
 };
 typedef struct {
     uint8_t role, scale;
@@ -338,7 +348,7 @@ static int rnd_synth_kit(void)
     pick = rnd(0, tot - 1);
     for (k = 0; k < n - 1 && pick >= ss->r[k].weight; k++) pick -= ss->r[k].weight;
     r = &ss->r[k];
-    f = find_factory(r->preset);
+    f = find_synth(r->preset);
     if (f < 0) { syn_rec = 0; return 0; }
     syn_rec = r;
     {
@@ -378,7 +388,7 @@ static const srecipe_t *syn_find(void)
 /* a scale degree (any, also below 0 and past the octave) to semitones */
 static int deg(int scale, int d)
 {
-    int n = scale == SC_PENT ? 5 : 7, o = 0;
+    int n = scale == SC_PENT || scale == SC_MAJPENT ? 5 : 7, o = 0;
     while (d < 0) { d += n; o -= 12; }
     while (d >= n) { d -= n; o += 12; }
     return SCALES[scale][d] + o;
@@ -539,6 +549,325 @@ static void syn_line(track_t *tr, const srecipe_t *r)
     }
 }
 
+
+/* ------------------------------------------------------------ the tonal styles (2.2): MELODY, MINIMAL, DRONE
+ * Four synths, no drums. One key and one mode for the pattern (every slot's TUNE), a chord for each half bar.
+ * MELODY   a soft bass, chords, a small singing tune called and answered, a few sparkles above it.
+ * MINIMAL  after Steve Reich's phase pieces: a short cell of marimba-like notes on S, the same cell a step
+ *          longer on H, so the two drift apart and meet again; a pulse below, a second cell in an odd length.
+ * DRONE    few and very long notes: a root, a fifth, colours above, on slow tracks (a quarter note a step) of
+ *          different lengths, so the chord turns slowly. Long attacks, long tails, glide.
+ * A roll of everything picks the key, the mode, the chords (and MINIMAL's cell); a roll of one track keeps them,
+ * so the new line still fits the others. */
+enum { TS_NONE, TS_MELODY, TS_MINIMAL, TS_DRONE };
+static int tonal(void)
+{
+    const char *nm = style_name(SET.rnd_style % NSTYLES);
+    return pl_streq(nm, "melody") ? TS_MELODY : pl_streq(nm, "minimal") ? TS_MINIMAL : pl_streq(nm, "drone") ? TS_DRONE : TS_NONE;
+}
+static int8_t t_sc PL_POOL, t_ch[2] PL_POOL, t_cell[16] PL_POOL, t_clen PL_POOL, t_all PL_POOL, t_have PL_POOL;
+
+static int nearest_tone(int sc, int chord, int d)    /* the chord tone (a degree) nearest to degree d */
+{
+    int best = chord, j, o;
+    for (o = -1; o <= 2; o++)
+        for (j = 0; j < 3; j++) {
+            int c = chord + 2 * j + o * (sc == SC_MAJPENT || sc == SC_PENT ? 5 : 7);
+            if (pl_absf((float)(c - d)) < pl_absf((float)(best - d))) best = c;
+        }
+    return best;
+}
+
+static void t_harmony(int fresh)                    /* the mode, the two chords, the cell */
+{
+    static const int8_t MEL_SC[5] = {SC_MAJOR, SC_MAJOR, SC_LYDIAN, SC_MIXO, SC_DORIAN};
+    static const int8_t MIN_SC[5] = {SC_MAJPENT, SC_DORIAN, SC_MAJOR, SC_MIXO, SC_LYDIAN};
+    static const int8_t DRN_SC[4] = {SC_DORIAN, SC_LYDIAN, SC_MINOR, SC_MIXO};
+    static const int8_t PROG[8][2] = {{0, 4}, {0, 3}, {5, 3}, {0, 5}, {3, 0}, {0, 1}, {5, 4}, {3, 4}};
+    int k = tonal(), i, prev = -1;
+    if (!fresh && t_have) return;
+    t_have = 1;
+    t_sc = k == TS_MELODY ? MEL_SC[rnd(0, 4)] : k == TS_MINIMAL ? MIN_SC[rnd(0, 4)] : DRN_SC[rnd(0, 3)];
+    i = rnd(0, 7);
+    t_ch[0] = PROG[i][0]; t_ch[1] = PROG[i][1];
+    if (t_sc == SC_MAJPENT) { t_ch[0] = 0; t_ch[1] = rnd(0, 1) ? 3 : 1; }
+    {   /* the cell: 8 to 12 steps of four or five notes of the mode, rarely the same twice, a rest or two */
+        static const int8_t CL[4] = {12, 12, 10, 8};
+        int set[5], n = 5, j;
+        t_clen = CL[rnd(0, 3)];
+        set[0] = 0;
+        for (j = 1; j < n; j++) set[j] = rnd(1, 6) + (rnd(0, 3) == 0 ? 7 : 0);
+        for (j = 0; j < t_clen; j++) {
+            int d;
+            if (j && rnd(0, 5) == 0) { t_cell[j] = -99; continue; }
+            do d = set[rnd(0, n - 1)]; while (d == prev && rnd(0, 3));
+            t_cell[j] = (int8_t)d; prev = d;
+        }
+    }
+}
+
+/* a style's sound for track t: the preset, then its take for the morph (slot 2), another preset (3) and a
+ * darker take (4). The key is every slot's TUNE. */
+static void t_voice(int t, const char *const *pre, int npre, float cut, float dec, float atk, float col, float glide,
+                    float noise, int key)
+{
+    int a = rnd(0, npre - 1), b = npre > 1 ? (a + rnd(1, npre - 1)) % npre : a, slot;
+    for (slot = 0; slot < 4; slot++) {
+        int f = find_synth(pre[slot == 2 ? b : a]);
+        sound_t x;
+        float *p;
+        if (f < 0) continue;
+        x = lab_factory(f);
+        p = x.p;
+        p[8] = pl_clampf(p[8] * cut, 40.0f, 16000.0f);
+        p[3] = pl_clampf(p[3] * dec, 0.02f, 8.0f);
+        if (atk >= 0.0f) p[2] = atk;
+        if (col >= 0.0f) p[5] = col;
+        if (glide >= 0.0f) p[11] = glide;
+        if (noise >= 0.0f) p[13] = noise;
+        if (slot == 1) {                                 /* the morph take: open, a little more colour */
+            p[8] = pl_clampf(p[8] * 2.2f, 40.0f, 16000.0f);
+            p[5] = pl_clampf(p[5] + 0.2f, 0.0f, 1.0f);
+            p[10] = pl_clampf(p[10] + 0.5f, -4.0f, 6.0f);
+        } else if (slot == 3) {                          /* darker, rounder */
+            p[8] = pl_clampf(p[8] * 0.5f, 40.0f, 16000.0f);
+            p[5] = pl_clampf(p[5] - 0.15f, 0.0f, 1.0f);
+        }
+        KIT(t, slot) = x;
+        SHAPE(t, slot).tune = (int8_t)key;
+        SHAPE(t, slot).dec = 0;
+        SHAPE(t, slot).tone = 0;
+        SHAPE(t, slot).to = (int8_t)(slot ^ 1);
+    }
+}
+
+static void t_kit(int t, int key)
+{
+    static const char *const MB[2] = {"fm bass", "rubber"}, *const MH[2] = {"pad", "e.piano"},
+                      *const MM[3] = {"e.piano", "bell", "chip"}, *const MS[2] = {"bell", "chip"};
+    static const char *const NB[2] = {"stab", "fm bass"}, *const NC[3] = {"e.piano", "bell", "chip"},
+                      *const NP[2] = {"bell", "chip"};
+    static const char *const DB[2] = {"reese", "pad"}, *const DM[2] = {"pad", "sync"},
+                      *const DH[3] = {"pad", "sync", "brass"}, *const DP[2] = {"bell", "e.piano"};
+    switch (tonal()) {
+    case TS_MELODY:
+        if (t == 0) t_voice(t, MB, 2, 0.7f, 1.2f, -1, -1, 0.04f, -1, key);
+        else if (t == 1) t_voice(t, MH, 2, 0.8f, 1.0f, -1, -1, -1, -1, key);
+        else if (t == 2) t_voice(t, MM, 3, 0.9f, 0.9f, -1, 0.1f + rndf() * 0.15f, -1, -1, key);
+        else t_voice(t, MS, 2, 0.8f, 1.2f, -1, 0.05f, -1, -1, key);
+        break;
+    case TS_MINIMAL:                                     /* short and woody: marimba, vibraphone, a soft pulse */
+        if (t == 0) t_voice(t, NB, 2, 0.6f, 0.5f, -1, -1, -1, -1, key);
+        else if (t == 3) t_voice(t, NP, 2, 0.8f, 0.35f, -1, 0.1f, -1, -1, key);
+        else t_voice(t, NC, 3, 0.9f, 0.35f + rndf() * 0.15f, -1, -1, -1, -1, key);
+        break;
+    default:                                             /* DRONE: slow in, long out, sliding */
+        if (t == 0) t_voice(t, DB, 2, 0.45f, 8.0f, 1.2f + rndf(), -1, 0.6f, 0.06f, key);
+        else if (t == 1) t_voice(t, DM, 2, 0.5f, 8.0f, 1.5f + rndf(), -1, 0.8f, 0.08f, key);
+        else if (t == 2) t_voice(t, DH, 3, 0.4f, 8.0f, 2.0f, -1, 1.0f, 0.12f, key);
+        else t_voice(t, DP, 2, 0.6f, 8.0f, 0.3f, 0.2f, -1, 0.05f, key);
+        break;
+    }
+    if (t == 0 && tonal() != TS_DRONE) {             /* the bass sits under the tune */
+        int k;
+        for (k = 0; k < 4; k++) KIT(0, k).p[17] *= 0.7f;
+    }
+}
+
+static void tput(track_t *tr, int t, int s, int pit, int vol, int pan)
+{
+    step_t x = step_default(t);
+    x.pit = (int8_t)pl_clampi(pit, PIT_LO, PIT_HI);
+    x.vol = (int8_t)pl_clampi(vol, 1, 8);
+    x.bnd = (int8_t)rnd(1, 3);                       /* soft: the filter opens only a little */
+    x.bln = (int8_t)rnd(5, 7);
+    x.pan = (int8_t)pan;
+    tr->s[s] = x;
+}
+
+static void t_gates(track_t *tr, int t, float legato)
+{
+    int hit[STEPS], nh = 0, h, s, len = tr->len ? tr->len : STEPS, div = trk_div(tr);
+    for (s = 0; s < len; s++) if (tr->s[s].on) hit[nh++] = s;
+    for (h = 0; h < nh; h++) {
+        int gap = h < nh - 1 ? hit[h + 1] - hit[h] : hit[0] + len - hit[h];
+        tr->s[hit[h]].len = fit_gate(KIT(t, 0).p, gap * div, legato);
+    }
+}
+
+static void t_melody(track_t *tr, int t)
+{
+    static const char *const RH[6] = {"1010100010101000", "1000101010001000", "1001001010000000",
+                                      "1010101000001000", "1000100110001000", "1011000010100000"};
+    int sc = t_sc, c0 = t_ch[0], c1 = t_ch[1], s;
+    switch (t) {
+    case 0: {                                        /* the root of each chord, a step leading into the next */
+        int r0 = deg(sc, c0), r1 = deg(sc, c1);
+        if (r0 > 7) r0 -= 12;
+        if (r1 > 7) r1 -= 12;
+        tput(tr, t, 0, r0, 5, 0);                    /* (under the tune: the bass is felt more than heard) */
+        tput(tr, t, 8, r1, 5, 0);
+        if (rnd(0, 1)) tput(tr, t, 6, r0 + (rnd(0, 1) ? 7 : 12), 3, 0);
+        if (rnd(0, 1)) tput(tr, t, 14, deg(sc, c0) > 7 ? deg(sc, c0) - 12 : deg(sc, c0), 3, 0);
+        t_gates(tr, t, 1.6f);
+        break;
+    }
+    case 1:                                          /* chords: a held third, or broken softly */
+        if (pl_streq(KIT(t, 0).name, "pad") || rnd(0, 2) == 0) {
+            tput(tr, t, 0, deg(sc, c0 + 2), 5, -1);
+            tput(tr, t, 8, deg(sc, nearest_tone(sc, c1, c0 + 2)), 5, -1);
+            t_gates(tr, t, 2.0f);
+        } else {
+            for (s = 0; s < 3; s++) {
+                tput(tr, t, s * 3, deg(sc, c0 + 2 * s), s ? 4 : 5, -1);
+                tput(tr, t, 8 + s * 3, deg(sc, c1 + 2 * s), s ? 4 : 5, -1);
+            }
+            t_gates(tr, t, 1.4f);
+        }
+        break;
+    case 2: {                                        /* the tune: a motif, then its answer landing on the chord */
+        const char *rh = RH[rnd(0, 5)];
+        int d = nearest_tone(sc, c0, rnd(2, 5)), seq = rnd(0, 1), first = 1, lasts = -1;
+        int8_t m[8];
+        for (s = 0; s < 8; s++) m[s] = -99;
+        for (s = 0; s < 8; s++) if (rh[s] == '1') {
+            static const int8_t MOVE[7] = {-1, 1, 1, -1, 2, -2, 0};
+            if (!first) d += MOVE[rnd(0, 6)];
+            if (s % 4 == 0) d = nearest_tone(sc, c0, d);
+            d = pl_clampi(d, 0, 9);
+            m[s] = (int8_t)d;
+            tput(tr, t, s, deg(sc, d), first ? 7 : 6, 1);
+            first = 0;
+        }
+        for (s = 0; s < 8; s++) if (m[s] != -99) {   /* the answer: the motif again, or moved to the new chord */
+            int e = seq ? m[s] + (c1 - c0) : m[s];
+            if (s % 4 == 0) e = nearest_tone(sc, c1, e);
+            tput(tr, t, s + 8, deg(sc, pl_clampi(e, 0, 10)), s ? 6 : 7, 1);
+            lasts = s + 8;
+        }
+        if (lasts >= 0) tr->s[lasts].pit = (int8_t)deg(sc, nearest_tone(sc, c1, rnd(0, 1) ? c1 : c1 + 2));
+        t_gates(tr, t, 1.15f);
+        break;
+    }
+    default:                                         /* sparkles, now and then, high on the off-beats */
+        if (rnd(0, 9) < 3) break;
+        {
+            static const int8_t AT[6] = {2, 6, 10, 14, 5, 13};
+            int n = rnd(2, 4), k;
+            for (k = 0; k < n; k++) {
+                int at = AT[rnd(0, 5)], c = at < 8 ? c0 : c1;
+                tput(tr, t, at, deg(sc, c + 2 * rnd(0, 2)) + (rnd(0, 2) ? 0 : 12), rnd(3, 4), rnd(-3, 3));
+                if (rnd(0, 2) == 0) tr->s[at].prob = 70;
+            }
+            t_gates(tr, t, 1.8f);
+        }
+        break;
+    }
+}
+
+static void t_minimal(track_t *tr, int t)
+{
+    int sc = t_sc, s, len = STEPS;
+    if (t == 1 || t == 2) {                          /* the cell; H a step longer: it drifts a step a loop */
+        int up = t == 2 && rnd(0, 2) == 0 ? 12 : 0;   /* the copy now and then an octave up */
+        if (!t_all) t_harmony(1);
+        len = t_clen + (t == 2);
+        for (s = 0; s < t_clen; s++)
+            if (t_cell[s] != -99) tput(tr, t, s, deg(sc, t_cell[s]) + up, s == 0 ? 6 : 5, t == 1 ? -2 : 2);
+        tr->len = (uint8_t)len;
+        t_gates(tr, t, 0.8f);
+        return;
+    }
+    if (t == 0) {                                    /* the pulse: eighths on the root, then the second chord */
+        int ev = rnd(0, 2) ? 2 : 4;
+        for (s = 0; s < STEPS; s += ev) {
+            int c = s < 8 ? t_ch[0] : t_ch[1], d = deg(sc, c);
+            if (d > 7) d -= 12;
+            tput(tr, t, s, d + (s % 8 == 4 && rnd(0, 2) == 0 ? 7 : 0), s % 8 ? 3 : 4, 0);
+        }
+        tr->len = STEPS;
+        t_gates(tr, t, 0.7f);
+        return;
+    }
+    {   /* a second cell in an odd length, two or three notes high */
+        static const int8_t LN[4] = {5, 7, 9, 11};
+        int n = rnd(2, 3), k;
+        len = LN[rnd(0, 3)];
+        for (k = 0; k < n; k++) {
+            int at = rnd(0, len - 1);
+            tput(tr, t, at, deg(sc, t_ch[0] + 2 * rnd(0, 2)) + 12, rnd(3, 5), rnd(-1, 1) * 3);
+        }
+        tr->len = (uint8_t)len;
+        t_gates(tr, t, 0.9f);
+    }
+}
+
+static void t_drone(track_t *tr, int t)
+{
+    static const int8_t LS[3] = {12, 14, 10}, LH[3] = {16, 13, 11}, LP[2] = {9, 15};
+    int sc = t_sc, len = STEPS, s;
+    tr->div = 4;                                     /* a quarter note a step: 16 steps are four bars */
+    switch (t) {
+    case 0:
+        tput(tr, t, 0, deg(sc, 0), 5, 0);
+        if (rnd(0, 1)) tput(tr, t, 8, rnd(0, 1) ? deg(sc, 0) : deg(sc, 4) - 12, 4, 0);
+        break;
+    case 1:
+        len = LS[rnd(0, 2)];
+        tput(tr, t, 0, deg(sc, 4), 5, -2);
+        if (rnd(0, 1)) tput(tr, t, len / 2, deg(sc, rnd(0, 1) ? 7 : 2), 4, -2);
+        break;
+    case 2: {                                        /* colours: the 9th, the 3rd, the 7th, slowly */
+        static const int8_t COL[5] = {1, 2, 6, 4, 8};
+        int n = rnd(2, 3), k, at = 0;
+        len = LH[rnd(0, 2)];
+        for (k = 0; k < n && at < len; k++) {
+            tput(tr, t, at, deg(sc, COL[rnd(0, 4)]) + 12, 4, 2);
+            at += rnd(len / 4, len / 2);
+        }
+        break;
+    }
+    default:
+        len = LP[rnd(0, 1)];
+        tput(tr, t, rnd(0, len - 1), deg(sc, 2 * rnd(0, 3)) + 12, 3, rnd(-3, 3));
+        if (rnd(0, 1)) tput(tr, t, rnd(0, len - 1), deg(sc, 4) + 12, 3, rnd(-3, 3));
+        for (s = 0; s < len; s++) if (tr->s[s].on) tr->s[s].prob = 60;
+        break;
+    }
+    tr->len = (uint8_t)len;
+    t_gates(tr, t, 2.0f);
+    for (s = 0; s < len; s++) if (tr->s[s].on) tr->s[s].len = 12;   /* as long as it goes */
+}
+
+static void t_track(int t)
+{
+    track_t *tr = &S.pat[Q.cur_slot].t[t];
+    int s;
+    t_harmony(0);
+    if (!lab_synth(KIT(t, 0).p)) {                   /* a drum kit still: this track gets its synths */
+        t_kit(t, SHAPE(t == 0 ? 1 : 0, 0).tune);
+        S.kown[Q.cur_slot] = 1;
+        kit_send_slot(Q.cur_slot);
+    }
+    for (s = 0; s < STEPS; s++) tr->s[s].on = 0;
+    tr->len = STEPS;
+    tr->div = 1;
+    switch (tonal()) {
+    case TS_MELODY: t_melody(tr, t); break;
+    case TS_MINIMAL: t_minimal(tr, t); break;
+    default: t_drone(tr, t); break;
+    }
+    if (t == NTRK - 1) t_all = 0;                    /* (the roll of everything is through) */
+}
+
+static void t_kit_all(int only)
+{
+    int t, key = only < 0 ? rnd(-5, 6) : SHAPE(only == 0 ? 1 : 0, 0).tune;
+    if (only < 0) { t_harmony(1); t_all = 1; }
+    if (tonal() == TS_DRONE && only < 0) key = rnd(-5, 2);          /* drones sit low */
+    for (t = 0; t < NTRK; t++) if (only < 0 || only == t) t_kit(t, key);
+}
+
 void rnd_track(int i)
 {
     track_t *tr = &S.pat[Q.cur_slot].t[i];
@@ -549,6 +878,7 @@ void rnd_track(int i)
     int degree = rnd(2, 6) - 1, s;                 /* 0-based into LADDER */
     const char *wstr = st->w[i];
 
+    if (tonal()) { t_track(i); return; }         /* MELODY, MINIMAL, DRONE: synths only (2.2) */
     if (i == 3 && lab_synth(KIT(3, 0).p)) {        /* a synth on P: a line, not percussion */
         const srecipe_t *r = syn_find();
         static const srecipe_t PLAIN = {R_EUCLID, SC_PENT, "", {0, 0}, 0, {1, 1}, {0, 0}, {1, 1}, 0, -1, 1, 1};
@@ -695,6 +1025,7 @@ void rnd_kit(int only)                     /* a style's kit: each channel's four
 {
     const style_t *st = &STYLES[SET.rnd_style % NSTYLES];
     int i, slot;
+    if (tonal()) { t_kit_all(only); S.kown[Q.cur_slot] = 1; kit_send_slot(Q.cur_slot); return; }
     for (i = 0; i < NTRK; i++) {
         if (only >= 0 && only != i) continue;
         for (slot = 0; slot < 4; slot++) {

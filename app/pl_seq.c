@@ -16,7 +16,7 @@ static int8_t G_ap[NTRK] PL_POOL, G_quiet[NTRK] PL_POOL;   /* the punch-in's anc
 settings_t SET;
 sound_t USER[NUSER] PL_POOL;
 /* a note that fires: what the LFOs do to it (seq_trigger reads HM while hm_on) */
-typedef struct { float vol, pit, pan, dec, tone, fx[3]; } hitmod_t;
+typedef struct { float vol, pit, pan, dec, tone, fx[3]; int8_t sk[2], sv[2]; } hitmod_t;   /* sk: SY_* + 1, sv -100..100 */
 static hitmod_t HM PL_POOL;
 static uint8_t hm_on PL_POOL;
 uint8_t user_used[NUSER];
@@ -276,6 +276,7 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
 #ifdef PL_SIM
         { extern void sim_hit(int ch, uint32_t when, float vol, float pit, float pan, float xfm, float morph); sim_hit(i, when, v, pit, pan, xfm, m); }
 #endif
+        if (hm_on) eng_synth_mod(HM.sk[0], HM.sv[0], HM.sk[1], HM.sv[1]);
         eng_trigger(i, st->snd, when, v * pl_exp2f(0.5f * pl_log2f(v)) * vm /* (vol/8)^1.5 */,
                     pit + tune, dec * pl_powf(1.2f, dk), amt, pl_powf(1.3f, (float)(st->bln - 6)),
                     pan, xfm, tone / 10.0f, to, m, Q.cur_slot);
@@ -439,8 +440,24 @@ int lfo_tgt_ok(int n, int t)
 {
     int k = t - LT_FX;
     if (t < 0 || t >= NLTGT) return 0;
-    if (n == 0 || t < LT_FX) return 1;
+    if (n == 0 || t < LT_FX || t >= LT_SYN) return 1;
     return k == FX_REP || k == FX_ROLL || k == FX_SKIP || k == FX_FM || k == FX_PITCH || k == FX_MORPH;
+}
+
+static int kit_has_synth(int ch)
+{
+    int s;
+    for (s = 0; s < 4; s++) if (lab_synth(KIT(ch, s).p)) return 1;
+    return 0;
+}
+int lfo_tgt_shown(int n, int t)
+{
+    int i;
+    if (!lfo_tgt_ok(n, t)) return 0;
+    if (t < LT_SYN) return 1;
+    if (n > 0) return kit_has_synth(n - 1);
+    for (i = 0; i < NTRK; i++) if (kit_has_synth(i)) return 1;
+    return 0;
 }
 
 static int fx_sweeps(int k) { return k == FX_FILTER || k == FX_PITCH || k == FX_CRUSH || k == FX_FUZZ || k == FX_RING || k == FX_FM || k == FX_MORPH; }
@@ -475,13 +492,14 @@ static void lfo_hit(int ch, float pos, int *prob, int *dly)
     float p = (float)*prob, dl = (float)*dly;
     HM.vol = HM.pit = HM.pan = HM.dec = HM.tone = 0.0f;
     HM.fx[0] = HM.fx[1] = HM.fx[2] = -1.0f;
+    HM.sk[0] = HM.sk[1] = 0;
     for (i = 0; i < 2; i++) {
         const lfo_t *l;
         float m;
         n = i ? ch + 1 : 0;
         if (!lfo_on(n)) continue;
         l = &S.lfo[n];
-        if (l->tgt >= LT_FX) {
+        if (l->tgt >= LT_FX && l->tgt < LT_SYN) {
             int k = l->tgt - LT_FX, j;
             float a;
             for (j = 0; j < 3; j++)
@@ -490,6 +508,11 @@ static void lfo_hit(int ch, float pos, int *prob, int *dly)
             continue;
         }
         m = (l->shape == LS_HIT ? (float)pl_rng_range(&RNG, -1000, 1000) / 1000.0f : lfo_wave(n, pos)) * (float)l->dep / 100.0f;
+        if (l->tgt >= LT_SYN) {                    /* a synth's own value, for this note (the engine moves it) */
+            HM.sk[i] = (int8_t)(l->tgt - LT_SYN + 1);
+            HM.sv[i] = (int8_t)pl_clampi((int)(m * 100.0f), -100, 100);
+            continue;
+        }
         switch (l->tgt) {
         case LT_LEVEL: HM.vol += m * 8.0f; break;
         case LT_PITCH: HM.pit += m * 12.0f; break;

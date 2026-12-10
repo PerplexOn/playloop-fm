@@ -4,6 +4,17 @@ Newest first.
 
 ## Next
 
+- **Three synth styles in the dice:** MELODY, MINIMAL and DRONE (after AMBIENT) roll four synths in one key and
+  mode, no drums. MELODY: a soft bass, chords held or broken, a small tune called and answered that lands on the
+  chord, sparkles above. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
+  a step longer on H (they drift a step a loop and meet again), a pulse on K, a second cell in 5, 7, 9 or 11 on P.
+  DRONE: a root, a fifth and colours held for many seconds, slow attacks, glide, tracks a quarter note a step in
+  different lengths, so the chord turns slowly. A roll of one track keeps the key, so the new line fits.
+- **LFOs on synth values:** with a synth on the track (or any track, for the LFO for all tracks) the targets go on
+  past the punch-ins: MACHINE, COLOR, SUB, NOISE, GLIDE, RESO, F.ENV, DRIVE, each with its picture, set for each
+  note. (Older firmware reads them as MORPH.)
+- **Fix:** the synth dice picked the drum BELL instead of the synth BELL (bell lines in euclid, hip hop, glitch,
+  idm, trap, ambient played as percussion).
 - **Keyboard on the FM-1:** holding SCL on any page (or SCL again on Pitch) turns the 27 keys into a keyboard
   for the selected track. The screen shows a piano under a KEYBOARD banner, the title reads KEYS and the SCL
   light blinks slowly: chromatic, the C key its own note, OCT- / OCT+ an octave, KNOB 1 the track,

@@ -23,6 +23,8 @@ typedef struct {
     uint32_t time;              /* engine clock, samples */
     uint8_t ch, snd, mto, kind; /* kind 0 note, 1 duck, 2 sync pulse */
     uint8_t bank;               /* the pattern whose kit plays it */
+    uint8_t smk;                /* 2.2: an LFO on the synth's values: two SY_* + 1, 4 bits each (in the padding) */
+    int8_t smv[2];              /* their amounts, -100..100 */
     float vol, pitch, decmul, modamt, modrate, pan, xfm, tone, mamt;
 } eng_event_t;
 
@@ -30,7 +32,8 @@ void eng_init(float sample_rate);
 float eng_sr(void);
 uint32_t eng_now(void);                            /* samples rendered so far */
 
-int eng_push(const eng_event_t *e);                /* 0: the queue was full */
+int eng_push(const eng_event_t *e);
+void eng_synth_mod(int k0, int v0, int k1, int v1);   /* the next eng_trigger: LFOs on a synth's values (SY_* + 1, 0 none) */                /* 0: the queue was full */
 void eng_trigger(int ch, int snd, uint32_t when, float vol, float pitch, float decmul, float modamt,
                  float modrate, float pan, float xfm, float tone, int morph_to, float morph_amt, int bank);
 /* where the kits live: sound (bank, ch, snd) is at base + ((bank * 4 + ch) * 4 + snd) * stride, its 18 values

@@ -445,6 +445,17 @@ int main(int argc, char **argv)
             for (i = 0; i < 16; i++) { const step_t *x = &tr->s[i]; if (x->on) printf(" %d:%+d/%d/%d", i, x->pit, x->len, x->bnd); }
             printf("\n");
         }
+        else if (!strcmp(cmd, "tonal")) {    /* every track: its sound, length, clock, each note's pitch / gate (2.2) */
+            int i, t;
+            printf("%s\n", style_name(SET.rnd_style));
+            for (t = 0; t < NTRK; t++) {
+                const track_t *tr = &S.pat[Q.cur_slot].t[t];
+                printf("  %c %-8s%s key %+d len %2d /%d |", "KSHP"[t], KIT(t, 0).name, lab_synth(KIT(t, 0).p) ? "" : " !drum",
+                       SHAPE(t, 0).tune, tr->len, trk_div(tr));
+                for (i = 0; i < 16; i++) { const step_t *x = &tr->s[i]; if (x->on) printf(" %d:%+d/%d", i, x->pit, x->len); }
+                printf("\n");
+            }
+        }
         else if (!strcmp(cmd, "kitdump")) {  /* the current kit: per sound pitch, decay, mod, noise, cutoff, tune/dec/tone */
             int t, k;
             for (t = 0; t < NTRK; t++) for (k = 0; k < 4; k++) {

@@ -246,8 +246,9 @@ static const char *const LSHAPE_T[NLSHAPE] = {"Sine", "Triangle", "Ramp", "Squar
 static const char *const LRATE[NLRATE] = {"1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS", "8 BARS"};
 static const char *const LRATE_T[NLRATE] = {"1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars"};
 static const char *const LTGT[LT_FX] = {"OFF", "LEVEL", "PITCH", "PAN", "DELAY", "DECAY", "TONE", "CHANCE"};
-static const char *lfo_tgt_name(int t) { return t < LT_FX ? LTGT[t] : FXNAME[(t - LT_FX) & 15]; }
-static const char *const *lfo_tgt_icon(int t) { return t < LT_FX ? TGIC[t] : FXIC[(t - LT_FX) & 15]; }
+static const char *const SYNAME[NSYT] = {"MACHINE", "COLOR", "SUB", "NOISE", "GLIDE", "RESO", "F.ENV", "DRIVE"};
+static const char *lfo_tgt_name(int t) { return t < LT_FX ? LTGT[t] : t < LT_SYN ? FXNAME[(t - LT_FX) & 15] : SYNAME[(t - LT_SYN) % NSYT]; }
+static const char *const *lfo_tgt_icon(int t) { return t < LT_FX ? TGIC[t] : t < LT_SYN ? FXIC[(t - LT_FX) & 15] : SYIC[(t - LT_SYN) % NSYT]; }
 
 /* ------------------------------------------------------------ the knob bar */
 
@@ -1516,7 +1517,7 @@ static void draw_lfo(void)
             g_caps("OFF", tx, y + 5, 2, C_INK);
             g_text(r == sel ? "Knob 1: aim it" : (r ? "its own: none" : "all tracks: none"), tx, y + 16, C_INK);
         } else {
-            int fx = l->tgt >= LT_FX, nw = g_caps_w(lfo_tgt_name(l->tgt), 2);
+            int fx = l->tgt >= LT_FX && l->tgt < LT_SYN, nw = g_caps_w(lfo_tgt_name(l->tgt), 2);
             lfo_scope(r, x + 3, y + 3, 52, LF_H - 6, C_INK);
             if (fx) g_fill(tx - 2, y + 3, nw + 15, 12, C_INK);          /* an effect: inverted, as a key held */
             g_icon(lfo_tgt_icon(l->tgt), 8, tx, y + 5, 1, fx ? C_PAPER : C_INK);
@@ -1811,18 +1812,18 @@ static void draw_band_content(int kind, int y)
             int n = ui_lfo_sel(), t = S.lfo[n].tgt, o, cx = BAND_X + BAND_W / 2, nb[9], j, u;
             for (j = 0; j < 9; j++) nb[j] = -1;      /* the targets this LFO may have, four each side */
             nb[4] = t;
-            for (j = 3, u = t - 1; j >= 0 && u >= 0; u--) if (lfo_tgt_ok(n, u)) nb[j--] = u;
-            for (j = 5, u = t + 1; j < 9 && u < NLTGT; u++) if (lfo_tgt_ok(n, u)) nb[j++] = u;
+            for (j = 3, u = t - 1; j >= 0 && u >= 0; u--) if (lfo_tgt_shown(n, u)) nb[j--] = u;
+            for (j = 5, u = t + 1; j < 9 && u < NLTGT; u++) if (lfo_tgt_shown(n, u)) nb[j++] = u;
             for (o = -4; o <= 4; o++) {
                 int ix = cx - 8 + o * 21;
                 u = nb[o + 4];
                 if (u < 0) continue;
                 if (o == 0) { g_fill(ix - 3, y, 22, 20, C_INK); g_icon(lfo_tgt_icon(u), 8, ix, y + 2, 2, C_PAPER); }
                 else g_icon(lfo_tgt_icon(u), 8, ix, y + 2, 2, C_INK);
-                if (u >= LT_FX && o > -4 && nb[o + 3] >= 0 && nb[o + 3] < LT_FX) g_fill(ix - 6, y + 1, 1, 18, C_INK);   /* where the effects begin */
+                if ((u >= LT_FX && o > -4 && nb[o + 3] >= 0 && nb[o + 3] < LT_FX) || (u >= LT_SYN && o > -4 && nb[o + 3] >= 0 && nb[o + 3] < LT_SYN)) g_fill(ix - 6, y + 1, 1, 18, C_INK);   /* where the effects begin */
             }
             g_caps(lfo_tgt_name(t), BAND_X, y + 24, 2, C_INK);
-            g_caps_r(t == LT_OFF ? "" : t >= LT_FX ? "PUNCH-IN" : "NOTES", BAND_X + BAND_W, y + 26, 1, C_INK);
+            g_caps_r(t == LT_OFF ? "" : t >= LT_SYN ? "SYNTH" : t >= LT_FX ? "PUNCH-IN" : "NOTES", BAND_X + BAND_W, y + 26, 1, C_INK);
             break;
         }
         if (kind == BD_KNOB) {                         /* the knob you turn: its name, its value, a bar */
