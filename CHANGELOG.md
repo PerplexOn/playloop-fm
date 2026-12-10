@@ -5,13 +5,15 @@ Newest first.
 ## Next
 
 - **Three synth styles in the dice:** MELODY, MINIMAL and DRONE (after AMBIENT) roll four synths in one key and
-  mode, no drums. MELODY, a pop loop: four chords a bar each (I–V–vi–IV and kin, or i–VI–III–VII), bass with pushes into the
-  next bar, chords held or pushed, a lead (e.piano, sync or brass) in eighths whose hook comes back each round
-  with a question on chord 2 and an answer on chord 4 that leads back into the hook (loop conditions: a four-bar
-  phrase from a two-bar track), a counterline above. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
+  mode, no drums. MELODY, IDM after Aphex Twin, Orbital and Squarepusher: a dark
+  mode (dorian, aeolian, phrygian, lydian, harmonic minor) over a pedal; an acid, FM or reese bass in sixteenths
+  with octave jumps, slides and ratchets; a slow pad led through four chords over four bars; an arp of the mode's
+  colours in 12 to 15 steps turning against the bar (up, up and down, Chime-like around the root, leaping), with
+  gaps, chance and octave jumps every other round; above it a sad falling line or a second arp in eighths. MINIMAL, after Steve Reich's phase pieces: a cell of marimba-like notes on S, the same cell
   a step longer on H (they drift a step a loop and meet again), a pulse on K, a second cell in 5, 7, 9 or 11 on P.
-  DRONE: a root, a fifth and colours held for many seconds, slow attacks, glide, tracks a quarter note a step in
-  different lengths, so the chord turns slowly. A roll of one track keeps the key, so the new line fits.
+  DRONE: a root, a fifth and colours held for many seconds, slow attacks, glide; tracks a quarter note a
+  step in 16, 15, 13 and 11 steps, most notes only every second or fourth round (S turns between the fifth and a
+  third or sixth, H sings four colours one a round), so the whole only comes back after hours. A roll of one track keeps the key, so the new line fits.
 - **LFOs on synth values:** with a synth on the track (or any track, for the LFO for all tracks) the targets go on
   past the punch-ins: MACHINE, COLOR, SUB, NOISE, GLIDE, RESO, F.ENV, DRIVE, each with its picture, set for each
   note. (Older firmware reads them as MORPH.)

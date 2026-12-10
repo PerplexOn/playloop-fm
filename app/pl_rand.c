@@ -580,9 +580,9 @@ static int nearest_tone(int sc, int chord, int d)    /* the chord tone (a degree
 
 static void t_harmony(int fresh)                    /* the mode, the two chords, the cell */
 {
-    /* pop: four chords, one a bar; the first and third share two tones, so the tune's first bar fits both */
-    static const int8_t POP_MAJ[6][4] = {{0, 4, 5, 3}, {5, 3, 0, 4}, {0, 3, 5, 4}, {0, 2, 5, 3}, {5, 4, 3, 4}, {0, 5, 3, 4}};
-    static const int8_t POP_MIN[3][4] = {{0, 5, 2, 6}, {0, 6, 5, 6}, {5, 6, 0, 0}};
+    /* IDM: a dark mode over a pedal, four chords a bar each, moving little (i - VI, i - iv - i - v, phrygian II) */
+    static const int8_t IDM_SC[6] = {SC_DORIAN, SC_MINOR, SC_PHRYG, SC_LYDIAN, SC_HMINOR, SC_DORIAN};
+    static const int8_t IDM_CH[6][4] = {{0, 0, 5, 5}, {0, 3, 0, 4}, {0, 6, 5, 6}, {0, 1, 0, 6}, {0, 5, 3, 6}, {0, 2, 5, 4}};
     static const int8_t MIN_SC[5] = {SC_MAJPENT, SC_DORIAN, SC_MAJOR, SC_MIXO, SC_LYDIAN};
     static const int8_t DRN_SC[4] = {SC_DORIAN, SC_LYDIAN, SC_MINOR, SC_MIXO};
     static const int8_t PROG[8][2] = {{0, 4}, {0, 3}, {5, 3}, {0, 5}, {3, 0}, {0, 1}, {5, 4}, {3, 4}};
@@ -590,9 +590,10 @@ static void t_harmony(int fresh)                    /* the mode, the two chords,
     if (!fresh && t_have) return;
     t_have = 1;
     if (k == TS_MELODY) {
-        int m = rnd(0, 9) < 7, j;
-        const int8_t *pg = m ? POP_MAJ[rnd(0, 5)] : POP_MIN[rnd(0, 2)];
-        t_sc = m ? SC_MAJOR : SC_MINOR;
+        int j;
+        const int8_t *pg = IDM_CH[rnd(0, 5)];
+        t_sc = IDM_SC[rnd(0, 5)];
+        if (t_sc == SC_PHRYG && rnd(0, 1)) pg = IDM_CH[3];
         for (j = 0; j < 4; j++) t_ch[j] = pg[j];
         return;
     }
@@ -652,18 +653,19 @@ static void t_voice(int t, const char *const *pre, int npre, float cut, float de
 
 static void t_kit(int t, int key)
 {
-    static const char *const MB[2] = {"fm bass", "rubber"}, *const MH[2] = {"pad", "e.piano"},
-                      *const MM[3] = {"e.piano", "sync", "brass"}, *const MS[2] = {"bell", "e.piano"};
+    static const char *const MB[3] = {"acid", "fm bass", "reese"}, *const MH[3] = {"pad", "sync", "brass"},
+                      *const MM[4] = {"bell", "sync", "e.piano", "stab"}, *const MS[3] = {"bell", "e.piano", "pad"};
     static const char *const NB[2] = {"stab", "fm bass"}, *const NC[3] = {"e.piano", "bell", "chip"},
                       *const NP[2] = {"bell", "chip"};
     static const char *const DB[2] = {"reese", "pad"}, *const DM[2] = {"pad", "sync"},
                       *const DH[3] = {"pad", "sync", "brass"}, *const DP[2] = {"bell", "e.piano"};
     switch (tonal()) {
     case TS_MELODY:
-        if (t == 0) t_voice(t, MB, 2, 0.7f, 1.2f, -1, -1, 0.04f, -1, key);
-        else if (t == 1) t_voice(t, MH, 2, 0.8f, 1.0f, -1, -1, -1, -1, key);
-        else if (t == 2) t_voice(t, MM, 3, 0.8f, 1.0f, -1, -1, 0.03f, -1, key);   /* a lead: a touch of glide */
-        else t_voice(t, MS, 2, 0.7f, 1.4f, -1, -1, -1, -1, key);
+        /* IDM: an acid / FM / reese bass, a slow pad, a bright arp with glide, a sad line above */
+        if (t == 0) t_voice(t, MB, 3, 0.8f, 0.8f, -1, -1, 0.06f, -1, key);
+        else if (t == 1) t_voice(t, MH, 3, 0.45f, 3.0f, 0.4f + rndf() * 0.5f, -1, 0.3f, 0.05f, key);
+        else if (t == 2) t_voice(t, MM, 4, 0.9f, 0.6f + rndf() * 0.4f, -1, -1, 0.02f + rndf() * 0.05f, -1, key);
+        else t_voice(t, MS, 3, 0.6f, 1.6f, 0.05f, -1, 0.1f, -1, key);
         break;
     case TS_MINIMAL:                                     /* short and woody: marimba, vibraphone, a soft pulse */
         if (t == 0) t_voice(t, NB, 2, 0.6f, 0.5f, -1, -1, -1, -1, key);
@@ -712,21 +714,19 @@ static void t_gates(track_t *tr, int t, float legato)
     }
 }
 
-/* MELODY: a pop song's loop. Four chords, a bar each: bass, chords and the counterline run a quarter note a step
- * (16 steps: the four bars). The tune runs in eighths (16 steps: two bars) and is heard twice per round: bar 1
- * the same both times (on chords 1 and 3, which share two tones), bar 2 its own each time (a loop condition):
- * first a question left open on chord 2, then the answer landing on chord 4, with a pickup back into the hook.
- * The hook: a rhythm of syncopations, chord tones on the beats, steps between them, one leap turned back. */
+/* MELODY (2.2, IDM): after Aphex Twin, Orbital, Squarepusher. A pedal bass in sixteenths with octave jumps,
+ * slides and the odd ratchet; a slow pad led through four chords over four bars; an arp of the mode's colours in
+ * an odd length (12 .. 15 against the bass's 16: it turns against the beat, as Orbital's do); above it a sad,
+ * slow line or a second arp in eighths. Some notes come only every other round. */
 static int ctone(int sc, int c, int d, int dir)      /* the chord tone nearest to d, leaning in dir */
 {
     int best = -99, j, o;
     for (o = -1; o <= 2; o++)
         for (j = 0; j < 3; j++) {
-            int x = c + 2 * j + o * 7, sc_d = (x - d) * (dir ? dir : 1);
-            if (dir && sc_d < 0) continue;
+            int x = c + 2 * j + o * 7;
+            if (dir && (x - d) * dir < 0) continue;
             if (best == -99 || pl_absf((float)(x - d)) < pl_absf((float)(best - d))) best = x;
         }
-    (void)sc;
     return best == -99 ? nearest_tone(sc, c, d) : best;
 }
 static int pcl(int sc, int d) { return ((deg(sc, d) % 12) + 12) % 12; }
@@ -769,99 +769,84 @@ static void t_melody(track_t *tr, int t)
 {
     int sc = t_sc, s, b;
     const int8_t *c = t_ch;
-    if (t != 2) tr->div = 4;                         /* a quarter note a step: the four bars */
     switch (t) {
-    case 0:                                          /* bass: the root on 1, now and then 3, a push into the next bar */
-        for (b = 0; b < 4; b++) {
-            int r = deg(sc, c[b]);
-            if (r > 7) r -= 12;
-            tput(tr, t, b * 4, r, 6, 0);
-            if (rnd(0, 1)) tput(tr, t, b * 4 + 2, r + (rnd(0, 2) ? 0 : 12), 4, 0);
-            if (rnd(0, 2) == 0) {                    /* a scale step next to the coming root, an eighth early */
-                int ap = deg(sc, c[(b + 1) & 3] + (rnd(0, 1) ? 1 : -1));
-                if (ap > 8) ap -= 12;
-                tput(tr, t, b * 4 + 3, ap, 4, 0);
-                tr->s[b * 4 + 3].dly = 4;
-            }
+    case 0: {                                        /* the bass: the root, its octave, the fifth and seventh, sliding */
+        static const char *const BR[6] = {"1001001000100100", "1011010110110101", "1000100101001001",
+                                          "1001000110010010", "1100101001101001", "1000001010000010"};
+        static const int8_t BX[6] = {0, 0, 0, 12, -2, 7 - 12};
+        const char *br = BR[rnd(0, 5)];
+        for (s = 0; s < STEPS; s++) if (br[s] == '1') {
+            int d = s == 0 ? 0 : BX[rnd(0, 5)];
+            tput(tr, t, s, d == -2 ? deg(sc, 6) - 12 : d, s % 4 == 0 ? 6 : 5, 0);
+            tr->s[s].bnd = (int8_t)rnd(2, 6);
+            if (s && rnd(0, 7) == 0) tr->s[s].rat = 2;
+            if (s && rnd(0, 5) == 0) { tr->s[s].met = 2; tr->s[s].mph = (int8_t)rnd(0, 1); }
         }
-        t_gates(tr, t, 1.2f);
-        break;
-    case 1:                                          /* chords: one voice led through the four, held, or broken */
-        if (pl_streq(KIT(t, 0).name, "pad") || rnd(0, 2)) {
-            int d = c[0] + 2 * rnd(1, 2);
-            for (b = 0; b < 4; b++) { d = ctone(sc, c[b], d, 0); tput(tr, t, b * 4, deg(sc, d), 5, -1); }
-            t_gates(tr, t, 2.0f);
-        } else {
-            int d = c[0] + 2;                        /* a piano's push: the 1, then the and of 2 */
-            for (b = 0; b < 4; b++) {
-                d = ctone(sc, c[b], d, 0);
-                tput(tr, t, b * 4, deg(sc, d), 5, -1);
-                tput(tr, t, b * 4 + 1, deg(sc, d + 2), 4, -1);
-                tr->s[b * 4 + 1].dly = 4;
-                if (rnd(0, 2) == 0) tput(tr, t, b * 4 + 3, deg(sc, d), 3, -1);
-            }
-            t_gates(tr, t, 1.3f);
-        }
-        break;
-    case 2: {                                        /* the tune */
-        static const char *const HOOK[8] = {"10101011", "10010010", "01010110", "10110100", "00101011", "10010101",
-                                            "11010010", "10100110"};
-        static const char *const QA[6][2] = {        /* bar 2: the question (held), the answer (ending in a pickup) */
-            {"10100000", "01010101"}, {"10010000", "01001011"}, {"11000000", "00101001"},
-            {"10101000", "01010011"}, {"10000000", "00110101"}, {"01100000", "10011001"}};
-        const char *hk = HOOK[rnd(0, 7)], *qa0 = QA[rnd(0, 5)][0], *qa1 = QA[rnd(0, 5)][1];
-        int lift = KIT(t, 0).p[1] < 200.0f ? 12 : 0, lo = rnd(1, 3), span = rnd(4, 5), shape = rnd(0, 3);
-        int pos[8], n = 0, i, d = -99, pd = -99, first;
-        for (s = 0; s < 8; s++) if (hk[s] == '1') pos[n++] = s;
-        for (i = 0; i < n; i++) {                    /* bar 1, both rounds: a contour, chord tones on the beats */
-            float u = n > 1 ? (float)i / (float)(n - 1) : 0.0f, tg;
-            tg = shape == 0 ? (float)lo + (float)span * pl_fsin01(u * 0.5f)
-               : shape == 1 ? (float)(lo + span) - (float)span * 0.8f * u
-               : shape == 2 ? (float)lo + (float)span * u
-               : (float)lo + (float)span * 0.5f + 1.5f * pl_fsin01(u);
-            pd = d;
-            d = mel_pick(lo - 1, lo + span + 1, tg, d, pd, c[0], c[2], pos[i] % 2 == 0);
-            mput(tr, t, pos[i], d, pos[i] % 2 == 0 ? 7 : 6, 1, 0, lift);
-        }
-        first = pos[0];
-        {   /* the question: a little up, held on a tone of chord 2 */
-            int q = d, qp = pd, m = 0, k, last = -1;
-            for (k = 0; k < 8; k++) if (qa0[k] == '1') m++;
-            for (k = 0, i = 0; k < 8; k++) if (qa0[k] == '1') {
-                int ld = ++i == m, nq = mel_pick(lo, lo + span + 2, (float)(d + 1 + i), q, qp, c[1], c[1], ld || k % 2 == 0);
-                qp = q; q = nq;
-                mput(tr, t, 8 + k, q, 6, 2, 0, lift);
-                last = 8 + k;
-            }
-            if (last >= 0) tr->s[last].len = 12;
-        }
-        {   /* the answer: down onto chord 4, its last note a step from the hook's first: the pull back in */
-            int a = d, ap = pd, m = 0, k, h0 = tr->s[first].pit - lift, hd = 0;
-            while (deg(sc, hd) < h0 && hd < 14) hd++;
-            for (k = 0; k < 8; k++) if (qa1[k] == '1' && !tr->s[8 + k].on) m++;
-            for (k = 0, i = 0; k < 8; k++) if (qa1[k] == '1' && !tr->s[8 + k].on) {
-                int ld = ++i == m, na;
-                float tg = (float)d + ((float)(hd + 1) - (float)d) * (float)i / (float)m;
-                na = ld ? hd + (mel_ok(sc, hd + 1, c[3]) && hd + 1 != a ? 1 : -1)
-                        : mel_pick(lo - 1, lo + span + 1, tg, a, ap, c[3], c[3], k % 2 == 0);
-                ap = a; a = na;
-                mput(tr, t, 8 + k, a, k < 4 ? 6 : 5, 2, 1, lift);
-            }
-        }
-        t_gates(tr, t, 1.05f);
-        for (s = 8; s < 16; s++)                     /* the question's last note rings into the bar line */
-            if (tr->s[s].on && tr->s[s].met == 2 && tr->s[s].mph == 0 && tr->s[s].len == 12) tr->s[s].len = 9;
+        t_gates(tr, t, 0.9f);
         break;
     }
-    default:                                         /* a counterline above: a long note a bar, now and then */
-        if (rnd(0, 9) < 3) break;
-        for (b = 0; b < 4; b++) {
-            int at = b * 4 + (rnd(0, 1) ? 1 : 2);
-            if (rnd(0, 3) == 0) continue;
-            tput(tr, t, at, deg(sc, ctone(sc, c[b], c[b] + (rnd(0, 1) ? 4 : 1), 0)) + (KIT(t, 0).p[1] < 400.0f ? 12 : 0), 3, rnd(-3, 3));
-            if (rnd(0, 1)) tr->s[at].dly = 4;
+    case 1: {                                        /* the pad: one voice led through the four chords, slowly */
+        int d = c[0] + 2 * rnd(1, 2);
+        tr->div = 4;
+        for (b = 0; b < 4; b++) { d = ctone(sc, c[b], d, 0); tput(tr, t, b * 4, deg(sc, d), 5, -1); }
+        t_gates(tr, t, 2.0f);
+        for (b = 0; b < 4; b++) tr->s[b * 4].len = 12;
+        break;
+    }
+    case 2: {                                        /* the arp: the mode's colours, an odd length */
+        static const int8_t LN[5] = {12, 13, 14, 15, 16};
+        static const int8_t POOL[7] = {0, 2, 4, 6, 8, 9, 11};   /* root, 3rd, 5th, 7th, 9th, 3rd up, 5th up */
+        int set[5], n = rnd(4, 5), i, j, shape = rnd(0, 3), len = LN[rnd(0, 4)], lift = KIT(t, 0).p[1] < 200.0f ? 12 : 0;
+        int8_t cell[16];
+        for (i = 0; i < n; i++) {                    /* distinct, sorted */
+            int x, dup;
+            do { x = POOL[rnd(0, 6)]; dup = 0; for (j = 0; j < i; j++) if (set[j] == x) dup = 1; } while (dup);
+            set[i] = x;
         }
-        t_gates(tr, t, 1.8f);
+        for (i = 1; i < n; i++) for (j = i; j > 0 && set[j - 1] > set[j]; j--) { int x = set[j]; set[j] = set[j - 1]; set[j - 1] = x; }
+        for (s = 0; s < len; s++) {
+            int k;
+            switch (shape) {
+            case 0: k = s % n; break;                               /* up */
+            case 1: k = s % (2 * n - 2); if (k >= n) k = 2 * n - 2 - k; break;   /* up and down */
+            case 2: k = s % 2 ? 1 + (s / 2) % (n - 1) : 0; break;   /* the root between the others (Chime) */
+            default: k = (s * 3) % n; break;                        /* leaping thirds of the cell */
+            }
+            cell[s] = (int8_t)set[k];
+        }
+        for (s = 0; s < len; s++) {
+            if (s && rnd(0, 6) == 0) continue;       /* a gap now and then */
+            tput(tr, t, s, deg(sc, cell[s]) + lift + (shape == 2 && s % 2 == 0 && rnd(0, 1) ? -12 : 0), s == 0 ? 7 : (s % 4 == 0 ? 6 : 5), (s % 2) ? 2 : -2);
+            tr->s[s].bnd = (int8_t)rnd(2, 5);
+            if (rnd(0, 9) == 0) tr->s[s].rat = 2;
+            if (rnd(0, 6) == 0) tr->s[s].prob = 75;
+            if (s && tr->s[s].pit <= 19 && rnd(0, 7) == 0) { tr->s[s].pit = (int8_t)(tr->s[s].pit + 12); tr->s[s].met = 2; tr->s[s].mph = 1; }
+        }
+        tr->len = (uint8_t)len;
+        t_gates(tr, t, 0.8f);
+        break;
+    }
+    default:
+        if (rnd(0, 1)) {                             /* a sad slow line in eighths: falling, a step at a time */
+            int d = rnd(4, 7), pd = -99, n = rnd(4, 6), k, at = 0;
+            tr->div = 2;
+            for (k = 0; k < n && at < STEPS; k++) {
+                int ch = c[(at * 2 / 8) & 3], nd = mel_pick(1, 9, (float)(d - (k > n / 2 ? 1 : 0)), d, pd, ch, ch, at % 4 == 0);
+                pd = d; d = nd;
+                tput(tr, t, at, deg(sc, d) + 12, 4, rnd(-2, 2));
+                at += rnd(2, 4);
+            }
+            t_gates(tr, t, 1.6f);
+        } else {                                     /* a second arp, slower and shorter: three notes in 10 or 7 */
+            int len = rnd(0, 1) ? 10 : 7, k;
+            tr->div = 2;
+            for (k = 0; k < 3; k++) {
+                int at = (k * len) / 3;
+                tput(tr, t, at, deg(sc, c[0] + 2 * k + (k == 2 ? 2 : 0)) + 12, 4, k - 1);
+            }
+            tr->len = (uint8_t)len;
+            t_gates(tr, t, 1.2f);
+        }
         break;
     }
 }
@@ -903,36 +888,50 @@ static void t_minimal(track_t *tr, int t)
     }
 }
 
+static void dput(track_t *tr, int t, int s, int pit, int vol, int pan, int met, int mph)
+{
+    tput(tr, t, s, pit, vol, pan);
+    tr->s[s].met = (int8_t)met; tr->s[s].mph = (int8_t)mph;
+}
+
+/* DRONE (2.2): a quarter note a step, lengths 16, 15, 13, 11 (they meet again only after hundreds of bars), and
+ * most notes only in one round of two or four: S turns between the fifth and a third or sixth, H sings four
+ * colours, one a round (52 quarters a turn), P glints rarely. So nothing comes back for minutes. */
 static void t_drone(track_t *tr, int t)
 {
-    static const int8_t LS[3] = {12, 14, 10}, LH[3] = {16, 13, 11}, LP[2] = {9, 15};
-    int sc = t_sc, len = STEPS, s;
-    tr->div = 4;                                     /* a quarter note a step: 16 steps are four bars */
+    static const int8_t COL[6][4] = {{2, 1, 2, 4}, {6, 4, 2, 1}, {1, 2, 4, 6}, {4, 3, 2, 1}, {8, 6, 4, 2}, {2, 4, 1, 0}};
+    int sc = t_sc, len = STEPS, s, k;
+    tr->div = 4;
     switch (t) {
-    case 0:
+    case 0:                                          /* the root, now and then a step aside and back */
         tput(tr, t, 0, deg(sc, 0), 5, 0);
-        if (rnd(0, 1)) tput(tr, t, 8, rnd(0, 1) ? deg(sc, 0) : deg(sc, 4) - 12, 4, 0);
+        if (rnd(0, 1)) dput(tr, t, 8, deg(sc, rnd(0, 1) ? 5 : 3) - 12, 4, 0, 4, rnd(1, 3));
+        if (rnd(0, 1)) dput(tr, t, 12, deg(sc, 4) - 12, 4, 0, 4, 3);
         break;
-    case 1:
-        len = LS[rnd(0, 2)];
-        tput(tr, t, 0, deg(sc, 4), 5, -2);
-        if (rnd(0, 1)) tput(tr, t, len / 2, deg(sc, rnd(0, 1) ? 7 : 2), 4, -2);
+    case 1:                                          /* the fifth, then a third or a sixth: one each round */
+        len = 15;
+        dput(tr, t, 0, deg(sc, 4), 5, -2, 2, 0);
+        dput(tr, t, rnd(5, 8), deg(sc, rnd(0, 1) ? 2 : 5), 4, -2, 2, 1);
         break;
-    case 2: {                                        /* colours: the 9th, the 3rd, the 7th, slowly */
-        static const int8_t COL[5] = {1, 2, 6, 4, 8};
-        int n = rnd(2, 3), k, at = 0;
-        len = LH[rnd(0, 2)];
-        for (k = 0; k < n && at < len; k++) {
-            tput(tr, t, at, deg(sc, COL[rnd(0, 4)]) + 12, 4, 2);
-            at += rnd(len / 4, len / 2);
+    case 2: {                                        /* four colours, one a round */
+        const int8_t *cl = COL[rnd(0, 5)];
+        int at = rnd(0, 3);
+        len = 13;
+        for (k = 0; k < 4; k++) {
+            dput(tr, t, at, deg(sc, cl[k]) + 12, 4, 2, 4, k);
+            at = (at + rnd(3, 4)) % len;
+            while (tr->s[at].on) at = (at + 1) % len;
         }
         break;
     }
-    default:
-        len = LP[rnd(0, 1)];
-        tput(tr, t, rnd(0, len - 1), deg(sc, 2 * rnd(0, 3)) + 12, 3, rnd(-3, 3));
-        if (rnd(0, 1)) tput(tr, t, rnd(0, len - 1), deg(sc, 4) + 12, 3, rnd(-3, 3));
-        for (s = 0; s < len; s++) if (tr->s[s].on) tr->s[s].prob = 60;
+    default:                                         /* a glint, high, rarely */
+        len = 11;
+        for (k = 0; k < 3; k++) {
+            int at = rnd(0, len - 1);
+            if (tr->s[at].on) continue;
+            dput(tr, t, at, deg(sc, 2 * rnd(0, 3)) + 12, 3, rnd(-3, 3), 4, rnd(0, 3));
+            tr->s[at].prob = 70;
+        }
         break;
     }
     tr->len = (uint8_t)len;
