@@ -179,9 +179,12 @@ void ui_init(void)
     U.full_redraw = 1;
 }
 
-static int8_t lfo_pick PL_POOL;                      /* LFO: 0 all tracks, 1..4 the track picked */
+static int8_t lfo_pick PL_POOL;                      /* LFO: the tab, 0 all tracks, 1..4 the track picked */
+static int8_t lfo_row[NLFOG] PL_POOL;                /* LFO: each tab's row the knobs set (2.2: 4 a tab) */
 int ui_lfo_pick(void) { return lfo_pick; }
-int ui_lfo_sel(void) { int h = tracks_held(); return h >= 0 ? h + 1 : lfo_pick; }   /* (a track key held: that one) */
+int ui_lfo_grp(void) { int h = tracks_held(); return h >= 0 ? h + 1 : lfo_pick; }   /* (a track key held: that one) */
+int ui_lfo_row(void) { return lfo_row[ui_lfo_grp()] & (NLFOS - 1); }
+int ui_lfo_sel(void) { return LFO_N(ui_lfo_grp(), ui_lfo_row()); }
 
 static void go_page(int p)
 {
@@ -1033,7 +1036,18 @@ static void black_down(int b, int key)
 {
     (void)key;
     U.bk_last = b;
-    if (b <= BK_P && U.page == PG_LFO) {               /* LFO: a track's own LFO; again: all tracks (on release) */
+    if (b <= BK_P && U.page == PG_LFO) {               /* LFO: a track's own LFOs; again: all tracks (on release) */
+        U.full_redraw = 1;
+        return;
+    }
+    if (b >= BK_S1 && b <= BK_S4 && U.page == PG_LFO) {   /* LFO: 1..4 pick the row in the tab (2.2) */
+        static const char TR[4] = {'K', 'S', 'H', 'P'};
+        char msg[24];
+        int g = ui_lfo_grp();
+        lfo_row[g] = (int8_t)(b - BK_S1);
+        if (g) g_fmt(msg, sizeof msg, "LFO %d of %c", b - BK_S1 + 1, TR[g - 1]);
+        else g_fmt(msg, sizeof msg, "LFO %d of all", b - BK_S1 + 1);
+        toast(msg);
         U.full_redraw = 1;
         return;
     }
@@ -1059,7 +1073,7 @@ static void black_up(int b, int key, uint32_t held)
         char msg[24];
         if (key_used[key]) return;
         lfo_pick = (int8_t)(lfo_pick == b + 1 ? 0 : b + 1);
-        if (lfo_pick) g_fmt(msg, sizeof msg, "LFO: track %c", TR[b]); else pl_strncpy(msg, "LFO: all tracks", sizeof msg);
+        if (lfo_pick) g_fmt(msg, sizeof msg, "LFOs of %c", TR[b]); else pl_strncpy(msg, "LFOs of all tracks", sizeof msg);
         toast(msg);
         U.full_redraw = 1;
         return;
@@ -1604,7 +1618,7 @@ void ui_frame(const pl_input_t *in)
     {   /* a black key that needs a word in the band: a sound (its name), clear and undo (they want a hold).
          * Tracks show on the rail, mute on its light: they leave the band alone */
         uint32_t bk = 0;
-        for (i = BK_S1; i <= BK_S4; i++) bk |= 1u << BLACK_KEY[i];
+        if (U.page != PG_LFO) for (i = BK_S1; i <= BK_S4; i++) bk |= 1u << BLACK_KEY[i];   /* (LFO: they pick a row) */
         bk |= 1u << BLACK_KEY[BK_CLEAR] | 1u << BLACK_KEY[BK_UNDO];
         if (in->keys & bk) U.ks_focus_t = now_ms;
     }
@@ -1718,6 +1732,11 @@ void ui_leds(void)
     }
     for (i = 0; i < 4; i++)
         pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == snd_cur() ? LED_ON : LED_GLOW;
+    if (U.page == PG_LFO) {                          /* LFO: 1..4 the rows of the tab: the one picked lit, one at work mid */
+        int on = lfo_group_on(ui_lfo_grp());
+        for (i = 0; i < 4; i++)
+            pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == ui_lfo_row() ? LED_ON : ((on >> i) & 1) ? LED_MID : LED_GLOW;
+    }
     /* M C U each their own light (the LEDs have one colour): M a soft glow (lit while the track is muted),
      * C fully lit (blinking while it erases), U breathing */
     pl_leds[NBTN + BLACK_KEY[BK_MUTE]] = (CH[Q.cur].mute || Q.solo == Q.cur) ? LED_ON : LED_MID;

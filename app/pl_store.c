@@ -171,6 +171,20 @@ static int same_kit(int a, int b)
     return !pl_memcmp(S.kit[a], S.kit[b], sizeof S.kit[a]) && !pl_memcmp(S.shape[a], S.shape[b], sizeof S.shape[a]);
 }
 
+static void put_lfo(wbuf_t *w, const lfo_t *l)
+{
+    w8(w, l->shape); w8(w, l->rate); w8(w, l->tgt); w8(w, (uint8_t)l->dep);
+}
+static void get_lfo(rbuf_t *r, int n)
+{
+    lfo_t *l = &S.lfo[n];
+    l->shape = (uint8_t)pl_clampi(r8(r), 0, NLSHAPE - 1);
+    l->rate = (uint8_t)pl_clampi(r8(r), 0, NLRATE - 1);
+    l->tgt = (uint8_t)pl_clampi(r8(r), 0, NLTGT - 1);
+    l->dep = (int8_t)pl_clampi((int8_t)r8(r), -100, 100);
+    if (!lfo_tgt_ok(n, l->tgt)) l->tgt = LT_OFF;      /* (a mix effect on a track's own: not any more) */
+}
+
 static void put_steps_fx(wbuf_t *w, const pattern_t *p)
 {
     int i, s, k;
@@ -252,10 +266,10 @@ int store_song_encode(uint8_t *buf, int cap)
     for (i = 0; i < NTRK; i++) {
         w8(&w, S.tmix[i].lev); w8(&w, (uint8_t)S.tmix[i].pan); w8(&w, S.tmix[i].drive); w8(&w, S.tmix[i].verb);
     }
-    w8(&w, 'L');                                   /* 1.5: the LFOs (older versions stop before them) */
-    for (i = 0; i < NLFO; i++) {
-        w8(&w, S.lfo[i].shape); w8(&w, S.lfo[i].rate); w8(&w, S.lfo[i].tgt); w8(&w, (uint8_t)S.lfo[i].dep);
-    }
+    w8(&w, 'L');                                   /* 1.5: the LFOs (older versions stop before them): each group's first */
+    for (i = 0; i < NLFOG; i++) put_lfo(&w, &S.lfo[LFO_N(i, 0)]);
+    w8(&w, 'N');                                   /* 2.2: the other three of each group (older versions stop before) */
+    for (i = 0; i < NLFOG; i++) for (n = 1; n < NLFOS; n++) put_lfo(&w, &S.lfo[LFO_N(i, n)]);
     return w.bad ? -1 : w.n;
 }
 
@@ -385,14 +399,12 @@ int store_song_decode(const uint8_t *buf, int len)
             S.tmix[i].verb = (uint8_t)pl_clampi(r8(&r), 0, 100);
         }
     }
-    if (!r.bad && r.at + 1 + NLFO * 4 <= len && buf[r.at] == 'L') {   /* 1.5: the LFOs (else: all off) */
+    if (!r.bad && r.at + 1 + NLFOG * 4 <= len && buf[r.at] == 'L') {   /* 1.5: the LFOs (else: all off): each group's first */
         r.at++;
-        for (i = 0; i < NLFO; i++) {
-            S.lfo[i].shape = (uint8_t)pl_clampi(r8(&r), 0, NLSHAPE - 1);
-            S.lfo[i].rate = (uint8_t)pl_clampi(r8(&r), 0, NLRATE - 1);
-            S.lfo[i].tgt = (uint8_t)pl_clampi(r8(&r), 0, NLTGT - 1);
-            S.lfo[i].dep = (int8_t)pl_clampi((int8_t)r8(&r), -100, 100);
-            if (!lfo_tgt_ok(i, S.lfo[i].tgt)) S.lfo[i].tgt = LT_OFF;   /* (a mix effect on a track's own: not any more) */
+        for (i = 0; i < NLFOG; i++) get_lfo(&r, LFO_N(i, 0));
+        if (!r.bad && r.at + 1 + NLFOG * (NLFOS - 1) * 4 <= len && buf[r.at] == 'N') {   /* 2.2: the others (else: off) */
+            r.at++;
+            for (i = 0; i < NLFOG; i++) for (n = 1; n < NLFOS; n++) get_lfo(&r, LFO_N(i, n));
         }
     }
     return r.bad ? -1 : 0;

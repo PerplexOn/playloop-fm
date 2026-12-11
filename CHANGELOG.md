@@ -4,6 +4,11 @@ Newest first.
 
 ## Next
 
+- **Four LFOs a track:** the LFO page has tabs now, ALL K S H P on the rail, each with four LFOs (twenty in all,
+  before five). K S H P pick the tab (again: ALL), the black keys 1–4 the row; each tab keeps its row, and four
+  pips on each tab show its LFOs at work. A row is taller: its number, the wave, the target, a depth bar. LFOs on
+  the same target add up; on an effect the strongest wins. Saved with the song; older firmware loads each tab's
+  first LFO and ignores the rest.
 - **SPACE reverb:** the Reverb knob on MIX now turns both ways from OFF in the middle: right is ROOM as before,
   left is SPACE, a big dark hall of 3 to 25 seconds. Its delay lines run at a quarter of the rate, so they are
   twice as long (a hall, not a room); a denser start, the lines wobbling slowly so nothing rings metallic, and

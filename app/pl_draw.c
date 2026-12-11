@@ -353,7 +353,8 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         k[2].frac = l->rate / (float)(NLRATE - 1);
         slot_label(&k[0], "Target"); pl_strncpy(k[0].value, lfo_tgt_name(l->tgt), 20); k[0].frac = l->tgt / (float)(NLTGT - 1);
         slot_label(&k[3], "Depth"); g_fmt(k[3].value, 20, "%+d", l->dep); k[3].frac = l->dep / 100.0f; k[3].bi = 1;
-        if (ui_lfo_sel()) g_fmt(cap, capn, "LFO %c", TRK[ui_lfo_sel() - 1]); else pl_strncpy(cap, "LFO all tracks", (size_t)capn);
+        if (ui_lfo_grp()) g_fmt(cap, capn, "LFO %d of %c", ui_lfo_row() + 1, TRK[ui_lfo_grp() - 1]);
+        else g_fmt(cap, capn, "LFO %d of all tracks", ui_lfo_row() + 1);
         break;
     }
     case PG_TRACK: {                                  /* TRACKS: a knob per track, its length; a pad held: its speed */
@@ -1471,19 +1472,22 @@ static void draw_slots(void)
 }
 
 /* ---- MIX, SETUP: one row per knob, knob 1 on top */
-/* ---- LFO (1.5): a row each, all tracks first, then K S H P; the one the knobs set framed. A row: the wave as it
- * runs (a dot where the music is), what it aims at (an effect: inverted, with its key's picture), the depth, the
- * shape and rate. The rail beside: ALL K S H P, a little wave under each one that moves. */
-#define LF_H 33
+/* ---- LFO (1.5; 2.2: four a tab): the rail beside is the tabs, ALL K S H P, the one shown inverted, four pips
+ * under each for its LFOs at work. The rows: the tab's four LFOs, the one the knobs set framed, its number black.
+ * A row: the number (keys 1-4), the wave as it runs (a dot where the music is), what it aims at (an effect:
+ * inverted, with its key's picture), the depth as a number and a bar from the middle, the shape and rate. */
+#define LF_H 42
 #define LF_G 4
 #define LF_W 188
+#define LFT_H 33
+#define LFT_G 4
 static int lf_y(int r) { return GY + r * (LF_H + LF_G); }
 
 static void lfo_scope(int n, int x, int y, int w, int h, int fg)
 {
     const lfo_t *l = &S.lfo[n];
     float pos = seq_pos_now(), rs = (float)LFO_RATE[l->rate % NLRATE], span, start, d = (float)l->dep / 100.0f;
-    int i, py = 0, mid = y + h / 2, amp = h / 2 - 3;
+    int i, py = 0, mid = y + h / 2, amp = h / 2 - 4;
     span = l->shape == LS_SH || l->shape == LS_DRIFT ? 4.0f : 1.0f;     /* cycles in view */
     if (l->shape == LS_HIT) { rs = 1.0f; span = 8.0f; }                 /* per hit: a step each */
     start = pos < 0.0f ? 0.0f : pl_floorf(pos / rs / span) * span;
@@ -1510,39 +1514,55 @@ static void lfo_scope(int n, int x, int y, int w, int h, int fg)
 
 static void draw_lfo(void)
 {
-    int r, sel = ui_lfo_sel();
+    int r, g = ui_lfo_grp(), sel = ui_lfo_row();
     char b[24];
-    for (r = 0; r < NLFO; r++) {
-        const lfo_t *l = &S.lfo[r];
-        int x = GX, y = lf_y(r), on = l->tgt != LT_OFF && l->dep != 0, tx = x + 60;
+    for (r = 0; r < NLFOS; r++) {
+        int n = LFO_N(g, r), x = GX, y = lf_y(r), cur = r == sel, tx = x + 74;
+        const lfo_t *l = &S.lfo[n];
+        int on = l->tgt != LT_OFF && l->dep != 0;
+        char num[2];
+        num[0] = (char)('1' + r); num[1] = 0;
         g_rect(x, y, LF_W, LF_H, C_INK);
         g_notch(x, y, LF_W, 7, C_INK);
-        if (r == sel) { g_frame(x, y, LF_W, LF_H, 2, C_INK); g_notch(x, y, LF_W, 7, C_INK); }
-        g_rect(x + 3, y + 3, 52, LF_H - 6, C_INK);
+        if (cur) { g_frame(x, y, LF_W, LF_H, 2, C_INK); g_notch(x, y, LF_W, 7, C_INK); }
+        if (cur) g_fill(x + 3, y + 3, 15, LF_H - 6, C_INK); else g_rect(x + 3, y + 3, 15, LF_H - 6, C_INK);
+        g_caps_c(num, x + 11, y + LF_H / 2 - 7, 2, cur ? C_PAPER : C_INK);
+        g_rect(x + 20, y + 3, 50, LF_H - 6, C_INK);
         if (!on) {
-            g_dither(x + 5, y + 5, 48, LF_H - 10);
-            g_caps("OFF", tx, y + 5, 2, C_INK);
-            g_text(r == sel ? "Knob 1: aim it" : (r ? "its own: none" : "all tracks: none"), tx, y + 16, C_INK);
-        } else {
+            g_dither(x + 22, y + 5, 46, LF_H - 10);
+            g_caps("OFF", tx, y + 6, 2, C_INK);
+            g_text(cur ? "Knob 1: aim it" : "free", tx, y + 21, C_INK);
+            continue;
+        }
+        lfo_scope(n, x + 20, y + 3, 50, LF_H - 6, C_INK);
+        {
             int fx = l->tgt >= LT_FX && l->tgt < LT_SYN, nw = g_caps_w(lfo_tgt_name(l->tgt), 2);
-            lfo_scope(r, x + 3, y + 3, 52, LF_H - 6, C_INK);
-            if (fx) g_fill(tx - 2, y + 3, nw + 15, 12, C_INK);          /* an effect: inverted, as a key held */
-            g_icon(lfo_tgt_icon(l->tgt), 8, tx, y + 5, 1, fx ? C_PAPER : C_INK);
-            g_caps(lfo_tgt_name(l->tgt), tx + 11, y + 4, 2, fx ? C_PAPER : C_INK);
-            g_fmt(b, sizeof b, "%+d", l->dep);
-            g_caps_r(b, x + LF_W - 6, y + 4, 2, C_INK);
-            if (l->shape == LS_HIT) pl_strncpy(b, "Per hit", sizeof b);
-            else g_fmt(b, sizeof b, "%s, %s", LSHAPE_T[l->shape % NLSHAPE], LRATE_T[l->rate % NLRATE]);
-            g_text(b, tx, y + 16, C_INK);
+            if (fx) g_fill(tx - 2, y + 4, nw + 15, 12, C_INK);          /* an effect: inverted, as a key held */
+            g_icon(lfo_tgt_icon(l->tgt), 8, tx, y + 6, 1, fx ? C_PAPER : C_INK);
+            g_caps(lfo_tgt_name(l->tgt), tx + 11, y + 5, 2, fx ? C_PAPER : C_INK);
+        }
+        g_fmt(b, sizeof b, "%+d", l->dep);
+        g_caps_r(b, x + LF_W - 6, y + 5, 2, C_INK);
+        if (l->shape == LS_HIT) pl_strncpy(b, "Per hit", sizeof b);
+        else g_fmt(b, sizeof b, "%s, %s", LSHAPE_T[l->shape % NLSHAPE], LRATE_T[l->rate % NLRATE]);
+        g_text(b, tx, y + 18, C_INK);
+        {   /* the depth: a bar from the middle */
+            int bx = tx, bw = x + LF_W - 6 - tx, by = y + LF_H - 8, c = bx + bw / 2, e = c + l->dep * (bw / 2) / 100;
+            g_rect(bx, by, bw, 4, C_INK);
+            g_fill(c, by - 1, 1, 6, C_INK);
+            if (e > c) g_fill(c, by, e - c, 4, C_INK); else if (e < c) g_fill(e, by, c - e, 4, C_INK);
         }
     }
-    for (r = 0; r < NLFO; r++) {                       /* the rail: ALL K S H P */
-        int y = lf_y(r), cur = r == sel, fg = cur ? C_PAPER : C_INK, cx = RAIL_X + RAIL_W / 2;
+    for (r = 0; r < NLFOG; r++) {                      /* the tabs: ALL K S H P */
+        int y = GY + r * (LFT_H + LFT_G), cur = r == g, fg = cur ? C_PAPER : C_INK, cx = RAIL_X + RAIL_W / 2, m = lfo_group_on(r), i;
         char L[4];
         if (r) { L[0] = TRK[r - 1]; L[1] = 0; } else pl_strncpy(L, "ALL", sizeof L);
-        if (cur) g_fill(RAIL_X, y, RAIL_W, LF_H, C_INK); else g_rect(RAIL_X, y, RAIL_W, LF_H, C_INK);
-        g_caps_c(L, cx, y + (r ? 4 : 6), r ? 3 : 2, fg);
-        if (S.lfo[r].tgt != LT_OFF && S.lfo[r].dep != 0) g_icon(IC_LFO, 12, cx - 6, y + 19, 1, fg);   /* it is on */
+        if (cur) g_fill(RAIL_X, y, RAIL_W, LFT_H, C_INK); else g_rect(RAIL_X, y, RAIL_W, LFT_H, C_INK);
+        g_caps_c(L, cx, y + (r ? 3 : 5), r ? 3 : 2, fg);
+        for (i = 0; i < NLFOS; i++) {                  /* a pip each: at work filled */
+            int px = cx - 15 + i * 8, py = y + LFT_H - 8;
+            if ((m >> i) & 1) g_fill(px, py, 6, 5, fg); else g_rect(px, py, 6, 5, fg);
+        }
     }
 }
 
@@ -1909,10 +1929,11 @@ static void draw_band_content(int kind, int y)
             else pl_strncpy(b, "hold K S H P: its mix", sizeof b);
             g_text(b, BAND_X, y + 18, C_INK);
         } else if (U.page == PG_LFO) {                 /* LFO at rest: whose LFO the knobs set, how to change it */
-            int sl = ui_lfo_sel();
-            if (sl) g_fmt(b, sizeof b, "Track %c: its own LFO", TRK[sl - 1]); else pl_strncpy(b, "All tracks", sizeof b);
+            int g = ui_lfo_grp();
+            if (g) g_fmt(b, sizeof b, "LFO %d of %c", ui_lfo_row() + 1, TRK[g - 1]);
+            else g_fmt(b, sizeof b, "LFO %d of all tracks", ui_lfo_row() + 1);
             g_text(b, BAND_X, y + 2, C_INK);
-            g_text(sl && tracks_held() < 0 ? "tap again: all tracks" : "tap K S H P: one track", BAND_X, y + 18, C_INK);
+            g_text(g && tracks_held() < 0 ? "1-4: row, tap again: all" : "1-4: row, K S H P: track", BAND_X, y + 18, C_INK);
         } else if (U.page == PG_TRACK) {               /* TRACKS at rest: what the knobs do; a track held: its clock */
             int h = tracks_held();
             if (h >= 0) {

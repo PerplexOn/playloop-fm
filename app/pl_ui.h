@@ -13,7 +13,9 @@ enum { BK_K, BK_S, BK_H, BK_P, BK_S1, BK_S2, BK_S3, BK_S4, BK_MUTE, BK_CLEAR, BK
 extern const uint8_t WHITE_KEY[16];      /* note key index of white key n */
 extern const uint8_t BLACK_KEY[NBK];     /* note key index of black key n */
 int tracks_held(void);
-int ui_lfo_sel(void);                    /* LFO: the one the knobs set, 0 all tracks, 1..4 K S H P */
+int ui_lfo_sel(void);                    /* LFO: the one the knobs set (LFO_N(group, row)) */
+int ui_lfo_grp(void);                    /* LFO: the tab, 0 all tracks, 1..4 K S H P (a track key held: that one) */
+int ui_lfo_row(void);                    /* LFO: the row in that tab, 0..3 */
 int ui_lfo_pick(void);                   /* LFO: the one picked with K S H P (0: none, all tracks) */                   /* TRACKS: the track whose pad is held, -1 none */
 
 enum { OV_NONE, OV_TEMPO, OV_MORPH, OV_PRESET, OV_ASK };

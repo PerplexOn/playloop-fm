@@ -1,0 +1,30 @@
+# LFO page (2.2): four LFOs a tab. ALL K S H P are the tabs, 1..4 (S1..S4) the rows; two LFOs on one track add up;
+# all twenty are saved with the song
+wait 4600
+tap LFO
+tap LFO
+echo --- ALL, row 1: PAN; row 3: FILTER
+turn K1 3
+turn K4 10
+tap S3
+turn K1 16
+echo --- S, row 2: PITCH +100; row 4: PITCH +100 (they add up)
+tap S
+tap S2
+turn K1 2
+turn K4 10
+tap S4
+turn K1 2
+turn K4 10
+shot lfo4_s
+lfo
+tap PLAY
+hitlog 40
+wait 2100
+tap PLAY
+echo --- tab S again: back to ALL, its row 3 still picked
+tap S
+shot lfo4_all
+echo --- saved and loaded with the song
+songtrip
+lfo

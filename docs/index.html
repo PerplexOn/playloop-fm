@@ -226,7 +226,7 @@
       <tr><td><kbd>HOME</kbd> again</td><td>Tracks</td><td>Length of K · S · H · P. A white key ends the picked track there. Hold a track key + knob: its clock, x2 · x1 · /2 · /4 (1/32 to 1/4), shown under its length.</td></tr>
       <tr><td><kbd>SCL</kbd></td><td>Pitch, held: keyboard</td><td>Note · Octave · Bend · Bend rate</td></tr>
       <tr><td><kbd>LFO</kbd></td><td>Groove</td><td>Delay · Pan · Note length · Swing (whole song)</td></tr>
-      <tr><td><kbd>LFO</kbd> again</td><td>LFO</td><td>Target · Shape · Rate · Depth of one LFO (see LFO below).</td></tr>
+      <tr><td><kbd>LFO</kbd> again</td><td>LFO</td><td>Target · Shape · Rate · Depth of one LFO; K S H P tabs, 1–4 rows (see LFO below).</td></tr>
       <tr><td><kbd>ENV</kbd></td><td>Sound</td><td>Tune · Decay · Tone · Morph target. <kbd>ENV</kbd> again: roll the dice on the sound, gently first, then harder. Hold <kbd>ENV</kbd>: roll the whole kit, wide (all 16 sounds, each its own way; the notes stay).</td></tr>
       <tr><td><kbd>EDIT</kbd></td><td>Synth</td><td>The sound's parameters, in five columns. <kbd>EDIT</kbd> again: next column. A synth voice has its own (see Synth voices).</td></tr>
       <tr><td><kbd>ARP</kbd></td><td>Random</td><td>Style · Density · Evolve · Every. <kbd>ARP</kbd> again: roll the track. Hold: roll everything, kit included.</td></tr>
@@ -298,9 +298,12 @@
   <section>
     <h2 data-caps="LFO">LFO</h2>
     <p>Waves that move things for you, always on the tempo. Press <kbd>LFO</kbd> twice (or pick LFO in the page map).
-      There are five: one for <b>all tracks</b> (the top row) and one of each track's own. The knobs set the one
-      framed: all tracks, until you tap <kbd>K</kbd> <kbd>S</kbd> <kbd>H</kbd> <kbd>P</kbd>. Tap the same key again
-      for all tracks. Holding a track key while you turn works too.</p>
+      There are twenty: four for <b>all tracks</b> and four of each track's own. The rail on the right is the tabs,
+      ALL K S H P; the one shown is inverted, and four pips under each tab show which of its LFOs are at work. The
+      page opens on ALL. Tap <kbd>K</kbd> <kbd>S</kbd> <kbd>H</kbd> <kbd>P</kbd> for that track's four, the same key
+      again for ALL. The black keys <kbd>1</kbd>–<kbd>4</kbd> (the sound keys) pick the row the knobs set; its number
+      turns black and the key lights up (a row at work glows half). Each tab keeps its row. Holding a track key
+      while you turn sets that track's picked row.</p>
     <ul>
       <li><kbd>KNOB 1</kbd> Target. On the notes: level, pitch, pan, delay, decay, tone, chance. Then the punch-in
         effects, each with its picture. A track's own LFO only offers what works on one track: REPEAT, ROLL, SKIP
@@ -316,7 +319,9 @@
         often they come on.</li>
     </ul>
     <p>Each row shows its wave with a dot where the music is. A <b>∿</b> in the top bar means an LFO is at work. The
-      LFOs are saved with the song. A punch-in you hold by hand wins over its LFO.
+      LFOs are saved with the song. A punch-in you hold by hand wins over its LFO. Several LFOs on one target add up
+      (two on PITCH at +100 reach two octaves); on an effect the strongest one wins. Older firmware loads a song with
+      each tab's first LFO.
       A track's own REPEAT or ROLL that starts where the track has no note holds on to its last note, so it never goes
       silent. A REPEAT or ROLL punched in for all tracks takes the tracks with a note where it starts; where none
       has one, the last moment that sounded.</p>
