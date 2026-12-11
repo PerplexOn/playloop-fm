@@ -856,6 +856,26 @@ static void tick(uint32_t t)
     Q.tick_count++;
 }
 
+/* a hit written into a step: the track's last note, as hard as it was hit, at the keyboard's pitch */
+static void step_put(step_t *st, int ch)
+{
+    *st = CH[ch].last;
+    st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1;
+    if (hit_vol) st->vol = hit_vol;               /* how hard it was hit (Launchpad Pro) */
+    if (hit_pit != SEQ_NO_PIT) {                /* the note the keyboard played; past a step's range an octave nearer */
+        int p = hit_pit;
+        while (p > PIT_HI) p -= 12;
+        while (p < PIT_LO) p += 12;
+        st->pit = (int8_t)p;
+    }
+}
+
+/* step input (2.2): the hit goes into step pos of the pattern in use, over what was there */
+void seq_step_put(int ch, int pos)
+{
+    step_put(&S.pat[Q.cur_slot].t[ch].s[pos], ch);
+}
+
 /* live recording (1.1, as PlayLoop's d-pad drums): the hit is heard at once and lands on the nearest step
  * of its track, the one that sounded a moment ago or the next one; an empty step gets the track's last
  * note, a step already set just plays (the sequencer has it) */
@@ -888,15 +908,7 @@ int seq_live_pad(int ch)
     else { seq_audition(ch, CH[ch].last.snd & 3); return 0; }
     st = &S.pat[slot].t[ch].s[pos];
     if (st->on) return 0;                         /* a note is there already: the sequencer plays it */
-    *st = CH[ch].last;
-    st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1;
-    if (hit_vol) st->vol = hit_vol;               /* how hard it was hit (Launchpad Pro) */
-    if (hit_pit != SEQ_NO_PIT) {                /* the note the keyboard played; past a step's range an octave nearer */
-        int p = hit_pit;
-        while (p > PIT_HI) p -= 12;
-        while (p < PIT_LO) p += 12;
-        st->pit = (int8_t)p;
-    }
+    step_put(st, ch);
     if (future) Q.live_skip[ch] = (int)Q.tick_count;
     seq_trigger(ch, st, now, 1.0f);
     return 1;

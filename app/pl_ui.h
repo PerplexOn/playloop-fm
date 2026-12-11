@@ -15,6 +15,8 @@ extern const uint8_t BLACK_KEY[NBK];     /* note key index of black key n */
 int tracks_held(void);
 int ui_lfo_sel(void);                    /* LFO: the one the knobs set (LFO_N(group, row)) */
 int ui_lfo_grp(void);                    /* LFO: the tab, 0 all tracks, 1..4 K S H P (a track key held: that one) */
+int ui_stepin(void);                     /* step input: REC on while it stands, on a step page or the keyboard */
+int ui_stepin_pos(void);                 /* step input: the write position on the selected track */
 int ui_lfo_row(void);                    /* LFO: the row in that tab, 0..3 */
 int ui_lfo_pick(void);                   /* LFO: the one picked with K S H P (0: none, all tracks) */                   /* TRACKS: the track whose pad is held, -1 none */
 

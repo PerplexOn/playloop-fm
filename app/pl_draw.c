@@ -345,6 +345,12 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     case PG_STEP: case PG_PITCH: case PG_GROOVE:
         fill_step_slots(k, cap, capn);
         *hint = ui_keys() ? "play the keys" : U.held_steps ? "" : "hold a step, turn";
+        if (ui_stepin()) {                             /* step input: where the next note goes */
+            const track_t *tr = &S.pat[Q.cur_slot].t[Q.cur];
+            g_fmt(cap, capn, "Step in: %d of %d on %c", ui_stepin_pos() + 1, tr->len ? tr->len : STEPS, TRK[Q.cur]);
+            if (ui_keys()) { slot_label(&k[1], "Step"); g_fmt(k[1].value, 20, "%d", ui_stepin_pos() + 1); k[1].frac = ui_stepin_pos() / 15.0f; k[1].bi = 0; }
+            *hint = ui_keys() ? "keys write, KNOB 2 moves" : "1-4 write, C rest, U back";
+        }
         break;
     case PG_LFO: {
         const lfo_t *l = &S.lfo[ui_lfo_sel()];
@@ -1085,6 +1091,10 @@ static void draw_steps(void)
     const track_t *tr = &S.pat[Q.cur_slot].t[Q.cur];
     int s, head = Q.playing ? CH[Q.cur].shown : -1, silent = ch_silent(Q.cur);
     for (s = 0; s < STEPS; s++) draw_cell(s, tr, s == head, silent);
+    if (ui_stepin()) {                                 /* step input: the write position, blinking */
+        cursor_brackets(ui_stepin_pos(), (frame / 8) % 2 == 0 ? 3 : 1);
+        return;
+    }
     for (s = 0; s < STEPS; s++)
         if (((U.held_steps >> s) & 1u) || (s == U.cursor && !U.held_steps)) cursor_brackets(s, 3);
 }
@@ -1095,7 +1105,7 @@ static void draw_keys(void)
     int w, b, x0 = 6, kw = 11, y0 = 46, kh = 92, bh = 56, last = ui_keys_last(), pt = 0;
     char t[32];
     g_fill(GX, GY, 189, 20, C_INK);
-    g_fmt(t, sizeof t, "KEYBOARD  %c  OCT %+d", TRK[Q.cur], ui_keys_oct());
+    g_fmt(t, sizeof t, ui_stepin() ? "STEP IN  %c  OCT %+d" : "KEYBOARD  %c  OCT %+d", TRK[Q.cur], ui_keys_oct());
     g_caps_c(t, GX + 94, GY + 3, 2, C_PAPER);
     for (w = 0; w < 16; w++) {
         int x = x0 + w * kw;
@@ -1111,6 +1121,29 @@ static void draw_keys(void)
             g_fill(x, y0, 7, bh, C_INK);
             if (k == last) g_fill(x + 1, y0 + 1, 5, bh - 2, C_PAPER);
         }
+    }
+    if (ui_stepin()) {                                 /* step input: the track's steps under the keys, the write
+                                                        * position inverted and blinking, the notes as bars */
+        const track_t *tr = &S.pat[Q.cur_slot].t[Q.cur];
+        int len = tr->len ? tr->len : STEPS, pos = ui_stepin_pos(), y = y0 + kh + 6, sh = 16, blink = (frame / 8) % 2 == 0;
+        for (w = 0; w < STEPS; w++) {
+            int x = x0 + w * kw;
+            if (w >= len) { g_dither(x + 2, y + 2, kw - 3, sh - 3); continue; }
+            g_rect(x, y, kw + 1, sh, C_INK);
+            if (w == pos) {
+                g_fill(x + 1, y + 1, kw - 1, sh - 2, blink ? C_INK : C_PAPER);
+                if (tr->s[w].on) g_fill(x + 3, y + 4, kw - 5, sh - 8, blink ? C_PAPER : C_INK);
+            } else if (tr->s[w].on) g_fill(x + 3, y + 4, kw - 5, sh - 8, C_INK);
+            if (w % 4 == 0 && w != pos) g_pixel(x + kw / 2, y + sh + 2, C_INK);   /* the beats */
+        }
+        g_fmt(t, sizeof t, "STEP %d/%d", pos + 1, len);
+        g_caps(t, x0, y + sh + 6, 2, C_INK);
+        if (last >= 0) {
+            pt = pl_clampi(last - 7 + ui_keys_oct() * 12, -KEYS_RANGE, KEYS_RANGE);
+            g_fmt(t, sizeof t, "%s%d", NOTE_NAMES[((pt % 12) + 12) % 12], pt >= 0 ? pt / 12 : -((-pt + 11) / 12));
+            g_caps_r(t, x0 + STEPS * kw, y + sh + 6, 2, C_INK);
+        }
+        return;
     }
     if (last >= 0) {
         pt = pl_clampi(last - 7 + ui_keys_oct() * 12, -KEYS_RANGE, KEYS_RANGE);

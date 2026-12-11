@@ -1,0 +1,50 @@
+# Step input (2.2): REC while it stands. Keyboard: each key writes the write position and moves it on, KNOB 2
+# moves it; a step page: 1..4 write that sound, C a rest, U one back, a white key puts the position there
+wait 4600
+tap SCL
+tap SCL
+wait 100
+tap SCL 900
+wait 100
+tap SCL 900
+turn K1 3
+echo --- P, keyboard, REC: C D E, KNOB 2 skips one, then F
+stepv
+tap REC
+tap w5
+tap w6
+tap w7
+turn K2 1
+tap w8
+wait 100
+stepv
+shot stepin_keys
+echo --- the step page: sound 2, a rest, back one (empties), a white key: 12, sound 3
+tap SCL
+wait 100
+tap S2
+tap CLEAR
+tap UNDO
+tap w12
+tap S3
+wait 100
+steps
+stepv
+shot stepin_steps
+echo --- PLAY: plays (live), REC stays on; stop, REC off
+tap PLAY
+wait 300
+tap PLAY
+tap REC
+tap S1
+steps
+echo --- notes in, REC while it stands: kick and snare together (one step: 1), a hat later (step 2)
+tap REC
+tap w1
+note 99 36 100
+note 99 38 127
+wait 200
+note 99 42 40
+steps 0
+steps 1
+steps 2

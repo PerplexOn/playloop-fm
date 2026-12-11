@@ -4,6 +4,11 @@ Newest first.
 
 ## Next
 
+- **Step input:** REC while it stands (on a step page or the keyboard) records step by step: each note goes into the
+  write position and moves it on, the sequencer waits; past the track's end it goes back to step 1. Keyboard: a
+  strip under the keys shows the steps, KNOB 2 moves the position. Step pages: 1–4 write that sound, C a rest, U
+  one back, a white key moves the position there. A pad controller and notes in write their track; hits within
+  60 ms share a step. The steps follow the track's clock (1/8 for an arp in eighths).
 - **Four LFOs a track:** the LFO page has tabs now, ALL K S H P on the rail, each with four LFOs (twenty in all,
   before five). K S H P pick the tab (again: ALL), the black keys 1–4 the row; each tab keeps its row, and four
   pips on each tab show its LFOs at work. A row is taller: its number, the wave, the target, a depth bar. LFOs on

@@ -198,7 +198,7 @@
         <tr><td><kbd>PRESETS</kbd></td><td>Browse sounds: factory first, then your own.</td></tr>
         <tr><td><kbd>MASTER</kbd></td><td>Volume.</td></tr>
         <tr><td><kbd>OCT− OCT+</kbd></td><td>Page back and on. Both together: help.</td></tr>
-        <tr><td><kbd>PLAY REC</kbd></td><td>Start and stop. Record.</td></tr>
+        <tr><td><kbd>PLAY REC</kbd></td><td>Start and stop. Record: live while it plays, step by step while it stands.</td></tr>
       </table>
     </div>
   </section>
@@ -264,6 +264,16 @@
       note's bend (Filter on a synth). With <kbd>REC</kbd> on and playing, each note lands on the nearest step with
       its pitch. <kbd>FX</kbd> held still fires the punch-ins. <kbd>SCL</kbd> again, or any other page: the keys
       are steps again.</p>
+    <p><b>Step input:</b> press <kbd>REC</kbd> while it stands, on a step page or the keyboard. The sequencer waits:
+      each note goes into the write position and the position moves on a step (past the track's end back to step 1).
+      <kbd>REC</kbd> blinks fast. On the keyboard the banner reads STEP IN and a strip under the keys shows the track's
+      steps, the write position inverted; the keys write, KNOB 2 moves the position (<kbd>OCT-</kbd>
+      <kbd>OCT+</kbd> keep the octave). On a step page the write position blinks on its key and is framed: the
+      sound keys <kbd>1</kbd>–<kbd>4</kbd> write that sound, <kbd>C</kbd> a rest (the step emptied), <kbd>U</kbd> one
+      back (emptied too), a white key puts the position there. A note goes over what was on the step. The steps
+      follow the track's clock: for an arp in eighths set the track to 1/8 first. A pad controller and notes in write
+      their track and sound; hits within 60 ms land on the same step. <kbd>PLAY</kbd> plays the result; with
+      <kbd>REC</kbd> still on, what you play from there is live. Each note is one undo step.</p>
     <p>A synth is one of four <b>machines</b>, each with its own Color. All of them drift a little, like two analogue
       oscillators, and run warm into the filter. The filter envelope also moves the machine's timbre, so a note
       opens and settles.</p>
