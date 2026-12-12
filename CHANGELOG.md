@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.5.0
 
 - **Step input:** REC while it stands (on a step page or the keyboard) records step by step: each note goes into the
   write position and moves it on, the sequencer waits; past the track's end it goes back to step 1. Keyboard: a
