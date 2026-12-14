@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.5.1
 
 - **Mirror page, colours:** the page behind the picture now takes the FM-1's paper colour, so the mirror and the
   screen look alike with every colour scheme (it follows a change at once), also at the edges of the view (before, the yellow of the page showed there).
