@@ -1,0 +1,40 @@
+# LFO page (2.5): the iPad's touch: a row picks it (keys 1-4), a tab picks the track (K S H P), ALL the tab shown again
+wait 4600
+tap LFO
+tap LFO
+wait 100
+echo --- row 3 (ALL)
+touch 60 120
+wait 100
+touch -
+wait 100
+lfosel
+echo --- tab S
+touch 215 100
+wait 100
+touch -
+wait 100
+lfosel
+echo --- row 2 of S
+touch 60 75
+wait 100
+touch -
+wait 100
+lfosel
+echo --- tab P (its lower edge), then P again: ALL
+touch 215 196
+wait 100
+touch -
+wait 100
+lfosel
+touch 215 180
+wait 100
+touch -
+wait 100
+lfosel
+echo --- ALL with ALL shown: nothing
+touch 215 30
+wait 100
+touch -
+wait 100
+lfosel

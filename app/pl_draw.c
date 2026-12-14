@@ -896,6 +896,16 @@ uint32_t ui_touch_keys(int x, int y)
     int cw = rail_page() ? 44 : 55, c, r;
     if (U.help || U.nav || y < GY || y >= GY + 4 * CHT + 3 * GP) return 0;
     if (U.page == PG_MIX || U.page == PG_SETUP || U.page == PG_SYNTH) return 0;
+    if (U.page == PG_LFO) {                            /* LFO (2.5): the rows are keys 1-4, the tabs K S H P */
+        if (x >= RAIL_X - GP / 2) {                    /* (ALL: the tab shown tapped again, as on the device) */
+            int t = (y - GY + 2) / (33 + 4);
+            if (t > NTRK) t = NTRK;
+            if (t == 0) return ui_lfo_pick() ? 1u << BLACK_KEY[BK_K + ui_lfo_pick() - 1] : 0;
+            return 1u << BLACK_KEY[BK_K + t - 1];
+        }
+        r = (y - GY + 2) / (42 + 4); if (r > 3) r = 3;
+        return x >= GX ? 1u << BLACK_KEY[BK_S1 + r] : 0;
+    }
     r = (y - GY + GP / 2) / (CHT + GP); if (r > 3) r = 3;
     if (rail_page() && x >= RAIL_X - GP / 2 && x < RAIL_X + RAIL_W) return 1u << BLACK_KEY[BK_K + r];
     if (x < GX || x >= GX + 4 * cw + 3 * GP) return 0;

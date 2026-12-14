@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Next
+
+- **LFO page by touch:** on the iPad's mirrored screen a row picks that LFO and a tab its track (ALL: the tab
+  shown, tapped again). Before, the page took no touch.
+
 ## 2.5.0
 
 - **Step input:** REC while it stands (on a step page or the keyboard) records step by step: each note goes into the
