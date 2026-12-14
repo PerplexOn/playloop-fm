@@ -79,6 +79,7 @@
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     background: var(--k); color: var(--y); box-shadow: 0 -2px 0 var(--y); transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
   body.live #bar { display: flex; }
+  body.pfull { overflow: hidden; }                    /* the page's own full screen (no browser one) */
   body.hide #bar { transform: translateY(calc(100% + 4px)); pointer-events: none; }
   #status { flex: 1; min-width: 0; overflow: hidden; }
   #bar button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
@@ -837,9 +838,14 @@ if (typeof document !== "undefined") {
       setHint("No FM-1 found. Check the cable.\nMIDI outputs: " + ([...midi.outputs.values()].map((p) => p.name).join(", ") || "none"));
       running(false);
     } else if (!rows) {
+      const quiet = !inMsgs && connectedAt && performance.now() - connectedAt > 5000;
+      const ports = "\nIn: " + ([...midi.inputs.values()].map((p) => p.name).join(", ") || "none") +
+        "\nOut: " + ([...midi.outputs.values()].map((p) => p.name).join(", ") || "none");
       setStatus(dev + ": waiting for the picture (" + inMsgs + " received)");
-      setHint(inMsgs ? "Connected to " + dev + ". The picture is coming." :
-        "Connected to " + dev + ". Waiting for the FM-1.\nInputs: " + ([...midi.inputs.values()].map((p) => p.name).join(", ") || "none"));
+      setHint(inMsgs ? "Connected to " + dev + ". The picture is coming." : quiet ?
+        "No answer from the FM-1. Is PlayLoop FM running on it (not its update mode)? Does the app pass SysEx? " +
+        "Plug the cable straight in, no hub, and reconnect." + ports :
+        "Connected to " + dev + ". Waiting for the FM-1." + ports);
       running(true);
     } else if (kitNote && performance.now() - kitNoteAt < 6000) {
       setStatus(kitNote);
@@ -955,8 +961,12 @@ if (typeof document !== "undefined") {
     const allOut = [...midi.outputs.values()], allIn = [...midi.inputs.values()];
     outs = allOut.filter((p) => FM1.test(p.name));
     ins = allIn.filter((p) => FM1.test(p.name));
-    if (!outs.length && allOut.length === 1) outs = allOut;          // one device only: that one
-    if (!ins.length && allIn.length === 1) ins = allIn;
+    // no name we know (an iPad's MIDI app can name the FM-1's ports its own way, and list its network and
+    // Bluetooth sessions beside it): the hellos go to every device but those sessions, and every input is heard;
+    // only the FM-1's own messages are taken (they say who they are)
+    const OTHER = /network|session|bluetooth|iac|virtual|rtp/i;
+    if (!outs.length) outs = allOut.length === 1 ? allOut : allOut.filter((p) => !OTHER.test(p.name));
+    if (!ins.length) ins = allIn;
     for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { inMsgs++; feed(e.data); } : null;
     const names = outs.map((p) => p.id).join("|");
     if (names !== lastPortNames) {                                   // new device: everything again
@@ -1371,14 +1381,25 @@ if (typeof document !== "undefined") {
 
   const again = () => { if (midi) { wantAll = true; pickPorts(); } else connect(); };
   $("connect").onclick = again;
+  // full screen: the browser's own where it has one; where it has none or says no (the iPad's MIDI apps, which
+  // show the page in a view of their own), the page's: the bar goes away and the picture has the whole view
+  let pseudo = false;
+  const realFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const setPseudo = (on) => { pseudo = on; body.classList.toggle("pfull", on); if (on) scrollTo(0, 0); onFull(); };
   $("full").onclick = (e) => {
     e.stopPropagation();
     const d = document, el = d.documentElement;
-    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    else if (el.requestFullscreen || el.webkitRequestFullscreen) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    if (pseudo) { setPseudo(false); return; }
+    if (realFull()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) { setPseudo(true); return; }
+    let r;
+    try { r = req.call(el); } catch (x) { setPseudo(true); return; }
+    if (r && r.catch) r.catch(() => setPseudo(true));
+    setTimeout(() => { if (!realFull() && !pseudo) setPseudo(true); }, 400);   // (no word back at all)
   };
   // the bar stays; only in full screen it goes away (a tap beside the picture brings it back there)
-  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const isFull = () => realFull() || pseudo;
   const onFull = () => body.classList.toggle("hide", isFull());
   document.addEventListener("fullscreenchange", onFull);
   document.addEventListener("webkitfullscreenchange", onFull);
