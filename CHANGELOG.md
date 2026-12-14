@@ -4,8 +4,11 @@ Newest first.
 
 ## Next
 
-- **LFO page by touch:** on the iPad's mirrored screen a row picks that LFO and a tab its track (ALL: the tab
-  shown, tapped again). Before, the page took no touch.
+- **Touch on every page:** on the iPad's mirrored screen the LFO page takes touch (a row picks that LFO, a tab its
+  track, ALL the tab shown tapped again), the keyboard plays the key under the finger (before: the step grid's
+  keys, not the piano drawn), TRACKS picks a track by its quarter and sets its length on its small steps (before:
+  a 4x4 grid that matched nothing drawn), MIX's rail holds a track, the page map picks a page and a finger closes
+  help.
 
 ## 2.5.0
 

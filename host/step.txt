@@ -1,0 +1,5 @@
+wait 4600
+tap HOME
+wait 300
+shot tm_step
+touchmap

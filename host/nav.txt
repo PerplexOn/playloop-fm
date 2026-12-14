@@ -1,0 +1,6 @@
+wait 4600
+down HOME
+wait 700
+wait 300
+shot tm_nav
+touchmap

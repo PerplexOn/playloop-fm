@@ -1,0 +1,5 @@
+wait 4600
+tap FX
+wait 300
+shot tm_fx
+touchmap

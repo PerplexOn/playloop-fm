@@ -894,9 +894,35 @@ static int rail_page(void)
 uint32_t ui_touch_keys(int x, int y)
 {
     int cw = rail_page() ? 44 : 55, c, r;
-    if (U.help || U.nav || y < GY || y >= GY + 4 * CHT + 3 * GP) return 0;
-    if (U.page == PG_MIX || U.page == PG_SETUP || U.page == PG_SYNTH) return 0;
-    if (U.page == PG_LFO) {                            /* LFO (2.5): the rows are keys 1-4, the tabs K S H P */
+    if (U.help) return 1u << WHITE_KEY[0];             /* help: any key closes it, so does a finger (2.5) */
+    if (ui_keys() && !U.nav) {                          /* the keyboard (2.5): the key drawn under the finger */
+        int x0 = 6, kw = 11, y0 = 46, kh = 92, bh = 56, i, b;
+        if (y < y0 || y >= y0 + kh || x < x0 || x >= x0 + 16 * kw) return 0;
+        if (y < y0 + bh)                                /* the black keys first: they lie on top */
+            for (b = 0; b < NBK; b++)
+                for (i = 0; i < 16; i++)
+                    if (WHITE_KEY[i] == BLACK_KEY[b] - 1 && x >= x0 + (i + 1) * kw - 3 && x < x0 + (i + 1) * kw + 4)
+                        return 1u << BLACK_KEY[b];
+        return 1u << WHITE_KEY[(x - x0) / kw];
+    }
+    if (y < GY || y >= GY + 4 * CHT + 3 * GP) return 0;
+    if (U.page == PG_TRACK && !U.nav) {                 /* TRACKS (2.5): a track's quarter picks it; on the one
+                                                         * picked, its small steps set where it ends (as the keys) */
+        int t = (x >= GX + 118 ? 1 : 0) + (y >= GY + 4 + 92 ? 2 : 0), qx = GX + (t % 2) * 118, qy = GY + 4 + (t / 2) * 92;
+        int gx = qx + 32;
+        if (t == Q.cur && x >= gx - 1 && x < gx + 80 && y >= qy - 1 && y < qy + 80) {
+            c = (x - gx + 1) / 20; r = (y - qy + 1) / 20;
+            return 1u << WHITE_KEY[(r > 3 ? 3 : r) * 4 + (c > 3 ? 3 : c)];
+        }
+        return 1u << BLACK_KEY[BK_K + t];
+    }
+    if (U.page == PG_MIX && !U.nav) {                   /* MIX (2.5): the rail's tabs, held: that track's mix */
+        if (x < RAIL_X - GP / 2) return 0;
+        r = (y - GY + GP / 2) / (CHT + GP); if (r > 3) r = 3;
+        return 1u << BLACK_KEY[BK_K + r];
+    }
+    if (!U.nav && (U.page == PG_SETUP || U.page == PG_SYNTH)) return 0;   /* (knobs only) */
+    if (U.page == PG_LFO && !U.nav) {                  /* LFO (2.5): the rows are keys 1-4, the tabs K S H P */
         if (x >= RAIL_X - GP / 2) {                    /* (ALL: the tab shown tapped again, as on the device) */
             int t = (y - GY + 2) / (33 + 4);
             if (t > NTRK) t = NTRK;

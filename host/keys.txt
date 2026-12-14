@@ -1,0 +1,7 @@
+wait 4600
+tap SCL
+wait 100
+tap SCL 900
+wait 300
+shot tm_keys
+touchmap

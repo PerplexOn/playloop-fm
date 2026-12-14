@@ -1,0 +1,63 @@
+# Touch on every page (2.5): TRACKS (a quarter picks the track, its small steps its length), the keyboard (the key
+# drawn), MIX (the rail held: that track), help (closes), the page map (a page)
+wait 4600
+echo --- TRACKS: S picked, then it ends on step 8
+tap HOME
+wait 100
+touch 150 40
+wait 60
+touch -
+wait 60
+cur
+touch 225 50
+wait 60
+touch -
+wait 60
+len
+echo --- keyboard: a white key, then a black one
+tap SCL
+wait 100
+tap SCL 900
+wait 100
+touch 12 120
+wait 60
+touch -
+wait 60
+keylast
+touch 28 70
+wait 60
+touch -
+wait 60
+keylast
+echo --- help: a finger closes it
+tap SCL 900
+down OCT-
+down OCT+
+wait 50
+up OCT-
+up OCT+
+wait 50
+helpp
+touch 100 100
+wait 60
+touch -
+wait 60
+helpp
+echo --- the page map (HOME held): a finger on PATTERN goes there; MIX: the rail held is that track
+down HOME
+wait 700
+touch 90 180
+wait 60
+touch -
+wait 60
+up HOME
+wait 100
+page
+tap GLO
+wait 100
+touch 215 110
+wait 300
+held
+touch -
+wait 100
+held

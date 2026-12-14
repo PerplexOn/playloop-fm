@@ -1,0 +1,9 @@
+wait 4600
+down OCT-
+down OCT+
+wait 50
+up OCT-
+up OCT+
+wait 300
+shot tm_help
+touchmap

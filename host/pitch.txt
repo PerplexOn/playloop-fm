@@ -1,0 +1,5 @@
+wait 4600
+tap SCL
+wait 300
+shot tm_pitch
+touchmap

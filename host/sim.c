@@ -534,6 +534,15 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "fxamt")) printf("fxamt %.2f\n", (double)S.fxamt[atoi(a) % NFX]);
         else if (!strcmp(cmd, "cur")) printf("cur track %d\n", Q.cur);                              /* the selected track 0..3 */
         else if (!strcmp(cmd, "lfosel")) printf("lfo tab %d row %d\n", ui_lfo_grp(), ui_lfo_row() + 1);   /* LFO: the tab (0 all) and row */
+        else if (!strcmp(cmd, "len")) { int tt; printf("len"); for (tt = 0; tt < NTRK; tt++) printf(" %d", S.pat[Q.cur_slot].t[tt].len); printf("\n"); }   /* the tracks' lengths */
+        else if (!strcmp(cmd, "helpp")) printf("help %d\n", U.help);   /* the help page shown, 0 none */
+        else if (!strcmp(cmd, "keylast")) printf("keylast %d\n", ui_keys_last());   /* keyboard: the last key played */
+        else if (!strcmp(cmd, "page")) printf("page %d\n", U.page);   /* the page shown (PG_*) */
+        else if (!strcmp(cmd, "held")) printf("held %d\n", tracks_held());   /* the track key held, -1 none */
+        else if (!strcmp(cmd, "touchmap")) {   /* the key under each pixel (bit index, -1: none), for a picture of the touch areas */
+            int tx, ty; printf("touchmap\n");
+            for (ty = 0; ty < 240; ty++) { for (tx = 0; tx < 240; tx++) { uint32_t kb = ui_touch_keys(tx, ty); int kbit = -1; while (kb) { kbit++; kb >>= 1; } printf("%d ", kbit); } printf("\n"); }
+        }
         else if (!strcmp(cmd, "fxlive")) { int k; printf("fxlive"); for (k = 0; k < NFX; k++) if (Q.fx_live[k]) printf(" %d", k + 1); printf("\n"); }   /* the punch-ins held now */
         else if (!strcmp(cmd, "ev")) {      /* evolve: the changes in force, per track, and the die */
             int t, k, c[NTRK] = {0};

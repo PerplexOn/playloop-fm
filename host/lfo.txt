@@ -1,0 +1,6 @@
+wait 4600
+tap LFO
+tap LFO
+wait 300
+shot tm_lfo
+touchmap
