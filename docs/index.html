@@ -16,7 +16,7 @@
   html, body { margin: 0; background: var(--y); color: var(--k); }
   body { overflow-x: hidden; -webkit-tap-highlight-color: transparent;
     font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-  body.live { background: var(--k); overflow: hidden; height: 100%; }
+  body.live { background: var(--bg, var(--k)); overflow: hidden; height: 100%; }  /* --bg: the FM-1's paper colour */
   #intro, #bar { -webkit-user-select: none; user-select: none; }
   ::selection { background: var(--k); color: var(--y); }
   svg.px { display: block; shape-rendering: crispEdges; fill: currentColor; overflow: visible; }
@@ -826,6 +826,11 @@ if (typeof document !== "undefined") {
   let mode = "auto", seenAt = 0, connectedAt = 0, slowTries = 0;   // auto: both fast hellos until one answers; cells, fast, slow
   const FM1 = /playloop|tapform|fm-?1|felucca|frasil|m-?vave|sloop|skiff|jiant|melodee|choral/i;
 
+  function paperBg() {                      // st.paper is 0xAABBGGRR
+    const c = st.paper, h = "#" + [c & 255, c >> 8 & 255, c >> 16 & 255].map((v) => v.toString(16).padStart(2, "0")).join("");
+    document.documentElement.style.setProperty("--bg", h);
+  }
+
   function status() {
     const live = lastRow > 0 && performance.now() - lastRow < 4000;   // nothing received yet: not live (page just opened)
     body.classList.toggle("live", live || rows > 0);
@@ -873,6 +878,7 @@ if (typeof document !== "undefined") {
       if (f) {
         if (mode !== "fast") { mode = "fast"; status(); }
         seenAt = performance.now(); lastRow = seenAt; rows++;
+        if (f === "colours") paperBg();                         // the page behind the picture takes the FM-1's paper colour
         if (f === "frame" || f === "colours") dirty = true;   // a whole picture: show it
         return;
       }

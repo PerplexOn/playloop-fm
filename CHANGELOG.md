@@ -4,6 +4,8 @@ Newest first.
 
 ## Next
 
+- **Mirror page, colours:** the page behind the picture now takes the FM-1's paper colour, so the mirror and the
+  screen look alike with every colour scheme (it follows a change at once).
 - **Mirror page, iPad:** when the MIDI app names the FM-1's ports its own way (and lists network or Bluetooth
   sessions beside it), the page now says hello to every device but those sessions and listens to every input,
   taking only the FM-1's own messages. Before, it heard nothing and waited for the picture for good. With no
