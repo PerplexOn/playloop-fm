@@ -16,7 +16,9 @@
   html, body { margin: 0; background: var(--y); color: var(--k); }
   body { overflow-x: hidden; -webkit-tap-highlight-color: transparent;
     font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-  body.live { background: var(--bg, var(--k)); overflow: hidden; height: 100%; }  /* --bg: the FM-1's paper colour */
+  html.live, body.live { background: var(--bg, var(--k)); }
+  html.live, html.live body { height: 100%; }
+  body.live { overflow: hidden; }  /* --bg: the FM-1's paper colour */
   #intro, #bar { -webkit-user-select: none; user-select: none; }
   ::selection { background: var(--k); color: var(--y); }
   svg.px { display: block; shape-rendering: crispEdges; fill: currentColor; overflow: visible; }
@@ -79,7 +81,9 @@
     padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     background: var(--k); color: var(--y); box-shadow: 0 -2px 0 var(--y); transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
   body.live #bar { display: flex; }
-  body.pfull { overflow: hidden; }                    /* the page's own full screen (no browser one) */
+  body.pfull { overflow: hidden; }
+  #xfull { display: none; position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 44px; padding: 0; font-size: 22px; line-height: 44px; z-index: 5; opacity: .75; }
+  body.pfull.live #xfull { display: block; }                    /* the page's own full screen (no browser one) */
   body.hide #bar { transform: translateY(calc(100% + 4px)); pointer-events: none; }
   #status { flex: 1; min-width: 0; overflow: hidden; }
   #bar button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
@@ -149,7 +153,8 @@
 </style>
 </head>
 <body>
-<canvas id="screen" width="240" height="240" aria-label="FM-1 screen"></canvas>
+<button id="xfull" aria-label="Leave full screen">X</button>
+  <canvas id="screen" width="240" height="240" aria-label="FM-1 screen"></canvas>
 <main id="intro">
   <div class="mark">
     <h1 id="title" aria-label="PlayLoop FM"></h1>
@@ -834,6 +839,7 @@ if (typeof document !== "undefined") {
   function status() {
     const live = lastRow > 0 && performance.now() - lastRow < 4000;   // nothing received yet: not live (page just opened)
     body.classList.toggle("live", live || rows > 0);
+    document.documentElement.classList.toggle("live", body.classList.contains("live"));
     if (!midi) return;
     // the firmware's own name once it answered (PLAYLOOP FM 2.0.2); the port's name can be an old one the computer
     // kept (macOS remembers what the FM-1 was called under another firmware, e.g. FRASIL FM-1)
@@ -1392,6 +1398,7 @@ if (typeof document !== "undefined") {
   let pseudo = false;
   const realFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const setPseudo = (on) => { pseudo = on; body.classList.toggle("pfull", on); if (on) scrollTo(0, 0); onFull(); };
+  $("xfull").onclick = (e) => { e.stopPropagation(); setPseudo(false); };
   $("full").onclick = (e) => {
     e.stopPropagation();
     const d = document, el = d.documentElement;
@@ -1411,7 +1418,7 @@ if (typeof document !== "undefined") {
   document.addEventListener("webkitfullscreenchange", onFull);
   try { delete localStorage.soft; } catch (e) {}   // (the PIXEL switch is gone: always sharp)
   // full screen: a real tap beside the picture (the picture itself takes touch) brings the bar or sends it away
-  body.addEventListener("click", (e) => {
+  document.addEventListener("click", (e) => {
     if (!e.isTrusted || !isFull()) return;      // (not the kit file's download link, not outside full screen)
     if (body.classList.contains("live") && !e.target.closest("#bar") && (e.target !== cv || !touchOn)) body.classList.toggle("hide");
   });

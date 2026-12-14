@@ -5,13 +5,13 @@ Newest first.
 ## Next
 
 - **Mirror page, colours:** the page behind the picture now takes the FM-1's paper colour, so the mirror and the
-  screen look alike with every colour scheme (it follows a change at once).
+  screen look alike with every colour scheme (it follows a change at once), also at the edges of the view (before, the yellow of the page showed there).
 - **Mirror page, iPad:** when the MIDI app names the FM-1's ports its own way (and lists network or Bluetooth
   sessions beside it), the page now says hello to every device but those sessions and listens to every input,
   taking only the FM-1's own messages. Before, it heard nothing and waited for the picture for good. With no
   answer after 5 s it says what to check and lists the ports.
 - **Mirror page, FULLSCREEN:** where the browser has no full screen or refuses it (the iPad's MIDI apps), the
-  page makes its own: the bar goes away, a tap beside the picture brings it back, FULLSCREEN again ends it.
+  page makes its own: the bar goes away, a tap beside the picture brings it back, FULLSCREEN again or the X in the corner ends it (a tap beside the picture did nothing on the iPad before).
 - **Touch on every page:** on the iPad's mirrored screen the LFO page takes touch (a row picks that LFO, a tab its
   track, ALL the tab shown tapped again), the keyboard plays the key under the finger (before: the step grid's
   keys, not the piano drawn), TRACKS picks a track by its quarter and sets its length on its small steps (before:
