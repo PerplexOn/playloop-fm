@@ -227,7 +227,7 @@
       <tr><th>BUTTON</th><th>PAGE</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
       <tr><td><kbd>HOME</kbd></td><td>Step</td><td>Level · Ratchet (1–6 hits) · Chance · Loops (play only on loop n of m)</td></tr>
       <tr><td><kbd>HOME</kbd> again</td><td>Tracks</td><td>Length of K · S · H · P. A white key ends the picked track there. Hold a track key + knob: its clock, x2 · x1 · /2 · /4 (1/32 to 1/4), shown under its length.</td></tr>
-      <tr><td><kbd>SCL</kbd></td><td>Pitch, held: keyboard</td><td>Note · Octave · Bend · Bend rate</td></tr>
+      <tr><td><kbd>SEL</kbd></td><td>Pitch, held: keyboard</td><td>Note · Octave · Bend · Bend rate</td></tr>
       <tr><td><kbd>LFO</kbd></td><td>Groove</td><td>Delay · Pan · Note length · Swing (whole song)</td></tr>
       <tr><td><kbd>LFO</kbd> again</td><td>LFO</td><td>Target · Shape · Rate · Depth of one LFO; K S H P tabs, 1–4 rows (see LFO below).</td></tr>
       <tr><td><kbd>ENV</kbd></td><td>Sound</td><td>Tune · Decay · Tone · Morph target. <kbd>ENV</kbd> again: roll the dice on the sound, gently first, then harder. Hold <kbd>ENV</kbd>: roll the whole kit, wide (all 16 sounds, each its own way; the notes stay).</td></tr>
@@ -255,17 +255,17 @@
       past the percussion to the T sounds (T01 rubber to T12 grit), or on the Synth page turn <b>VOICE</b> (knob 1 of
       the first column) up to <b>SYNTH</b>; turned back down it is a drum again. A synth sits in a track like any
       other sound, so a track can mix drums and notes.</p>
-    <p>The steps play the notes: <b>Note</b> and <b>Octave</b> on the Pitch page (<kbd>SCL</kbd>), the length on the
+    <p>The steps play the notes: <b>Note</b> and <b>Octave</b> on the Pitch page (<kbd>SEL</kbd>), the length on the
       Groove page. On a synth, <b>Bend</b> becomes <b>Filter</b>, how far each note opens the filter (0 none,
       negative closes it), and <b>Rate</b> becomes <b>F.Decay</b>, how long that takes: an accent per step.
       Tune, Decay, Tone (the filter) and Morph on the Sound page, the LFOs, FM, PITCH and the dice work on it too;
       the dice keep its notes.</p>
-    <p><b>Keyboard:</b> hold <kbd>SCL</kbd> on any page, or tap it again on the Pitch page. The screen shows a piano
-      with a black KEYBOARD banner and the title reads KEYS; the <kbd>SCL</kbd> light blinks slowly all the while. Now all 27 keys play
+    <p><b>Keyboard:</b> hold <kbd>SEL</kbd> on any page, or tap it again on the Pitch page. The screen shows a piano
+      with a black KEYBOARD banner and the title reads KEYS; the <kbd>SEL</kbd> light blinks slowly all the while. Now all 27 keys play
       the selected track chromatically, the C key (the fifth white key) its own note. <kbd>OCT-</kbd> and
       <kbd>OCT+</kbd> shift an octave (±3; a step keeps notes from two octaves down to three up, higher ones are recorded an octave lower), KNOB 1 picks the track, KNOB 2 the octave, KNOB 3 and 4 stay the next
       note's bend (Filter on a synth). With <kbd>REC</kbd> on and playing, each note lands on the nearest step with
-      its pitch. <kbd>FX</kbd> held still fires the punch-ins. <kbd>SCL</kbd> again, or any other page: the keys
+      its pitch. <kbd>FX</kbd> held still fires the punch-ins. <kbd>SEL</kbd> again, or any other page: the keys
       are steps again.</p>
     <p><b>Step input:</b> press <kbd>REC</kbd> while it stands, on a step page or the keyboard. The sequencer waits:
       each note goes into the write position and the position moves on a step (past the track's end back to step 1).
@@ -770,7 +770,7 @@ if (typeof document !== "undefined") {
     // control boxes in the panel photo's pixels (as Felucca's panel diagram and the PlayLoop FM emulator)
     const P = { MASTER: [124, 117, 219, 237], SELECT: [299, 117, 394, 240], PRESETS: [114, 287, 217, 410], ALGORITHM: [286, 286, 394, 413],
       K1: [919, 113, 1019, 238], K2: [1108, 115, 1203, 238], K3: [1294, 112, 1389, 238], K4: [1477, 113, 1577, 236],
-      FX: [962, 319, 1037, 394], SCL: [1066, 318, 1141, 393], ENV: [1170, 318, 1245, 393], LFO: [1274, 318, 1349, 393], EDIT: [1378, 317, 1452, 392], GLO: [1482, 317, 1557, 392],
+      FX: [962, 319, 1037, 394], SEL: [1066, 318, 1141, 393], ENV: [1170, 318, 1245, 393], LFO: [1274, 318, 1349, 393], EDIT: [1378, 317, 1452, 392], GLO: [1482, 317, 1557, 392],
       HOME: [963, 421, 1038, 497], SAVE: [1068, 420, 1143, 496], ARP: [1172, 420, 1247, 496], SEQ: [1276, 420, 1351, 495], PLAY: [1380, 419, 1455, 495], REC: [1483, 419, 1559, 495],
       "OCT-": [154, 461, 241, 509], "OCT+": [284, 461, 371, 508], SCREEN: [480, 96, 856, 472] };
     const label = (s, cx, top, u, fill) => {
@@ -794,7 +794,7 @@ if (typeof document !== "undefined") {
       const s = n[0] === "K" && n.length === 2 ? "KNOB " + n[1] : n;
       g += label(s, cx, cy + r + 14, n === "ALGORITHM" ? 4 : 5, Y);
     }
-    for (const n of ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"]) {
+    for (const n of ["FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"]) {
       const [x0, y0, x1, y1] = P[n];
       g += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${Y}"/>` +
         label(n, (x0 + x1) / 2, (y0 + y1) / 2 - 8.75, 3.5, K);

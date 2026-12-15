@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Next
+
+- **SEL, not SCL:** the button beside FX is called by its printed name SEL in the manual, the help and the
+  page captions.
+
 ## 2.5.1
 
 - **Mirror page, colours:** the page behind the picture now takes the FM-1's paper colour, so the mirror and the
@@ -71,11 +76,11 @@ Newest first.
   note. (Older firmware reads them as MORPH.)
 - **Fix:** the synth dice picked the drum BELL instead of the synth BELL (bell lines in euclid, hip hop, glitch,
   idm, trap, ambient played as percussion).
-- **Keyboard on the FM-1:** holding SCL on any page (or SCL again on Pitch) turns the 27 keys into a keyboard
-  for the selected track. The screen shows a piano under a KEYBOARD banner, the title reads KEYS and the SCL
+- **Keyboard on the FM-1:** holding SEL on any page (or SEL again on Pitch) turns the 27 keys into a keyboard
+  for the selected track. The screen shows a piano under a KEYBOARD banner, the title reads KEYS and the SEL
   light blinks slowly: chromatic, the C key its own note, OCT- / OCT+ an octave, KNOB 1 the track,
   KNOB 2 the octave (±3). A step now holds notes up to +39 semitones (older firmware plays them at +24). With REC on and playing, notes land on the nearest step with their pitch: synth lines played
-  in. FX held still fires the punch-ins; SCL again or another page gives the steps back.
+  in. FX held still fires the punch-ins; SEL again or another page gives the steps back.
 - **New Launchpad layout:** the 16 patterns sit bottom right as a 4 x 4 (orange, playing bright, the next one
   blinking white, used ones dim), always there beside the yellow punch-ins; the Session switch is gone. The four
   drum pads moved up beside the track pads (K S over H P). The amount slider in column 8 only takes over while a

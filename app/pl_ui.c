@@ -81,7 +81,7 @@ const char *page_button(int p, int *twice)
     *twice = 0;
     switch (p) {
     case PG_STEP: *twice = 2; return "HOME";
-    case PG_PITCH: return "SCL";
+    case PG_PITCH: return "SEL";
     case PG_GROOVE: *twice = 2; return "LFO";
     case PG_LFO: *twice = 2; return "LFO";
     case PG_TRACK: *twice = 2; return "HOME";
