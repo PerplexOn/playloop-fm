@@ -1,0 +1,59 @@
+# page lights: each page lights its own button, whichever way it was reached (OCT+, HOME map, the button)
+wait 3000
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+lit
+tap OCT+
+wait 200
+tap HOME
+wait 200
+tap FX
+wait 200
+lit
+tap GLO
+wait 200
+tap GLO
+wait 200
+lit
+tap LFO
+wait 200
+tap LFO
+wait 200
+lit

@@ -543,6 +543,11 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "helpp")) printf("help %d\n", U.help);   /* the help page shown, 0 none */
         else if (!strcmp(cmd, "keylast")) printf("keylast %d\n", ui_keys_last());   /* keyboard: the last key played */
         else if (!strcmp(cmd, "page")) printf("page %d\n", U.page);   /* the page shown (PG_*) */
+        else if (!strcmp(cmd, "lit")) {   /* the buttons lit fully (LED_ON), after the LEDs are worked out */
+            int b; ui_leds(); printf("lit %d", U.page);
+            for (b = 0; b < NBTN; b++) if (pl_leds[b] == LED_ON) printf(" %s", BTN[b]);
+            printf("\n");
+        }
         else if (!strcmp(cmd, "held")) printf("held %d\n", tracks_held());   /* the track key held, -1 none */
         else if (!strcmp(cmd, "touchmap")) {   /* the key under each pixel (bit index, -1: none), for a picture of the touch areas */
             int tx, ty; printf("touchmap\n");

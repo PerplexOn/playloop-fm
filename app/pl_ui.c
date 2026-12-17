@@ -1772,7 +1772,9 @@ void ui_leds(void)
         int on = ((now / 6615u) & 1u) != 0;
         pl_leds[B_REC] = on ? LED_ON : LED_OFF;
     }
-    pl_leds[B_FX] = Q.live_bits ? LED_ON : (Q.shown_bits ? LED_BREATH : back);
+    /* FX: lit on its page and while an effect is held; breathing where the lane plays one; else the backlight
+     * (before 2.5.3 this went over the page light: on the FX page reached by OCT or HOME it stayed dark) */
+    pl_leds[B_FX] = (Q.live_bits || U.page == PG_FX) ? LED_ON : (Q.shown_bits ? LED_BREATH : back);
 
     /* white keys */
     for (w = 0; w < 16; w++) {

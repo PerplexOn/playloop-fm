@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Next
+
+- **Fix, FX light:** on the FX page the FX button is lit now, however the page was reached (OCT- / OCT+, the
+  HOME page map). Before, it lit only while held.
+
 ## 2.5.2
 
 - **Fix, PRESETS (issue #5):** turning past T05 jumped to P08 and the T sounds could not be reached again.
