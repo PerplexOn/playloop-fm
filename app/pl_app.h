@@ -150,6 +150,7 @@ typedef struct {                         /* settings (saved with the user sounds
     uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
     uint8_t screen_safe;                 /* 1: the panel at 12 MHz (C held at power-on toggles it) */
     uint8_t usb_only;                    /* 1: the device's own output is silent while a computer records over USB */
+    uint8_t algo;                        /* what ALGORITHM turns: an effect FX_*, FX_MORPH the morph (2.6) */
     uint8_t notes_ch;                    /* notes in (MIDI IN jack, USB from a computer): 0 off, else the channel 1..16 */
 } settings_t;
 
@@ -236,6 +237,9 @@ float fx_value(int k);                   /* held: live position, else recorded o
 float fx_value_of(int k, float a);
 int fx_list_index(int k, float a);
 void fx_text(int k, char *buf, int cap);
+float fx_algo_amount(int k, float v);
+extern int algo_k;                       /* the effect ALGORITHM has on now (2.6), -1 none */
+extern float algo_a;                     /* its amount 0..1 (the effect's own scale) */   /* ALGORITHM at v (0..1, on above 0): the effect's amount, deeper as it turns */
 int fx_bend(int k, float delta);         /* move an effect's macro; 1 = a list value changed */
 uint16_t fx_engine_mask(uint16_t bits);
 

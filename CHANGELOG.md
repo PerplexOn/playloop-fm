@@ -4,6 +4,14 @@ Newest first.
 
 ## Next
 
+- **ALGORITHM, free to choose:** hold FX and turn ALGORITHM to put a punch-in on the knob instead of the morph
+  (MORPH is still the first choice and the default). Let go of FX to keep it; the FX page marks it with a small
+  knob, and the choice is kept in the settings. The knob then works like a DJ mixer's effect knob: off at the
+  left end, on and deeper as it turns (REPEAT shorter, HALF lower, FILTER closing, PITCH up), and it stays put.
+  A key held for the same effect wins; with REC on, the knob goes into the effect lane beside what is there.
+- **Fix, settings kept:** what SETUP changes (colours, USB out, LEDs, sync, notes in) is saved now once the
+  sequencer stands and nothing is touched for 2 s. Before, it was only saved with a library save or a stored
+  sound, and otherwise lost at power-off.
 - **Fix, FX light:** on the FX page the FX button is lit now, however the page was reached (OCT- / OCT+, the
   HOME page map). Before, it lit only while held.
 

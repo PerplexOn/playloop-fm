@@ -20,7 +20,7 @@ int ui_stepin_pos(void);                 /* step input: the write position on th
 int ui_lfo_row(void);                    /* LFO: the row in that tab, 0..3 */
 int ui_lfo_pick(void);                   /* LFO: the one picked with K S H P (0: none, all tracks) */                   /* TRACKS: the track whose pad is held, -1 none */
 
-enum { OV_NONE, OV_TEMPO, OV_MORPH, OV_PRESET, OV_ASK };
+enum { OV_NONE, OV_TEMPO, OV_MORPH, OV_PRESET, OV_ASK, OV_PICK };
 
 typedef struct {
     int page;
@@ -85,6 +85,7 @@ const char *nav_info(int slot);           /* one line: what you do there */
 const char *page_button(int p, int *twice); /* the button that goes to p; *twice: 1 its second press, 2 a pair */
 const char *page_again(int p);            /* what pressing that button again does here, or "" */
 int ui_fx_held(void);
+float ui_algo_v(void);                  /* ALGORITHM on an effect: 0 off, up to 1 (2.6) */
 int ui_keys(void);                      /* the keyboard is on (SCL again on PITCH) */
 int ui_keys_oct(void);
 int ui_keys_last(void);                 /* the last key it played, -1 */                    /* the FX button is down */

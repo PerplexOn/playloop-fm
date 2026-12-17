@@ -22,6 +22,9 @@ const uint8_t BLACK_KEY[NBK] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 static pl_input_t prev;
 static uint32_t key_at[NKEYS], btn_at[NBTN];
 static uint8_t key_used[NKEYS], key_had[NKEYS], btn_used[NBTN];
+static uint8_t set_unsaved PL_POOL;                    /* a setting changed, not in flash yet */
+static float algo_v PL_POOL;                           /* ALGORITHM on an effect: 0 off, up to 1 (2.6) */
+float ui_algo_v(void) { return algo_v; }
 static void kit_ask_all(int src);
 static void keys_octave(int d);
 static uint8_t scl_was PL_POOL;                          /* SCL went down on PITCH already */
@@ -417,6 +420,7 @@ static void knob(int k, int d)
             key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
         }
         else { SET.sync = SYNC_ORDER[pl_clampi(sync_pos(SET.sync) + d, 0, plat_bt_avail() ? 4 : 2)]; sync_apply(); }
+        set_unsaved = 1;
         U.full_redraw = 1;
         break;
     default:
@@ -1671,10 +1675,25 @@ void ui_frame(const pl_input_t *in)
         ui_mark_dirty();
     }
     if (in->enc[E_ALGO]) {
-        S.morph = pl_clampf(S.morph + (float)in->enc[E_ALGO] / 24.0f, 0.0f, 1.0f);
-        U.overlay = OV_MORPH;
-        U.overlay_until = now_ms + 1400u;
-        ui_mark_dirty();
+        int d = in->enc[E_ALGO];
+        if (ui_fx_held()) {                              /* FX held: what ALGORITHM turns (2.6), the 16 in a ring */
+            SET.algo = (uint8_t)((SET.algo + NFX * 4 + d) % NFX);
+            algo_v = 0.0f;                             /* (the one it had goes off) */
+            btn_used[B_FX] = 1;                          /* (letting go is no tap: no FX page) */
+            set_unsaved = 1;
+            U.overlay = OV_PICK;
+            U.overlay_until = now_ms + 1400u;
+        } else if (SET.algo % NFX == FX_MORPH) {         /* morph, as always */
+            S.morph = pl_clampf(S.morph + (float)d / 24.0f, 0.0f, 1.0f);
+            U.overlay = OV_MORPH;
+            U.overlay_until = now_ms + 1400u;
+            ui_mark_dirty();
+        } else {                                         /* an effect: left off, then on and deeper */
+            algo_v = pl_clampf(algo_v + (float)d / 24.0f, 0.0f, 1.0f);
+            U.overlay = OV_MORPH;
+            U.overlay_until = now_ms + 1400u;
+        }
+        U.full_redraw = 1;
     }
     if (in->enc[E_PRESETS]) {
         int d = in->enc[E_PRESETS] > 0 ? 1 : -1, n = in->enc[E_PRESETS] > 0 ? in->enc[E_PRESETS] : -in->enc[E_PRESETS];
@@ -1707,8 +1726,13 @@ rest:
     Q.live_bits = 0;
     for (i = 0; i < NFX; i++) if (Q.fx_live[i]) Q.live_bits |= (uint16_t)(1u << i);
     if (Q.focus_fx >= 0 && !Q.fx_live[Q.focus_fx] && U.page != PG_FX) Q.focus_fx = -1;
-    Q.rec_arm = rec && Q.playing && (Q.live_bits || Q.erasing);
-    if (Q.rec_arm && Q.live_bits) ui_mark_dirty();
+    {   /* ALGORITHM on an effect: on above its left end (a hand on the effect wins, the engine sees to that) */
+        int ak = SET.algo % NFX;
+        algo_k = (ak != FX_MORPH && algo_v > 0.0f) ? ak : -1;
+        if (algo_k >= 0) { algo_a = fx_algo_amount(ak, algo_v); if (!Q.fx_live[ak]) Q.fx_use[ak] = algo_a; }
+    }
+    Q.rec_arm = rec && Q.playing && (Q.live_bits || Q.erasing || algo_k >= 0);
+    if (Q.rec_arm && (Q.live_bits || algo_k >= 0)) ui_mark_dirty();
     seq_apply_fx();
     seq_schedule(0);
     undo_tick();
@@ -1716,6 +1740,8 @@ rest:
     /* autosave, 4 s after the last change. Stopped: at once. Playing: in the background, one flash page
      * a frame and no erase (the audio keeps running); it needs sectors erased ahead, which happens while
      * stopped and idle (store_prep_step). Without them it waits for the stop, as before */
+    /* the settings (SETUP, ALGORITHM's effect): saved once stopped and left alone for 2 s (an erase clicks) */
+    if (set_unsaved && !Q.playing && !U.bg && now_ms - U.last_input >= 2000u) { set_unsaved = 0; plat_save_user(); }
     if (U.bg) {
         int r = store_bg_step();
         if (r <= 0) { U.bg = 0; if (r < 0) U.dirty = 1; }

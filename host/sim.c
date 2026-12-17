@@ -543,9 +543,12 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "helpp")) printf("help %d\n", U.help);   /* the help page shown, 0 none */
         else if (!strcmp(cmd, "keylast")) printf("keylast %d\n", ui_keys_last());   /* keyboard: the last key played */
         else if (!strcmp(cmd, "page")) printf("page %d\n", U.page);   /* the page shown (PG_*) */
+        else if (!strcmp(cmd, "fxon")) { int k; printf("fxon algo %d", algo_k); for (k = 0; k < NFX; k++) if ((Q.shown_bits >> k) & 1u) printf(" %d", k + 1); printf("\n"); }   /* the effects at work now */
+        else if (!strcmp(cmd, "lane")) { int fk, st; printf("lane"); for (st = 0; st < STEPS; st++) { printf(" "); for (fk = 0; fk < NFX; fk++) if ((S.pat[Q.cur_slot].fx[st].mask >> fk) & 1u) printf("%d", fk + 1); if (!S.pat[Q.cur_slot].fx[st].mask) printf("."); } printf("\n"); }
+        else if (!strcmp(cmd, "settings")) printf("settings pal %d inv %d leds %d algo %d\n", SET.palette, SET.invert, SET.leds, SET.algo);
         else if (!strcmp(cmd, "lit")) {   /* the buttons lit fully (LED_ON), after the LEDs are worked out */
-            int b; ui_leds(); printf("lit %d", U.page);
-            for (b = 0; b < NBTN; b++) if (pl_leds[b] == LED_ON) printf(" %s", BTN[b]);
+            int lb; ui_leds(); printf("lit %d", U.page);
+            for (lb = 0; lb < NBTN; lb++) if (pl_leds[lb] == LED_ON) printf(" %s", BTN[lb]);
             printf("\n");
         }
         else if (!strcmp(cmd, "held")) printf("held %d\n", tracks_held());   /* the track key held, -1 none */

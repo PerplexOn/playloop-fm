@@ -112,6 +112,7 @@ static int hdr_kind(void)
     if (U.overlay == OV_TEMPO) return 1;
     if (U.overlay == OV_MORPH) return 2;
     if (U.overlay == OV_PRESET) return 3;
+    if (U.overlay == OV_PICK) return 4;
     return 0;
 }
 
@@ -737,6 +738,28 @@ static void draw_layer(int kind)
         g_text(b, 12, off + 160, C_PAPER);
         g_disc(GW - 24, off + 167, on ? 9 : 4, C_PAPER);
         g_text("Turn SELECT", 12, off + 214, C_PAPER);
+    } else if (kind == 4) {                            /* FX held, ALGORITHM turned: what the knob turns */
+        int k = SET.algo % NFX, i;
+        scene_big(k, fx_clock[k], 33);
+        g_caps("ALGORITHM", 8, 8, 2, C_PAPER);
+        g_caps(FXNAME[k], 8, 22, 4, C_PAPER);
+        for (i = 0; i < NFX; i++) {                    /* the 16, as the white keys: where it is */
+            int cx = 8 + i * 14;
+            if (i == k) g_fill(cx, 204, 12, 10, C_PAPER); else g_rect(cx, 204, 12, 10, C_PAPER);
+        }
+        g_text("Let go of FX to keep it", 8, 220, C_PAPER);
+    } else if (kind == 2 && SET.algo % NFX != FX_MORPH) {   /* ALGORITHM on an effect: 0 off, then on, deeper */
+        int k = SET.algo % NFX;
+        char lab[20], val[24];
+        scene_big(k, fx_clock[k], 33);
+        g_caps(FXNAME[k], 8, 8, 4, C_PAPER);
+        pl_strncpy(lab, FXDEF[k].label, sizeof lab);
+        upcase(lab);
+        if (ui_algo_v() <= 0.0f) pl_strncpy(val, "OFF", sizeof val); else { fx_text(k, val, sizeof val); upcase(val); }
+        g_caps(lab, 8, 209, 2, C_PAPER);
+        g_caps_r(val, GW - 8, 206, 3, C_PAPER);
+        g_rect(8, 225, GW - 16, 8, C_PAPER);
+        g_fill(10, 227, (int)((GW - 20) * pl_clampf(ui_algo_v(), 0, 1) + 0.5f), 4, C_PAPER);
     } else if (kind == 2) {                            /* morph */
         scene_big(15, fx_clock[NFX], 33);              /* as the MORPH effect looks, held */
         g_caps("MORPH", 8, 8, 4, C_PAPER);
@@ -1449,6 +1472,10 @@ static void draw_fx_grid(void)
             else if (s % 4 == 0) g_pixel(tx, y + 37, C_INK);
         }
         if (Q.playing) g_fill(x + CW / 2 - 16 + Q.bar_shown * 2, y + 33, 2, 6, C_XOR);
+        if (i == SET.algo % NFX && i != FX_MORPH) {    /* on ALGORITHM: a little knob, top left, clear of the edge */
+            g_disc(x + 7, y + 8, 3, C_INK);
+            g_fill(x + 7, y + 5, 1, 3, C_PAPER);
+        }
         if (live || shown) g_fill(x, y, CW, CHT, C_XOR);
         if (U.page == PG_FX && i == (Q.focus_fx < 0 ? 0 : Q.focus_fx)) cursor_brackets(i, 3);
     }

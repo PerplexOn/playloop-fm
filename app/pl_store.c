@@ -425,6 +425,7 @@ int store_user_encode(uint8_t *buf, int cap)
         wname(&w, USER[u].name);
         for (k = 0; k < ENG_NPARAM; k++) wf(&w, USER[u].p[k]);
     }
+    w8(&w, 'A'); w8(&w, SET.algo);                 /* 2.6: what ALGORITHM turns (older firmware stops before it) */
     return w.bad ? -1 : w.n;
 }
 
@@ -468,6 +469,8 @@ int store_user_decode(const uint8_t *buf, int len)
         if (r.bad) break;
         user_used[u] = 1;
     }
+    SET.algo = FX_MORPH;
+    if (!r.bad && r.at + 2 <= len && buf[r.at] == 'A') { r.at++; SET.algo = (uint8_t)(r8(&r) % NFX); }
     return r.bad ? -1 : 0;
 }
 

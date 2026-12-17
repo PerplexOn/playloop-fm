@@ -1,0 +1,41 @@
+# ALGORITHM on an effect (2.6): FX + ALGORITHM picks it (no FX page on letting go), turned up it is on
+# and deeper, left end off; REC records it into the lane beside what is there; the pick is saved in the settings
+wait 5000
+settings
+down FX
+wait 100
+turn ALGO -7
+wait 100
+up FX
+wait 200
+page
+settings
+tap PLAY
+wait 300
+fxon
+turn ALGO 12
+wait 300
+fxon
+turn ALGO -20
+wait 300
+fxon
+down FX
+wait 100
+turn ALGO -8
+wait 100
+up FX
+wait 100
+settings
+turn ALGO 20
+wait 300
+fxon
+tap REC
+wait 600
+tap REC
+turn ALGO -24
+wait 300
+lane
+fxon
+tap PLAY
+wait 2600
+flash save /tmp/algo.bin

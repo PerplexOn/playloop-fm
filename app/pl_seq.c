@@ -9,6 +9,8 @@
 static void fxq_push(uint32_t t, uint16_t bits);
 
 song_t S PL_POOL;
+int algo_k PL_POOL;
+float algo_a PL_POOL;
 chan_t CH[NTRK];
 static struct { int8_t mode, quiet; int start; } TH[NTRK] PL_POOL;
 static int8_t G_ap[NTRK] PL_POOL, G_quiet[NTRK] PL_POOL;   /* the punch-in's anchor, worked out for all tracks at once */   /* each track's roll/repeat/half: since when (1.5);
@@ -98,6 +100,20 @@ static float fx_default_amt(int k)
     }
     if (d->kind == 2) return pl_log2f(d->def / d->lo) / pl_log2f(d->hi / d->lo);
     return (d->def - d->lo) / (d->hi - d->lo);
+}
+
+/* ALGORITHM on an effect (2.6): turned up, the effect goes deeper. REPEAT and HALF the other way round
+ * (shorter repeats, lower tape), FILTER from the middle (open) down to a closed low pass, PITCH from the
+ * middle up */
+float fx_algo_amount(int k, float v)
+{
+    v = pl_clampf(v, 0.0f, 1.0f);
+    switch (k) {
+    case FX_REP: case FX_HALF: return 1.0f - v;
+    case FX_FILTER: return 0.5f - 0.5f * v;
+    case FX_PITCH: return 0.5f + 0.5f * v;
+    default: return v;
+    }
 }
 
 void fx_text(int k, char *buf, int cap)
@@ -602,6 +618,7 @@ void seq_init(void)
     pl_memset(&Q, 0, sizeof Q);
     Q.queued = -1;
     Q.focus_fx = -1;
+    algo_k = -1;
     Q.solo = -1;
     for (i = 0; i < NTRK; i++) Q.live_skip[i] = -1;
     for (i = 0; i < 16; i++) { Q.ring_t[i] = 0; Q.ring_slot[i] = -1; }
@@ -706,7 +723,15 @@ static void tick(uint32_t t)
                 if (Q.fx_live[k]) {
                     e->mask |= (uint16_t)(1u << k);
                     e->amt[k] = (uint8_t)(S.fxamt[k] * 255.0f + 0.5f);
+                } else if (k == algo_k) {          /* ALGORITHM turned up: recorded as a held one is */
+                    e->mask |= (uint16_t)(1u << k);
+                    e->amt[k] = (uint8_t)(algo_a * 255.0f + 0.5f);
                 }
+            Q.lane_pop[bpos] = 0;
+        } else if (algo_k >= 0) {                   /* only ALGORITHM: into the lane, beside what is there */
+            fxstep_t *e = &pat->fx[bpos];
+            e->mask |= (uint16_t)(1u << algo_k);
+            e->amt[algo_k] = (uint8_t)(algo_a * 255.0f + 0.5f);
             Q.lane_pop[bpos] = 0;
         }
     }
@@ -718,7 +743,8 @@ static void tick(uint32_t t)
             on = (pat->fx[bpos].mask >> k) & 1u;
             a = on ? pat->fx[bpos].amt[k] / 255.0f : S.fxamt[k];
         }
-        if (!Q.fx_live[k] && lfo_step_fx(k, (float)Q.tick_count, &a)) on = 1;   /* an LFO switches it */
+        if (!Q.fx_live[k] && k == algo_k) { on = 1; a = algo_a; }   /* ALGORITHM on it: over the lane and LFOs */
+        else if (!Q.fx_live[k] && lfo_step_fx(k, (float)Q.tick_count, &a)) on = 1;   /* an LFO switches it */
         Q.fx_on[k] = (uint8_t)on;
         Q.fx_use[k] = a;
         if (on) bits |= (uint16_t)(1u << k);
@@ -976,6 +1002,7 @@ void seq_apply_fx(void)
     }
     if (!Q.playing) { fxq_due = 0; fxq_has = 0; pl_memset(fxq_ok, 0, sizeof fxq_ok); }
     bits = Q.live_bits ? Q.live_bits : fxq_due;
+    if (algo_k >= 0) bits |= (uint16_t)(1u << algo_k);   /* ALGORITHM: at once, also while stopped */
     {   /* the LFOs that sweep an effect on the mix: now, not by the step (a hand on it wins) */
         static const uint8_t SW[4] = {FX_FILTER, FX_CRUSH, FX_FUZZ, FX_RING};
         float pos = seq_pos_now(), a;
@@ -983,7 +1010,7 @@ void seq_apply_fx(void)
         for (j = 0; j < 4; j++) {
             k = SW[j];
             lfo_amt[j] = -1.0f;
-            if (pos < 0.0f || Q.fx_live[k]) continue;
+            if (pos < 0.0f || Q.fx_live[k] || k == algo_k) continue;
             {   /* (the mix: only the LFOs for all tracks; two on one effect: the more) */
                 int aim = 0, on = 0;   /* (n: the outer one) */
                 for (n = 0; n < NLFOS; n++)

@@ -1,0 +1,4 @@
+flash load /tmp/algo.bin
+# after t_algo.txt (it saved the flash): the pick comes back after power-on
+wait 5000
+settings
