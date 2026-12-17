@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.5.3
 
 - **Fix, punch-in knobs (#7):** with an effect held, KNOB 1 no longer moves the pick to another effect (KNOB 4
   then turned that one and the held effect seemed stuck). PITCH now goes in semitones (+7, a fifth, works).
