@@ -144,6 +144,10 @@ int fx_bend(int k, float delta)
 {
     float before = fx_value_of(k, S.fxamt[k]);
     S.fxamt[k] = pl_clampf(S.fxamt[k] + delta, 0.0f, 1.0f);
+    if (k == FX_PITCH) {                             /* on whole semitones */
+        float span = FXDEF[k].hi - FXDEF[k].lo;
+        S.fxamt[k] = pl_floorf(S.fxamt[k] * span + 0.5f) / span;
+    }
     return FXDEF[k].kind == 0 && fx_value_of(k, S.fxamt[k]) != before;
 }
 
@@ -408,6 +412,12 @@ void tmix_default(void)
  * often, at their own setting) and all the time for the ones that sweep (FILTER, CRUSH, FUZZ, RING: the LFO moves
  * the amount itself, the depth says how far). A punch-in held by hand wins. */
 const uint8_t LFO_RATE[NLRATE] = {1, 2, 4, 8, 16, 32, 64, 128};
+static uint8_t hit_cnt[NLFO][NTRK] PL_POOL;     /* per hit: each track's hits since the last new value */
+static float hit_val[NLFO][NTRK] PL_POOL;
+
+/* per hit: a new value each Nth hit. The rate knob, from where it stood (1 bar: each hit, as before 2.5.3) up:
+ * every 2nd, 3rd, 4th */
+int lfo_hit_every(const lfo_t *l) { return l->rate > 4 ? l->rate - 3 : 1; }
 
 void lfo_default(void)
 {
@@ -532,7 +542,13 @@ static void lfo_hit(int ch, float pos, int *prob, int *dly)
                      * end too (2.0.1 let the knob's morph through there: a jump at the bottom of each wave) */
             continue;
         }
-        m = (l->shape == LS_HIT ? (float)pl_rng_range(&RNG, -1000, 1000) / 1000.0f : lfo_wave(n, pos)) * (float)l->dep / 100.0f;
+        if (l->shape == LS_HIT) {                   /* a new value every hit, or every 2nd, 3rd, 4th (2.5.3, #10) */
+            int ev = lfo_hit_every(l);
+            if (hit_cnt[n][ch] % ev == 0) hit_val[n][ch] = (float)pl_rng_range(&RNG, -1000, 1000) / 1000.0f;
+            hit_cnt[n][ch] = (uint8_t)((hit_cnt[n][ch] + 1) % ev);
+            m = hit_val[n][ch];
+        } else m = lfo_wave(n, pos);
+        m *= (float)l->dep / 100.0f;
         if (l->tgt >= LT_SYN) {                    /* a synth's own value, for this note (the engine moves it) */
             int sk = l->tgt - LT_SYN + 1, j;
             for (j = 0; j < ns; j++) if (HM.sk[j] == sk) break;   /* the same value twice: they add up */

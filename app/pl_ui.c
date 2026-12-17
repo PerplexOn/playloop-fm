@@ -244,7 +244,11 @@ static void edit_steps(int knob, int d)
         switch (U.page) {
         case PG_PITCH:
             if (knob == 0) st->pit = (int8_t)pl_clampi(st->pit + d, PIT_LO, PIT_HI);
-            else if (knob == 1) st->pit = (int8_t)pl_clampi(st->pit + d * 12, PIT_LO, PIT_HI);
+            else if (knob == 1) {                    /* an octave, only while the note stays whole (2.5.3, #8:
+                                                      * clamped at the top, C turned into D# and stayed) */
+                int c = d > 0 ? d : -d, o = d > 0 ? 12 : -12;
+                while (c-- > 0 && st->pit + o >= PIT_LO && st->pit + o <= PIT_HI) st->pit = (int8_t)(st->pit + o);
+            }
             else if (knob == 2) st->bnd = (int8_t)pl_clampi(st->bnd + d, -8, 8);
             else st->bln = (int8_t)pl_clampi(st->bln + d, 1, 12);
             break;
@@ -280,6 +284,9 @@ static void edit_steps(int knob, int d)
 
 static int snd_cur(void) { return CH[Q.cur].last.snd & 3; }
 
+/* one click of KNOB 4 on an effect: a 24th of the way; PITCH a semitone (2.5.3, #7: it went in whole tones) */
+static float fx_click(int k) { return k == FX_PITCH ? 1.0f / (FXDEF[k].hi - FXDEF[k].lo) : 1.0f / 24.0f; }
+
 static int fx_any_live(void) { int i; for (i = 0; i < NFX; i++) if (Q.fx_live[i]) return 1; return 0; }
 
 /* a finger on the mirrored screen went up (down: negative) by px pixels: with a punch-in held, its amount, half
@@ -294,7 +301,7 @@ void ui_touch_bend(int px)
 static void knob(int k, int d)
 {
     if (k == 3 && fx_any_live() && Q.focus_fx >= 0) {   /* an effect held: KNOB 4 is its amount, on every page */
-        fx_bend(Q.focus_fx, (float)d / 24.0f);
+        fx_bend(Q.focus_fx, (float)d * fx_click(Q.focus_fx));
         ui_mark_dirty();
         return;
     }
@@ -347,8 +354,9 @@ static void knob(int k, int d)
         break;
     case PG_FX:                                       /* KNOB 1 picks an effect, KNOB 4 sets its amount */
         if (Q.focus_fx < 0) Q.focus_fx = 0;
-        if (k == 0) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
-        else if (k == 3) { fx_bend(Q.focus_fx, (float)d / 24.0f); ui_mark_dirty(); }
+        if (k == 0 && !fx_any_live()) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
+        /* (2.5.3: an effect held keeps KNOB 1 off it, else KNOB 4 went to another, and seemed dead, #7) */
+        else if (k == 3) { fx_bend(Q.focus_fx, (float)d * fx_click(Q.focus_fx)); ui_mark_dirty(); }
         break;
     case PG_LFO: {                                   /* the LFO picked (all tracks, or K S H P): target, shape, rate, depth */
         lfo_t *l = &S.lfo[ui_lfo_sel()];
@@ -356,7 +364,7 @@ static void knob(int k, int d)
         k = k == 0 ? 2 : k == 1 ? 0 : k == 2 ? 1 : 3;  /* (2.0.2: the target first) */
         if (h >= 0) key_used[BLACK_KEY[BK_K + h]] = 1;
         if (k == 0) l->shape = (uint8_t)pl_clampi(l->shape + d, 0, NLSHAPE - 1);
-        else if (k == 1) l->rate = (uint8_t)pl_clampi(l->rate + d, 0, NLRATE - 1);
+        else if (k == 1) l->rate = (uint8_t)pl_clampi(l->rate + d, l->shape == LS_HIT ? 4 : 0, NLRATE - 1);   /* (per hit: each, 2nd, 3rd, 4th) */
         else if (k == 2) {                           /* (a track's own: only what one track can do) */
             int n = ui_lfo_sel(), t = l->tgt, st = d > 0 ? 1 : -1, c = d > 0 ? d : -d;
             while (c-- > 0) {
@@ -637,6 +645,18 @@ static void clear_action(void)                    /* CLEAR held: what it clears 
             toast(msg);
         }
         break;
+    case PG_LFO: {                                    /* the tab's four LFOs back to off (2.5.3, #10) */
+        static const char *const GN[NLFOG] = {"all", "K", "S", "H", "P"};
+        int g = ui_lfo_grp(), n;
+        undo_touch(U_LFO, 0, 0);
+        for (n = 0; n < NLFOS; n++) {
+            lfo_t *l = &S.lfo[LFO_N(g, n)];
+            l->shape = LS_SINE; l->rate = 4; l->tgt = LT_OFF; l->dep = 50;
+        }
+        g_fmt(msg, sizeof msg, "LFOs %s cleared", GN[g]);
+        toast(msg);
+        break;
+    }
     case PG_SOUND: case PG_SYNTH:
         undo_touch(U_SOUND, Q.cur, snd_cur());
         KIT(Q.cur, snd_cur()) = lab_factory(lab_first(Q.cur) + snd_cur());

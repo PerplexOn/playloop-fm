@@ -310,7 +310,7 @@ int ev_keep(void);                       /* the variation into the pattern; 1 = 
 int ev_any(void);                 /* a roll of everything: new hard edits shared by all tracks */
 
 /* undo */
-enum { U_NONE, U_TRACK, U_PATTERN, U_SOUND, U_SONG, U_LANE, U_RANDOM };
+enum { U_NONE, U_TRACK, U_PATTERN, U_SOUND, U_SONG, U_LANE, U_RANDOM, U_LFO };
 void undo_touch(int kind, int a, int b); /* before an edit of that target */
 const track_t *undo_track_base(int slot, int trk);
 void undo_break(void);                   /* the next touch starts a step of its own */   /* the copy before the run of edits on it still going, or 0 */
@@ -334,6 +334,7 @@ int lfo_tgt_shown(int n, int t);        /* ... and offered now (the synth's valu
 int lfo_tgt_ok(int n, int t);            /* LFO n may aim at t (a track's own: what one track can do) */
 float lfo_wave(int n, float pos);        /* LFO n's wave at pos (steps since the start), -1..1 */
 float seq_pos_now(void);                 /* where the music is now, in steps; -1 stopped */
+int lfo_hit_every(const lfo_t *l);       /* per hit: a new value every 1..4 hits */
 extern const uint8_t LFO_RATE[NLRATE];   /* a cycle, in steps */
 void tmix_default(void);                 /* every track as before: full level, centre, no drive, full send */
 

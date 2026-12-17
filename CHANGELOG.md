@@ -4,6 +4,14 @@ Newest first.
 
 ## Next
 
+- **Fix, punch-in knobs (#7):** with an effect held, KNOB 1 no longer moves the pick to another effect (KNOB 4
+  then turned that one and the held effect seemed stuck). PITCH now goes in semitones (+7, a fifth, works).
+- **Fix, octave on a held step (#8):** KNOB 2 on PITCH stops at the top or bottom octave and keeps the note.
+  Before, the note was clamped at the top (a C became D#) and stayed wrong on the way down.
+- **LFO page, CLEAR (#10):** holding CLEAR there clears the tab's four LFOs (UNDO brings them back), not the
+  track's steps.
+- **LFO per hit, every Nth (#10):** KNOB 3 on a per-hit LFO picks a new value every hit, or every 2nd, 3rd or
+  4th hit of each track, held in between. Per-hit LFOs saved with older firmware stay at every hit.
 - **ALGORITHM, free to choose:** hold FX and turn ALGORITHM to put a punch-in on the knob instead of the morph
   (MORPH is still the first choice and the default). Let go of FX to keep it; the FX page marks it with a small
   knob, and the choice is kept in the settings. The knob then works like a DJ mixer's effect knob: off at the

@@ -1,0 +1,50 @@
+# 2.5.3, issues #7 #8 #10. PITCH: an octave only while the note stays whole (it clamped C to D#).
+wait 5000
+setstep 0 0 0 0
+tap OCT+
+wait 200
+tap OCT+
+wait 200
+page
+down w1
+wait 400
+turn K2 6
+wait 100
+stepv 0
+turn K2 -6
+wait 100
+stepv 0
+up w1
+wait 100
+# LFO: per hit every 4th hit; CLEAR held clears the tab's LFOs, UNDO brings them back
+tap LFO
+wait 300
+tap LFO
+wait 300
+page
+turn K1 3
+turn K2 6
+turn K3 3
+wait 100
+lfo
+down CLEAR
+wait 900
+up CLEAR
+wait 100
+lfo
+tap UNDO
+wait 300
+lfo
+# FX: an effect held, KNOB 1 does not take KNOB 4 away; PITCH goes in semitones
+tap FX
+wait 300
+page
+fxamt 14
+down w15
+wait 100
+turn K1 2
+turn K4 7
+wait 100
+fxamt 14
+up w15
+wait 100

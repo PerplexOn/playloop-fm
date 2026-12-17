@@ -1,0 +1,15 @@
+# LFO per hit, every 3rd: each track holds a value for three of its hits (2.5.3, #10)
+wait 5000
+tap LFO
+wait 300
+tap LFO
+wait 300
+turn K1 2
+turn K2 6
+turn K3 2
+turn K4 10
+wait 100
+hitlog 40
+tap PLAY
+wait 6000
+lfo

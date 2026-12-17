@@ -356,8 +356,15 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     case PG_LFO: {
         const lfo_t *l = &S.lfo[ui_lfo_sel()];
         slot_label(&k[1], "Shape"); pl_strncpy(k[1].value, LSHAPE[l->shape % NLSHAPE], 20); k[1].frac = l->shape / (float)(NLSHAPE - 1);
-        slot_label(&k[2], "Rate"); pl_strncpy(k[2].value, l->shape == LS_HIT ? "EVERY HIT" : LRATE[l->rate % NLRATE], 20);
-        k[2].frac = l->rate / (float)(NLRATE - 1);
+        slot_label(&k[2], "Rate");
+        if (l->shape == LS_HIT) {                        /* each hit, or every 2nd, 3rd, 4th */
+            static const char *const EV[4] = {"EVERY HIT", "EVERY 2ND", "EVERY 3RD", "EVERY 4TH"};
+            pl_strncpy(k[2].value, EV[(lfo_hit_every(l) - 1) & 3], 20);
+            k[2].frac = (lfo_hit_every(l) - 1) / 3.0f;
+        } else {
+            pl_strncpy(k[2].value, LRATE[l->rate % NLRATE], 20);
+            k[2].frac = l->rate / (float)(NLRATE - 1);
+        }
         slot_label(&k[0], "Target"); pl_strncpy(k[0].value, lfo_tgt_name(l->tgt), 20); k[0].frac = l->tgt / (float)(NLTGT - 1);
         slot_label(&k[3], "Depth"); g_fmt(k[3].value, 20, "%+d", l->dep); k[3].frac = l->dep / 100.0f; k[3].bi = 1;
         if (ui_lfo_grp()) g_fmt(cap, capn, "LFO %d of %c", ui_lfo_row() + 1, TRK[ui_lfo_grp() - 1]);
@@ -1639,7 +1646,10 @@ static void draw_lfo(void)
         }
         g_fmt(b, sizeof b, "%+d", l->dep);
         g_caps_r(b, x + LF_W - 6, y + 5, 2, C_INK);
-        if (l->shape == LS_HIT) pl_strncpy(b, "Per hit", sizeof b);
+        if (l->shape == LS_HIT) {
+            static const char *const PH[4] = {"Per hit", "Per 2nd hit", "Per 3rd hit", "Per 4th hit"};
+            pl_strncpy(b, PH[(lfo_hit_every(l) - 1) & 3], sizeof b);
+        }
         else g_fmt(b, sizeof b, "%s, %s", LSHAPE_T[l->shape % NLSHAPE], LRATE_T[l->rate % NLRATE]);
         g_text(b, tx, y + 18, C_INK);
         {   /* the depth: a bar from the middle */
