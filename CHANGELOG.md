@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.5.2
 
 - **Fix, PRESETS (issue #5):** turning past T05 jumped to P08 and the T sounds could not be reached again.
   P08 and T06 are both called "bell", and the list found a sound by its name only. It now tells them apart.
