@@ -219,14 +219,19 @@ static int strip_eq(const char *a, const char *b)   /* names equal, ignoring the
     while (*a && *a != '*' && *a == *b) { a++; b++; }
     return (*a == 0 || *a == '*') && (*b == 0 || *b == '*');
 }
-static int list_find(const char *name)
+/* a sound's place in the list. Two sounds can share a name (P08 and T06 are both "bell"): then the one with
+ * the very same values, else the one of the same kind (a drum or a synth voice), else the first */
+static int list_find(const sound_t *s)
 {
-    int i, n = list_len();
+    int i, n = list_len(), first = -1, kind = -1;
     for (i = 0; i < n; i++) {
         sound_t v = list_get(i, 0, 0);
-        if (strip_eq(name, v.name)) return i;
+        if (!strip_eq(s->name, v.name)) continue;
+        if (!pl_memcmp(v.p, s->p, sizeof v.p)) return i;
+        if (first < 0) first = i;
+        if (kind < 0 && lab_synth(v.p) == lab_synth(s->p)) kind = i;
     }
-    return -1;
+    return kind >= 0 ? kind : first;
 }
 
 /* a slot that has just become a synth: its morph goes to another synth of the track, if there is one
@@ -241,7 +246,7 @@ static void morph_fit(int ch, int snd)
 
 int lab_browse(int ch, int snd, int dir)
 {
-    int n = list_len(), i = list_find(KIT(ch, snd).name);
+    int n = list_len(), i = list_find(&KIT(ch, snd));
     if (i < 0) i = lab_first(ch) - (dir > 0 ? 1 : 0);
     i = ((i + dir) % n + n) % n;
     KIT(ch, snd) = list_get(i, 0, 0);
@@ -253,7 +258,7 @@ int lab_browse(int ch, int snd, int dir)
 
 void lab_browse_name(int ch, int snd, char *buf, int cap)
 {
-    int i = list_find(KIT(ch, snd).name);
+    int i = list_find(&KIT(ch, snd));
     char tag[8];
     if (i < 0) { pl_strncpy(buf, KIT(ch, snd).name, (size_t)cap); return; }
     list_get(i, tag, sizeof tag);
@@ -262,7 +267,7 @@ void lab_browse_name(int ch, int snd, char *buf, int cap)
 
 int lab_browse_tag(int ch, int snd, char *tag, int cap)   /* its place in the list (K10, U03), 0 if not there */
 {
-    int i = list_find(KIT(ch, snd).name);
+    int i = list_find(&KIT(ch, snd));
     if (i < 0) return 0;
     list_get(i, tag, cap);
     return 1;
@@ -270,7 +275,7 @@ int lab_browse_tag(int ch, int snd, char *tag, int cap)   /* its place in the li
 
 void lab_revert(int ch, int snd)
 {
-    int i = list_find(KIT(ch, snd).name);
+    int i = list_find(&KIT(ch, snd));
     KIT(ch, snd) = i >= 0 ? list_get(i, 0, 0) : lab_factory(lab_first(ch) + snd);
     kit_send(ch, snd);
     if (!Q.playing) seq_audition(ch, snd);

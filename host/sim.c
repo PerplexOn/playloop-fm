@@ -494,6 +494,11 @@ int main(int argc, char **argv)
             if (n >= 4) st->snd = (int8_t)(atoi(arg3) & 3);
             if (n >= 5) st->pit = (int8_t)atoi(arg4);
         }
+        else if (!strcmp(cmd, "tag")) {          /* tag T S: that slot's place in the sound list (K10, T06) */
+            char t[8];
+            if (!lab_browse_tag(atoi(a) & 3, atoi(b) & 3, t, sizeof t)) { t[0] = 45; t[1] = 0; }
+            printf("tag %s\n", t);
+        }
         else if (!strcmp(cmd, "setsnd")) {       /* setsnd T S NAME: a factory sound (by name) into slot S of track T */
             int f;
             char *u;

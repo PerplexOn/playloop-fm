@@ -1,0 +1,23 @@
+# PRESETS through the sounds (issue 5): P08 and T06 are both "bell"; the list must not jump between them
+wait 4600
+setsnd 3 0 rise
+tap P
+wait 200
+turn PRESETS 1
+tag 3 0
+turn PRESETS 1
+tag 3 0
+turn PRESETS 1
+tag 3 0
+turn PRESETS 4
+tag 3 0
+turn PRESETS 1
+tag 3 0
+turn PRESETS 1
+tag 3 0
+turn PRESETS -1
+tag 3 0
+turn PRESETS -1
+tag 3 0
+turn PRESETS -1
+tag 3 0

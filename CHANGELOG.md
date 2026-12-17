@@ -4,6 +4,8 @@ Newest first.
 
 ## Next
 
+- **Fix, PRESETS (issue #5):** turning past T05 jumped to P08 and the T sounds could not be reached again.
+  P08 and T06 are both called "bell", and the list found a sound by its name only. It now tells them apart.
 - **SEL, not SCL:** the button beside FX is called by its printed name SEL in the manual, the help and the
   page captions.
 
