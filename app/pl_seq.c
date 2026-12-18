@@ -694,6 +694,13 @@ static void tick(uint32_t t)
     uint16_t bits = 0;
     float dur;
 
+    if (Q.queued >= 0 && SET.pat_now && !S.song_on && Q.tick_count % STEPS != 0) {   /* at once: on this step */
+        int before = Q.cur_slot;                   /* (the tracks run on where they are, 2.5.4) */
+        Q.cur_slot = Q.queued;
+        Q.queued = -1;
+        Q.slot_pop = 0;
+        seq_enter_slot(Q.cur_slot, before);
+    }
     if (Q.tick_count % STEPS == 0) {               /* bar line: change pattern here */
         int before = Q.cur_slot;
         if (S.song_on && Q.song_left > 1 && Q.song_pos > 0 && S.song[Q.song_pos - 1] > 0) {

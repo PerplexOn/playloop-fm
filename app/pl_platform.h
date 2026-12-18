@@ -42,7 +42,7 @@ static const uint16_t PL_PALETTES[PL_NPAL][2] = {
     {0x08A7, 0x9DDD},                    /* 3 BLUE: the cream FM-1 with blue keys, navy on powder blue */
     {0x2046, 0xE53E},                    /* 4 LILAC: the orchid FM-1, deep plum on lilac */
     {0x1840, 0xFB45},                    /* 5 FLAME: the vermilion FM-1, dark brown on orange-red */
-    {0x18C2, 0xEF3A},                    /* 6 BONE: the white FM-1 with charcoal keys, warm paper */
+    {0x3943, 0xEEB6},                    /* 6 BONE: dark brown on sand, the white FM-1 warmed (2.5.4: further from NIGHT) */
 };
 
 #endif

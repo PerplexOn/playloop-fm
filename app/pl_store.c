@@ -426,6 +426,7 @@ int store_user_encode(uint8_t *buf, int cap)
         for (k = 0; k < ENG_NPARAM; k++) wf(&w, USER[u].p[k]);
     }
     w8(&w, 'A'); w8(&w, SET.algo);                 /* 2.6: what ALGORITHM turns (older firmware stops before it) */
+    w8(&w, 'P'); w8(&w, SET.pat_now);              /* 2.5.4: patterns switch at once */
     return w.bad ? -1 : w.n;
 }
 
@@ -470,7 +471,13 @@ int store_user_decode(const uint8_t *buf, int len)
         user_used[u] = 1;
     }
     SET.algo = FX_MORPH;
-    if (!r.bad && r.at + 2 <= len && buf[r.at] == 'A') { r.at++; SET.algo = (uint8_t)(r8(&r) % NFX); }
+    SET.pat_now = 0;
+    while (!r.bad && r.at + 2 <= len) {             /* tagged bytes after the sounds (2.5.3 on) */
+        int tag = buf[r.at++], v = r8(&r);
+        if (tag == 'A') SET.algo = (uint8_t)(v % NFX);
+        else if (tag == 'P') SET.pat_now = (uint8_t)(v != 0);
+        else break;
+    }
     return r.bad ? -1 : 0;
 }
 

@@ -300,6 +300,12 @@ void ui_touch_bend(int px)
 
 static void knob(int k, int d)
 {
+    if (k == 3 && U.overlay == OV_TEMPO && !fx_any_live()) {   /* the tempo card open: KNOB 4 is swing (2.5.4, #13) */
+        S.swing = (uint8_t)pl_clampi((S.swing < 50 ? 50 : S.swing) + d, 50, 75);
+        U.overlay_until = now_ms + 1400u;
+        ui_mark_dirty();
+        return;
+    }
     if (k == 3 && fx_any_live() && Q.focus_fx >= 0) {   /* an effect held: KNOB 4 is its amount, on every page */
         fx_bend(Q.focus_fx, (float)d * fx_click(Q.focus_fx));
         ui_mark_dirty();
@@ -405,6 +411,7 @@ static void knob(int k, int d)
     }
     case PG_PATTERN:
         if (k == 0) { S.bpm = (uint8_t)pl_clampi(S.bpm + d, 40, 240); ui_mark_dirty(); }
+        else if (k == 1) { SET.pat_now = d > 0; set_unsaved = 1; U.full_redraw = 1; }   /* at the bar / at once (2.5.4) */
         break;
     case PG_SONG:
         if (k == 0 || k == 1) {
@@ -708,7 +715,7 @@ static void pattern_pick(int w)
     if (was) { S.song_on = 0; Q.run_from = 0; ui_mark_dirty(); }
     if (Q.playing) {
         Q.queued = w != Q.cur_slot ? w : -1;
-        if (Q.queued >= 0) g_fmt(msg, sizeof msg, was ? "song off, next %02d" : "next up: %02d", w + 1);
+        if (Q.queued >= 0) g_fmt(msg, sizeof msg, was ? "song off, next %02d" : SET.pat_now ? "now: %02d" : "next up: %02d", w + 1);
         else pl_strncpy(msg, was ? "song off" : "", sizeof msg);
     } else {
         seq_enter_slot(w, Q.cur_slot);               /* an empty pattern takes the kit in use */
@@ -1485,8 +1492,11 @@ static void button_up(int b, uint32_t held)
     if (b == B_ENV && U.page == PG_SOUND && !btn_used[B_ENV]) dice();
     if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b] && ui_keys()) keys_octave(b == B_OCTUP ? 1 : -1);
     else if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
-        int p = U.page + (b == B_OCTUP ? 1 : -1);
-        go_page((p + NPAGES) % NPAGES);
+        /* (2.5.4, #13: in the page map's order, it went by the internal list: LFO last, LIB before SETUP) */
+        int i, at = 0, dir = b == B_OCTUP ? 1 : -1;
+        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == U.page) at = i;
+        do at = (at + dir + 16) % 16; while (NAV_SLOT[at] < 0);
+        go_page(NAV_SLOT[at]);
     }
 }
 

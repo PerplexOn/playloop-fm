@@ -1,0 +1,21 @@
+# 2.5.4, #13: the tempo card takes swing on KNOB 4; PATTERNS KNOB 2 switches a picked pattern at once
+wait 5000
+where
+turn SELECT 1
+wait 50
+turn K4 8
+wait 100
+where
+tap SEQ
+wait 300
+page
+tap PLAY
+wait 250
+tap w2
+wait 150
+where
+turn K2 1
+wait 50
+tap w3
+wait 300
+where

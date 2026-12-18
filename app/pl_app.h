@@ -150,6 +150,7 @@ typedef struct {                         /* settings (saved with the user sounds
     uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
     uint8_t screen_safe;                 /* 1: the panel at 12 MHz (C held at power-on toggles it) */
     uint8_t usb_only;                    /* 1: the device's own output is silent while a computer records over USB */
+    uint8_t pat_now;                     /* a picked pattern: 0 at the bar line, 1 at the next step (2.5.4) */
     uint8_t algo;                        /* what ALGORITHM turns: an effect FX_*, FX_MORPH the morph (2.6) */
     uint8_t notes_ch;                    /* notes in (MIDI IN jack, USB from a computer): 0 off, else the channel 1..16 */
 } settings_t;

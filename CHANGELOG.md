@@ -2,6 +2,16 @@
 
 Newest first.
 
+## Next
+
+- **OCT- / OCT+ in the page map's order (#13):** back and on now follow the page map (STEP, TRACKS, PITCH, GROOVE,
+  SOUND, SYNTH, RANDOM, LFO, FX, MIX, SETUP, PATTERNS, SONG, LIBRARY). Before, they went by an internal list, with
+  LFO last, so "back" could jump.
+- **Swing on the tempo card (#13):** while the tempo card shows (turn SELECT), KNOB 4 sets the swing.
+- **Patterns at once (#13):** PATTERNS page, KNOB 2: a pattern picked while playing takes over at the bar line
+  (as before) or at once, on the next step, the tracks running on where they are. Kept in the settings.
+- **BONE further from NIGHT (#13):** dark brown on sand, so it no longer looks like inverted NIGHT.
+
 ## 2.5.3
 
 - **Fix, punch-in knobs (#7):** with an effect held, KNOB 1 no longer moves the pick to another effect (KNOB 4

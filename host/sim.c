@@ -545,6 +545,7 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "page")) printf("page %d\n", U.page);   /* the page shown (PG_*) */
         else if (!strcmp(cmd, "fxon")) { int k; printf("fxon algo %d", algo_k); for (k = 0; k < NFX; k++) if ((Q.shown_bits >> k) & 1u) printf(" %d", k + 1); printf("\n"); }   /* the effects at work now */
         else if (!strcmp(cmd, "lane")) { int fk, st; printf("lane"); for (st = 0; st < STEPS; st++) { printf(" "); for (fk = 0; fk < NFX; fk++) if ((S.pat[Q.cur_slot].fx[st].mask >> fk) & 1u) printf("%d", fk + 1); if (!S.pat[Q.cur_slot].fx[st].mask) printf("."); } printf("\n"); }
+        else if (!strcmp(cmd, "where")) printf("where slot %d step %d swing %d bpm %d\n", Q.cur_slot + 1, (int)(Q.tick_count % STEPS), S.swing, S.bpm);   /* the pattern playing, its step */
         else if (!strcmp(cmd, "settings")) printf("settings pal %d inv %d leds %d algo %d\n", SET.palette, SET.invert, SET.leds, SET.algo);
         else if (!strcmp(cmd, "lit")) {   /* the buttons lit fully (LED_ON), after the LEDs are worked out */
             int lb; ui_leds(); printf("lit %d", U.page);

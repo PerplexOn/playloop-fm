@@ -490,7 +490,9 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     }
     case PG_PATTERN:
         slot_label(&k[0], "Tempo"); g_itoa(S.bpm, k[0].value); k[0].frac = (S.bpm - 40) / 200.0f;
-        k[1].empty = k[2].empty = k[3].empty = 1;
+        slot_label(&k[1], "Switch"); pl_strncpy(k[1].value, SET.pat_now ? "AT ONCE" : "AT BAR", 20);
+        k[1].frac = SET.pat_now ? 1.0f : 0.0f;
+        k[2].empty = k[3].empty = 1;
         g_fmt(cap, capn, "Pattern %d", Q.cur_slot + 1);
         *hint = ui_pattern_held() >= 0 ? "tap: copy, ENV: kit to all" : "hold one, tap: copy";
         break;
@@ -744,7 +746,7 @@ static void draw_layer(int kind)
         if (S.swing <= 50) pl_strncpy(b, "Swing off", sizeof b); else g_fmt(b, sizeof b, "Swing %d%%", S.swing);
         g_text(b, 12, off + 160, C_PAPER);
         g_disc(GW - 24, off + 167, on ? 9 : 4, C_PAPER);
-        g_text("Turn SELECT", 12, off + 214, C_PAPER);
+        g_text("SELECT tempo, KNOB 4 swing", 12, off + 214, C_PAPER);
     } else if (kind == 4) {                            /* FX held, ALGORITHM turned: what the knob turns */
         int k = SET.algo % NFX, i;
         scene_big(k, fx_clock[k], 33);
