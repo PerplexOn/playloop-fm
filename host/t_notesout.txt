@@ -1,0 +1,35 @@
+# 2.5.4: MIDI notes out. Off: none. SETUP, a track key held, KNOB 3: CH 1-4 (a channel per track, its note),
+# then GM CH 10 (36 38 42 39); every on has its off; stop sends the offs still waiting; the setting is kept
+wait 5000
+tap PLAY
+wait 1000
+notes
+tap PLAY
+tap GLO
+wait 300
+tap GLO
+wait 300
+page
+down K
+wait 100
+turn K3 1
+wait 100
+up K
+wait 100
+tap PLAY
+wait 2000
+tap PLAY
+wait 300
+notes
+down K
+wait 100
+turn K3 1
+up K
+wait 100
+tap PLAY
+wait 600
+tap PLAY
+wait 300
+notes
+wait 2600
+flash save /tmp/nout.bin

@@ -439,7 +439,13 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[0], "Effect");
         pl_strncpy(k[0].value, FXDEF[fx].name, 20);
         k[0].frac = fx / 15.0f;
-        k[1].empty = k[2].empty = 1;
+        {   /* the recorded lane: length and clock, the bars it spans in the caption below */
+            const pattern_t *pt = &S.pat[Q.cur_slot];
+            static const char *const LD[4] = {"1/16", "1/8", "1/4", "1/2"};
+            int ll = pt->fx_len ? pt->fx_len : STEPS;
+            slot_label(&k[1], "Lane"); g_fmt(k[1].value, 20, "%d STEPS", ll); k[1].frac = (ll - 1) / 15.0f;
+            slot_label(&k[2], "Lane clock"); pl_strncpy(k[2].value, LD[pt->fx_div & 3], 20); k[2].frac = (pt->fx_div & 3) / 3.0f;
+        }
         slot_label(&k[3], FXDEF[fx].label);
         fx_text(fx, k[3].value, 20);
         upcase(k[3].value);
@@ -546,7 +552,9 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
                 pl_strncpy(cap, plat_version(), (size_t)capn);
             }
         }
-        if (tracks_held() >= 0) {      /* a track key held: KNOB 4 the notes in channel */
+        if (tracks_held() >= 0) {      /* a track key held: KNOB 3 notes out (2.5.4), KNOB 4 the notes in channel */
+            static const char *const NO[3] = {"OFF", "CH 1-4", "GM CH 10"};
+            slot_label(&k[2], "Notes out"); pl_strncpy(k[2].value, NO[SET.notes_out % 3], 20); k[2].frac = SET.notes_out / 2.0f;
             slot_label(&k[3], "Notes in");
             if (SET.notes_ch) g_fmt(k[3].value, 20, "CH %d", SET.notes_ch); else pl_strncpy(k[3].value, "OFF", 20);
             k[3].frac = SET.notes_ch / 16.0f;
@@ -1475,12 +1483,12 @@ static void draw_fx_grid(void)
         g_notch(x, y, CW, 8, C_INK);
         fx_anim(i, x + CW / 2 - 12, y + 1, (live || shown) ? fx_clock[i] : FX_POSE[i], C_INK);   /* still at rest */
         g_caps_c(FXNAME[i], x + CW / 2, y + 27, 1, C_INK);
-        for (s = 0; s < STEPS; s++) {                  /* the lane: a tick where the effect is recorded */
+        for (s = 0; s < (pat->fx_len ? pat->fx_len : STEPS); s++) {   /* the lane (its length): a tick where recorded */
             int tx = x + CW / 2 - 16 + s * 2;
             if ((pat->fx[s].mask >> i) & 1u) g_fill(tx, y + 34, 2, 4, C_INK);
             else if (s % 4 == 0) g_pixel(tx, y + 37, C_INK);
         }
-        if (Q.playing) g_fill(x + CW / 2 - 16 + Q.bar_shown * 2, y + 33, 2, 6, C_XOR);
+        if (Q.playing) g_fill(x + CW / 2 - 16 + Q.lane_shown * 2, y + 33, 2, 6, C_XOR);
         if (i == SET.algo % NFX && i != FX_MORPH) {    /* on ALGORITHM: a little knob, top left, clear of the edge */
             g_disc(x + 7, y + 8, 3, C_INK);
             g_fill(x + 7, y + 5, 1, 3, C_PAPER);

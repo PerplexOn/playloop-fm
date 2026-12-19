@@ -982,6 +982,8 @@ void rnd_track(int i)
     const char *wstr = st->w[i];
 
     if (tonal()) { t_track(i); return; }         /* MELODY, MINIMAL, DRONE: synths only (2.2) */
+    tr->div = 1;                                   /* a drum genre: back to 16ths (2.5.4: after DRONE, a quarter note
+                                                    * a step, the tracks stayed four times slower) */
     if (i == 3 && lab_synth(KIT(3, 0).p)) {        /* a synth on P: a line, not percussion */
         const srecipe_t *r = syn_find();
         static const srecipe_t PLAIN = {R_EUCLID, SC_PENT, "", {0, 0}, 0, {1, 1}, {0, 0}, {1, 1}, 0, -1, 1, 1};

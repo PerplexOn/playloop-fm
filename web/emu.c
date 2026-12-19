@@ -40,6 +40,7 @@ static uint8_t rgba[240 * 240 * 4];
 
 /* (no MIDI, no Bluetooth in the browser) */
 void plat_midi_rt(uint8_t st) { (void)st; }
+void plat_midi_msg(uint32_t m) { (void)m; }
 int plat_bt_avail(void) { return 0; }
 void plat_bt_enable(int on) { (void)on; }
 int plat_bt_state(void) { return 0; }

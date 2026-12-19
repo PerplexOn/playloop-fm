@@ -977,6 +977,16 @@ void plat_midi_rt(uint8_t st)
     (void)midi_out_try(p);
 }
 
+/* MIDI notes out (2.5.4, from the audio interrupt as the clock): USB only, while no grid is hosted. The out
+ * ring holds 64 messages and is sent before the mirror's frames; a note on waits for room, an off never: an on
+ * that finds less than a quarter of the ring free is left out, so offs and the clock always fit */
+void plat_midi_msg(uint32_t m)
+{
+    if (host_on || host_want) return;
+    if ((m & 0xF0u) == 0x90u && midi_out_room() < 16u) return;
+    (void)midi_out_try((m >> 4 & 15u) | m << 8);
+}
+
 void plat_uboot(void)
 {
     fm1_audio_stop();

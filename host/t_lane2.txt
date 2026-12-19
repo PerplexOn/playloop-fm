@@ -1,0 +1,4 @@
+flash load /tmp/lane.bin
+wait 5000
+lanepos
+lane

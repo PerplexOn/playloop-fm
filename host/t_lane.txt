@@ -1,0 +1,31 @@
+# 2.5.4: the punch-in lane's own length and clock (FX page KNOB 2 / KNOB 3). 4 steps of 1/4 = one bar: REC
+# records on its grid; then 8 steps of 1/2 = four bars, the playhead runs on past the bar line; the song keeps it
+wait 5000
+tap FX
+wait 300
+turn K3 2
+turn K2 -12
+wait 100
+lanepos
+tap PLAY
+wait 100
+tap REC
+down w9
+wait 700
+up w9
+tap REC
+wait 200
+lane
+turn K3 1
+turn K2 4
+wait 100
+tap PLAY
+wait 200
+tap PLAY
+wait 2550
+lanepos
+wait 1000
+lanepos
+tap PLAY
+wait 2600
+flash save /tmp/lane.bin

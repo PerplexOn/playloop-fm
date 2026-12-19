@@ -297,6 +297,13 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
 #ifdef PL_SIM
         { extern void sim_hit(int ch, uint32_t when, float vol, float pit, float pan, float xfm, float morph); sim_hit(i, when, v, pit, pan, xfm, m); }
 #endif
+        if (SET.notes_out) {                       /* MIDI notes out (2.5.4): a channel per track with its note, or GM drums */
+            static const uint8_t GM[NTRK] = {36, 38, 42, 39};
+            int note = SET.notes_out == 2 ? GM[i & 3] : pl_clampi(60 + (int)pl_floorf(pit + tune + 0.5f), 0, 127);
+            float gate = pl_clampf(dec * pl_powf(1.2f, dk), 0.25f, 4.0f) * 0.5f * seq_step_samples();
+            eng_midi_note(when, pl_f2u(gate), (uint8_t)(SET.notes_out == 2 ? 9 : i), (uint8_t)note,
+                          (uint8_t)pl_clampi((int)(v * vm * 127.0f + 0.5f), 1, 127));
+        }
         if (hm_on) eng_synth_mod(HM.sk[0], HM.sv[0], HM.sk[1], HM.sv[1]);
         eng_trigger(i, st->snd, when, v * pl_exp2f(0.5f * pl_log2f(v)) * vm /* (vol/8)^1.5 */,
                     pit + tune, dec * pl_powf(1.2f, dk), amt, pl_powf(1.3f, (float)(st->bln - 6)),
@@ -594,6 +601,7 @@ void pattern_clear(int slot)
     int i;
     for (i = 0; i < NTRK; i++) track_init(&S.pat[slot].t[i]);
     pl_memset(S.pat[slot].fx, 0, sizeof S.pat[slot].fx);
+    S.pat[slot].fx_len = S.pat[slot].fx_div = 0;
 }
 
 void pattern_copy(int dst, int src)      /* the notes and the kit */
@@ -653,6 +661,7 @@ static void start_here(void)
     int i;
     for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; CH[i].shown = -1; }
     Q.tick_count = 0;
+    Q.lane_t = 0;
     Q.song_pos = Q.run_from;
     Q.song_left = 0;
     Q.hold_mode = 0;
@@ -689,7 +698,7 @@ void seq_toggle(void) { if (Q.playing) seq_stop(); else seq_start(); }
 static void tick(uint32_t t)
 {
     pattern_t *pat;
-    int bpos, live, mode, anchor = 0, rep_len, ratchet, skip = 0, i, k;
+    int bpos, live, mode, anchor = 0, rep_len, ratchet, skip = 0, i, k, lane_first;
     uint32_t sw;
     uint16_t bits = 0;
     float dur;
@@ -700,6 +709,7 @@ static void tick(uint32_t t)
         Q.queued = -1;
         Q.slot_pop = 0;
         seq_enter_slot(Q.cur_slot, before);
+        Q.lane_t = 0;
     }
     if (Q.tick_count % STEPS == 0) {               /* bar line: change pattern here */
         int before = Q.cur_slot;
@@ -725,6 +735,7 @@ static void tick(uint32_t t)
             for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; }
             Q.slot_pop = 0;
             seq_enter_slot(Q.cur_slot, before);
+            Q.lane_t = 0;
         }
     }
 
@@ -732,8 +743,15 @@ static void tick(uint32_t t)
 
     /* punch-in automation: record the held fx, erase, or play the lane back */
     pat = &S.pat[Q.cur_slot];
-    bpos = (int)(Q.tick_count % STEPS);
-    Q.bar_shown = bpos;
+    Q.bar_shown = (int)(Q.tick_count % STEPS);
+    {   /* the lane runs on its own clock and length (2.5.4): bpos is its step; a step of /4 spans four 16ths, the
+         * first of them clears what a held effect records, the others add to it */
+        uint32_t ld = 1u << (pat->fx_div & 3u), ll = pat->fx_len ? pat->fx_len : STEPS;
+        bpos = (int)((Q.lane_t / ld) % ll);
+        lane_first = Q.lane_t % ld == 0u;
+        Q.lane_shown = bpos;
+        Q.lane_t++;
+    }
     live = Q.live_bits != 0;
     if (Q.rec_arm) {
         if (Q.erasing) {
@@ -741,7 +759,7 @@ static void tick(uint32_t t)
             pat->fx[bpos].mask = 0;
         } else if (live) {
             fxstep_t *e = &pat->fx[bpos];
-            e->mask = 0;
+            if (lane_first) e->mask = 0;
             for (k = 0; k < NFX; k++)
                 if (Q.fx_live[k]) {
                     e->mask |= (uint16_t)(1u << k);

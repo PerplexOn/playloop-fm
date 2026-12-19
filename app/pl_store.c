@@ -270,6 +270,8 @@ int store_song_encode(uint8_t *buf, int cap)
     for (i = 0; i < NLFOG; i++) put_lfo(&w, &S.lfo[LFO_N(i, 0)]);
     w8(&w, 'N');                                   /* 2.2: the other three of each group (older versions stop before) */
     for (i = 0; i < NLFOG; i++) for (n = 1; n < NLFOS; n++) put_lfo(&w, &S.lfo[LFO_N(i, n)]);
+    w8(&w, 'W');                                   /* 2.5.4: each pattern's punch-in lane length and clock */
+    for (n = 0; n < SLOTS; n++) { w8(&w, S.pat[n].fx_len); w8(&w, S.pat[n].fx_div); }
     return w.bad ? -1 : w.n;
 }
 
@@ -405,6 +407,14 @@ int store_song_decode(const uint8_t *buf, int len)
         if (!r.bad && r.at + 1 + NLFOG * (NLFOS - 1) * 4 <= len && buf[r.at] == 'N') {   /* 2.2: the others (else: off) */
             r.at++;
             for (i = 0; i < NLFOG; i++) for (n = 1; n < NLFOS; n++) get_lfo(&r, LFO_N(i, n));
+            if (!r.bad && r.at + 1 + SLOTS * 2 <= len && buf[r.at] == 'W') {   /* 2.5.4: lane lengths (else 16, 1/16) */
+                r.at++;
+                for (n = 0; n < SLOTS; n++) {
+                    int l = r8(&r), d = r8(&r);
+                    S.pat[n].fx_len = (uint8_t)(l > STEPS ? 0 : l);
+                    S.pat[n].fx_div = (uint8_t)(d & 3);
+                }
+            }
         }
     }
     return r.bad ? -1 : 0;
@@ -427,6 +437,7 @@ int store_user_encode(uint8_t *buf, int cap)
     }
     w8(&w, 'A'); w8(&w, SET.algo);                 /* 2.6: what ALGORITHM turns (older firmware stops before it) */
     w8(&w, 'P'); w8(&w, SET.pat_now);              /* 2.5.4: patterns switch at once */
+    w8(&w, 'O'); w8(&w, SET.notes_out);            /* 2.5.4: notes out */
     return w.bad ? -1 : w.n;
 }
 
@@ -472,10 +483,12 @@ int store_user_decode(const uint8_t *buf, int len)
     }
     SET.algo = FX_MORPH;
     SET.pat_now = 0;
+    SET.notes_out = 0;
     while (!r.bad && r.at + 2 <= len) {             /* tagged bytes after the sounds (2.5.3 on) */
         int tag = buf[r.at++], v = r8(&r);
         if (tag == 'A') SET.algo = (uint8_t)(v % NFX);
         else if (tag == 'P') SET.pat_now = (uint8_t)(v != 0);
+        else if (tag == 'O') SET.notes_out = (uint8_t)(v > 2 ? 0 : v);
         else break;
     }
     return r.bad ? -1 : 0;

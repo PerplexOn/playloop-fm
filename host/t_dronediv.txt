@@ -1,0 +1,10 @@
+# 2.5.4 (as the Brick's fix): after DRONE (a quarter note a step), a drum genre rolled sets its tracks back to 16ths
+wait 5000
+tap ARP
+turn K1 30
+rollsyn 1
+tonal
+turn K1 -30
+turn K1 3
+rollsyn 0
+tonal

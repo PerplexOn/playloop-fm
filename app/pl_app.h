@@ -67,6 +67,8 @@ typedef struct { uint16_t mask; uint8_t amt[NFX]; } fxstep_t;   /* a recorded la
 typedef struct {
     track_t t[NTRK];
     fxstep_t fx[STEPS];
+    uint8_t fx_len;                      /* the punch-in lane's length in its steps, 0: 16 (2.5.4) */
+    uint8_t fx_div;                      /* its clock: a step is 2^fx_div 16ths (0..3: 1/16 .. 1/2) */
 } pattern_t;
 
 /* ------------------------------------------------------------ sounds */
@@ -150,6 +152,7 @@ typedef struct {                         /* settings (saved with the user sounds
     uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
     uint8_t screen_safe;                 /* 1: the panel at 12 MHz (C held at power-on toggles it) */
     uint8_t usb_only;                    /* 1: the device's own output is silent while a computer records over USB */
+    uint8_t notes_out;                   /* MIDI notes out over USB (2.5.4): 0 off, 1 a channel per track (1-4), 2 GM drums on 10 */
     uint8_t pat_now;                     /* a picked pattern: 0 at the bar line, 1 at the next step (2.5.4) */
     uint8_t algo;                        /* what ALGORITHM turns: an effect FX_*, FX_MORPH the morph (2.6) */
     uint8_t notes_ch;                    /* notes in (MIDI IN jack, USB from a computer): 0 off, else the channel 1..16 */
@@ -187,6 +190,8 @@ typedef struct {
     int focus_fx;                        /* the effect the knobs bend, -1 */
     int rec_arm, erasing;
     int lane_pop[STEPS];
+    uint32_t lane_t;                     /* 16ths since this pattern began: the lane's own clock (2.5.4) */
+    int lane_shown;                      /* the lane's step now (its playhead) */
     /* step animation and hit times */
     uint32_t hit_at[NTRK][STEPS];
     int slot_pop;

@@ -22,7 +22,8 @@
  * mutes. The punch-ins (laid out as on the FM-1's punch-in page) work on every page, held as long as the pad;
  * while one is held, its scene plays over all 8 x 8 pads in hard white pixels, with the screen's clock (the held
  * pads stay marked). The right column is morph, held: the
- * button's height is the amount while it is down, and morph goes back where it was when it is let go.
+ * button's height is the amount while it is down, and morph goes back where it was when it is let go. The
+ * amount slider (column 8, a punch-in held) stays where it was let go, as KNOB 4 does (2.5.4).
  * The LEDs: what changed, as RGB SysEx (up to 12 a message), as far as the output ring has room.
  * A monome grid (plat_grid_model() 4) plays the same, its pads as the left 8 x 8 (pl_mono.h). */
 #include "pl_app.h"
@@ -329,7 +330,7 @@ static void sp_event(int ty, int ch, int d1, int d2)
             int i;
             sp_swap = 1;
             for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
-            if (sp_amt >= 0) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
+            if (sp_amt >= 0) { sp_amt = -1; ui_grid_amount(-1, 0.0f); }
             ui_grid_padmode();
             return;
         }
@@ -368,7 +369,7 @@ static void sp_event(int ty, int ch, int d1, int d2)
         }
     } else {
         ui_grid_fx(s, 0);
-        if (sp_amt == s) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
+        if (sp_amt == s) { sp_amt = -1; ui_grid_amount(-1, 0.0f); }
     }
 }
 static void sp_pump(int st)
@@ -376,7 +377,7 @@ static void sp_pump(int st)
     int i;
     if (st != 2) {                                  /* pads gone: let go of any punch-in still held */
         if (sp_live) for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
-        if (sp_amt >= 0) { sp_amt = -1; ui_grid_amount(0, 0.0f); }
+        if (sp_amt >= 0) { sp_amt = -1; ui_grid_amount(-1, 0.0f); }
         sp_live = 0;
         return;
     }

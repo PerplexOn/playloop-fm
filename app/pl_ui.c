@@ -363,6 +363,14 @@ static void knob(int k, int d)
         if (k == 0 && !fx_any_live()) { Q.focus_fx = (Q.focus_fx + d % NFX + NFX) % NFX; U.fx_row = Q.focus_fx / 4; }
         /* (2.5.3: an effect held keeps KNOB 1 off it, else KNOB 4 went to another, and seemed dead, #7) */
         else if (k == 3) { fx_bend(Q.focus_fx, (float)d * fx_click(Q.focus_fx)); ui_mark_dirty(); }
+        else if (k == 1 || k == 2) {                  /* the recorded lane: its length and clock (2.5.4) */
+            pattern_t *pt = &S.pat[Q.cur_slot];
+            if (k == 1) pt->fx_len = (uint8_t)pl_clampi((pt->fx_len ? pt->fx_len : STEPS) + d, 1, STEPS);
+            else pt->fx_div = (uint8_t)pl_clampi(pt->fx_div + d, 0, 3);
+            if (pt->fx_len == STEPS) pt->fx_len = 0;
+            ui_mark_dirty();
+            U.full_redraw = 1;
+        }
         break;
     case PG_LFO: {                                   /* the LFO picked (all tracks, or K S H P): target, shape, rate, depth */
         lfo_t *l = &S.lfo[ui_lfo_sel()];
@@ -429,6 +437,10 @@ static void knob(int k, int d)
             plat_set_palette(SET.palette, SET.invert);
         }
         else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 4); plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only); }
+        else if (k == 2 && tracks_held() >= 0) {    /* a track key held: KNOB 3 the notes out (2.5.4) */
+            SET.notes_out = (uint8_t)pl_clampi(SET.notes_out + d, 0, 2);
+            key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
+        }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
         else if (tracks_held() >= 0) {   /* a track key held: KNOB 4 the notes in channel */
             SET.notes_ch = (uint8_t)pl_clampi(SET.notes_ch + d, 0, 16);
@@ -793,7 +805,7 @@ void ui_grid_amount(int on, float level)
 {
     static float home;
     static int held = -1;
-    if (on) {
+    if (on > 0) {
         int fx = Q.focus_fx;
         if (held < 0) {                               /* needs a punch-in held: it is what the slider bends */
             if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) return;
@@ -802,7 +814,8 @@ void ui_grid_amount(int on, float level)
         }
         S.fxamt[held] = pl_clampf(level, 0.0f, 1.0f);
     } else if (held >= 0) {
-        S.fxamt[held] = home;                         /* let go: the crank is where it was */
+        if (on < 0) S.fxamt[held] = home;             /* a pressure pad let go: back where it was (its last touch is
+                                                       * light); the Launchpad's slider stays, as KNOB 4 (2.5.4) */
         held = -1;
     }
     ui_mark_dirty();

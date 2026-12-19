@@ -1,0 +1,8 @@
+flash load /tmp/nout.bin
+# after t_notesout.txt: notes out (GM) is kept
+wait 5000
+tap PLAY
+wait 600
+tap PLAY
+wait 300
+notes

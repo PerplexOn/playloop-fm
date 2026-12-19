@@ -117,6 +117,9 @@ void plat_audio_stats(uint32_t *late, uint32_t *after_flash) { *late = 0; *after
  * seq_clock_in each frame with their exact time (USB: the FM-1 stamps them) or the frame's (bt: as Bluetooth
  * bursts deliver them); xstart / xstop; xcheck: each step against the outside tick it belongs to */
 static int rt_f8, rt_fa, rt_fc;
+static int notes_on, notes_off;                 /* MIDI notes out: counted (notes) */
+static uint32_t nout_last;
+void plat_midi_msg(uint32_t m) { if ((m & 0xF0u) == 0x90u) { notes_on++; nout_last = m; } else notes_off++; }
 void plat_midi_rt(uint8_t st) { if (st == 0xF8) rt_f8++; else if (st == 0xFA) rt_fa++; else if (st == 0xFC) rt_fc++; }
 static double x_bpm, x_next;              /* samples */
 static int x_bt, x_run;
@@ -546,6 +549,8 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "fxon")) { int k; printf("fxon algo %d", algo_k); for (k = 0; k < NFX; k++) if ((Q.shown_bits >> k) & 1u) printf(" %d", k + 1); printf("\n"); }   /* the effects at work now */
         else if (!strcmp(cmd, "lane")) { int fk, st; printf("lane"); for (st = 0; st < STEPS; st++) { printf(" "); for (fk = 0; fk < NFX; fk++) if ((S.pat[Q.cur_slot].fx[st].mask >> fk) & 1u) printf("%d", fk + 1); if (!S.pat[Q.cur_slot].fx[st].mask) printf("."); } printf("\n"); }
         else if (!strcmp(cmd, "where")) printf("where slot %d step %d swing %d bpm %d\n", Q.cur_slot + 1, (int)(Q.tick_count % STEPS), S.swing, S.bpm);   /* the pattern playing, its step */
+        else if (!strcmp(cmd, "notes")) printf("notes on %d off %d last %02X %d %d\n", notes_on, notes_off, nout_last & 0xFFu, (int)(nout_last >> 8 & 0x7Fu), (int)(nout_last >> 16 & 0x7Fu));   /* MIDI notes out */
+        else if (!strcmp(cmd, "lanepos")) printf("lanepos %d of %d, 1/%d\n", Q.lane_shown + 1, S.pat[Q.cur_slot].fx_len ? S.pat[Q.cur_slot].fx_len : STEPS, 16 >> (S.pat[Q.cur_slot].fx_div & 3));   /* the lane's playhead */
         else if (!strcmp(cmd, "settings")) printf("settings pal %d inv %d leds %d algo %d\n", SET.palette, SET.invert, SET.leds, SET.algo);
         else if (!strcmp(cmd, "lit")) {   /* the buttons lit fully (LED_ON), after the LEDs are worked out */
             int lb; ui_leds(); printf("lit %d", U.page);

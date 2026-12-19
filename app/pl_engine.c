@@ -699,6 +699,14 @@ static uint8_t mr_st[MRQ] PL_POOL;
 static volatile uint32_t mr_write PL_POOL, mr_read PL_POOL;   /* (RAM is short: the pool, the same SRAM) */
 static volatile uint8_t mr_stop PL_POOL;
 void plat_midi_rt(uint8_t st);
+
+/* MIDI notes out (2.5.4): note on and its note off, each at its sample, sent when their block comes
+ * (plat_midi_msg). Not a queue but a few slots, looked through each block: offs come later than the ons after
+ * them. A full house drops a note whole (on and off), never an off alone; stop sends the offs still waiting */
+#define MNQ 48
+static uint32_t mn_time[MNQ] PL_POOL;
+static uint32_t mn_msg[MNQ] PL_POOL;               /* status | d1 << 8 | d2 << 16; 0: free */
+void plat_midi_msg(uint32_t msg);
 #define CLKLEN_S 0.010f                            /* 10 ms: survives the jack's coupling caps */
 
 /* ---- echo: one mono line, ping-pong taps at d (left) and 2d (right) */
@@ -988,7 +996,19 @@ static void render_block(float *outl, float *outr, int n)
         mr_stop = 0;
         mr_read = mr_write;
         plat_midi_rt(0xFC);
+        for (i = 0; i < MNQ; i++) {                /* the notes: the offs at once, the ons not at all */
+            uint32_t m = mn_msg[i];
+            if (m && (m & 0xF0u) == 0x80u) plat_midi_msg(m);
+            mn_msg[i] = 0;
+        }
     }
+    for (c = 0; c < 2; c++)                        /* the notes due in this block: the offs first, then the ons */
+        for (i = 0; i < MNQ; i++) {
+            uint32_t m = mn_msg[i];
+            if (!m || ((m & 0xF0u) == 0x90u) != (c == 1) || (int32_t)(mn_time[i] - g_clock) >= n) continue;
+            plat_midi_msg(m);
+            mn_msg[i] = 0;
+        }
     while (mr_read != mr_write) {                  /* the clock's due messages (block-accurate: 2.9 ms) */
         int32_t dt = (int32_t)(mr_time[mr_read] - g_clock);
         if (dt >= n) break;
@@ -1692,6 +1712,21 @@ void eng_midi_clock(uint32_t when, uint8_t st)
     mr_write = next;
 }
 void eng_midi_clock_stop(void) { mr_stop = 1; }
+
+/* a note out (main loop; the audio interrupt reads the slots): on at `when`, off `len` samples later. A slot
+ * is written whole before its message word makes it count */
+void eng_midi_note(uint32_t when, uint32_t len, uint8_t ch, uint8_t note, uint8_t vel)
+{
+    int i, a = -1, b = -1;
+    for (i = 0; i < MNQ && b < 0; i++) if (!mn_msg[i]) { if (a < 0) a = i; else b = i; }
+    if (b < 0) return;                             /* (full: the whole note goes) */
+    mn_time[a] = when;
+    mn_time[b] = when + (len < 1u ? 1u : len);
+    PL_BARRIER();
+    mn_msg[b] = 0x80u | (ch & 15u) | (uint32_t)(note & 127u) << 8 | 64u << 16;
+    PL_BARRIER();
+    mn_msg[a] = 0x90u | (ch & 15u) | (uint32_t)(note & 127u) << 8 | (uint32_t)(vel < 1 ? 1 : vel & 127u) << 16;
+}
 
 void eng_set_fx(int mask) { fx_mask = mask; }
 void eng_set_filter(float f) { fx_filter = f; }

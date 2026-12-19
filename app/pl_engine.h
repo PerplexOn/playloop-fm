@@ -42,6 +42,7 @@ void eng_set_kit_source(const void *base, int stride, int offset);
 void eng_sync_pulse(uint32_t when);
 void eng_midi_clock(uint32_t when, uint8_t st);    /* MIDI clock out: F8 / FA at that sample (plat_midi_rt) */
 void eng_midi_clock_stop(void);                    /* drop the queued ones, send FC */
+void eng_midi_note(uint32_t when, uint32_t len, uint8_t ch, uint8_t note, uint8_t vel);   /* a note out (2.5.4) */
 
 /* master: mask, crank filter -1..1, tempo, per-effect values */
 void eng_set_fx(int mask);

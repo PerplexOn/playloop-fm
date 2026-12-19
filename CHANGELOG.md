@@ -4,6 +4,17 @@ Newest first.
 
 ## Next
 
+- **Punch-in lane, length and clock:** FX page, KNOB 2 sets the recorded lane's length (1-16 steps), KNOB 3 its
+  clock (1/16 to 1/2). At 1/4 it spans four bars over the loop. Saved with the song (older firmware plays it as
+  16 sixteenths).
+- **MIDI notes out over USB:** Setup, hold K, KNOB 3: CH 1-4 (a channel per track, with its pitch) or GM drums on
+  channel 10. Velocity from the step's volume, length from its decay. The notes go before the mirror's picture in
+  the USB queue and take a few hundred bytes a second at most: the mirror keeps its frame rate. A note on that
+  finds the queue three quarters full is left out (offs and the clock always fit).
+- **Launchpad, punch-in amount:** the amount slider (right column, a punch-in held) now stays where it was let
+  go, as KNOB 4 does. Before, it went back.
+- **Fix, clock after DRONE:** a drum genre rolled after DRONE (a quarter note a step) sets its tracks back to
+  16ths. Before, they stayed four times slower.
 - **OCT- / OCT+ in the page map's order (#13):** back and on now follow the page map (STEP, TRACKS, PITCH, GROOVE,
   SOUND, SYNTH, RANDOM, LFO, FX, MIX, SETUP, PATTERNS, SONG, LIBRARY). Before, they went by an internal list, with
   LFO last, so "back" could jump.
