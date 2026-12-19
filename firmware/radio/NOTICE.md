@@ -1,0 +1,24 @@
+# firmware/radio – the radio for the Link build (`tools/build.py --link`)
+
+Copied unchanged, for PlayLoop FM's Ableton Link build. The normal build does not compile anything here.
+
+| Here | From | Licence |
+| --- | --- | --- |
+| `link/link.c`, `link.h`, `link_own.c` | fm1-base `link/` | GPL-3.0-only |
+| `wifi/*` | fm1-base `wifi/` | MPL-2.0 |
+| `bt/ble/*` | fm1-base `bt/ble/` | MPL-2.0 |
+| `device/radio.c`, `wifi_own.c`, `wifi_own_ap.c`, `wifi_own_tune.c`, `bt_own.c`, `bt_own_central.c`, `fm1_wifi_wlc.h` | fm1-base `device/` | MPL-2.0 |
+| `chip/fm1_ble.h`, `fm1_ble_rf.h`, `fm1_rf_cal.h`, `fm1_rf_regs.h`, `fm1_wifi.h`, `ble_rf_tables_v15.h` | felucca-bsp `chip/` | as stated in each file's SPDX line |
+
+- fm1-base: https://github.com/charlesvestal/fm1-base, commit `3039770` (2026-11-25), Charles Vestal and contributors
+- felucca-bsp: https://github.com/hugelton/felucca-bsp, commit `fdd709f` (the bsp that fm1-base `3039770` uses)
+
+Each file keeps its own SPDX line and copyright. MPL-2.0 files stay MPL-2.0 (the full text is in `LICENSES/`).
+A firmware built with `link/` is GPL-3.0-only as a whole.
+
+Credits: Henri David (the Link port in C and the Optimist Bluetooth / Wi-Fi stacks), Charles Vestal (fm1-base),
+Leo Kuroshita / Hügelton Instruments (felucca-bsp). The Link protocol is Ableton's. Ableton Link is a
+trademark of Ableton AG; this firmware is not made or endorsed by Ableton.
+
+Newer fm1-base commits with radio fixes worth taking later (not in this copy): `13c7b41` (Wi-Fi handshake
+message asked again), `1c579ee` (station DHCP keeps asking), `e635cda` (bt_own diagnostic lines).
