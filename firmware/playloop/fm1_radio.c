@@ -230,6 +230,83 @@ uint32_t plat_lk_state(void)
                              (uint32_t)(plat_lk_bpm() + 0.5f) << 16 : 0u);
 }
 
+/* ---- the viewer page's Wi-Fi form (docs/index.html), over USB SysEx; frames as ota_frame_get gives them (F0, F7 off):
+ *   page -> FM-1   7D 'F' 'W' 01 ssid_len pass_len <ssid, password: packed 7 bit>   join that network (kept once
+ *                                                                                    joined); Sync set to LINK WIFI
+ *                  7D 'F' 'W' 03                                                     the state
+ *                  7D 'F' 'W' 05                                                     forget every network kept
+ *   FM-1 -> page   F0 7D 'F' 'W' 02 rc F7     rc 0 joining, 1 the Wi-Fi is starting (ask again), 2 refused
+ *                  F0 7D 'F' 'W' 04 <the setup page's line, then the network and address, packed> F7
+ *                  F0 7D 'F' 'W' 06 n F7      n networks forgotten */
+static uint32_t radio_reply(uint8_t *m, uint32_t op, const uint8_t *b, uint32_t bn, int packed)
+{
+    uint32_t n = 0;
+    m[n++] = 0xF0u; m[n++] = 0x7Du; m[n++] = 'F'; m[n++] = 'W'; m[n++] = (uint8_t)op;
+    if (packed) n += mir_pack7(m + n, b, bn);
+    else while (bn--) m[n++] = *b++ & 127u;
+    m[n++] = 0xF7u;
+    return n;
+}
+static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the reply's length, 0: not ours */
+{
+    uint8_t rc;
+    if (n < 4u || p[0] != 0x7Du || p[1] != 'F' || p[2] != 'W')
+        return 0;
+    if (p[3] == 1u && n >= 6u) {
+        uint8_t raw[32 + 64];
+        char pass[65];
+        uint32_t sl = p[4], pl = p[5], got = mir_unpack7(raw, p + 6, n - 6u, sizeof raw), i;
+        rc = 2;
+        if (sl >= 1u && sl <= 32u && pl <= 63u && got == sl + pl) {
+            for (i = 0; i < pl; i++)
+                pass[i] = (char)raw[sl + i];
+            pass[pl] = 0;
+            if (SET.sync != SYNC_LINK_WIFI) {      /* the form means LINK WIFI: Sync there, kept */
+                SET.sync = SYNC_LINK_WIFI;
+                sync_apply();
+                plat_save_user_later();
+                ui_mark_dirty();
+            }
+            {
+                int r = plat_wifi_join_ssid(raw, sl, pl ? pass : 0);
+                rc = r == 0 ? 0u : r == -3 ? 1u : 2u;
+            }
+            if (rc == 0u)
+                shim_log("join asked from USB");
+            for (i = 0; i < sizeof pass; i++)
+                pass[i] = 0;
+        }
+        for (i = 0; i < sizeof raw; i++)
+            raw[i] = 0;
+        return radio_reply(m, 2u, &rc, 1u, 0);
+    }
+    if (p[3] == 3u) {
+        char t[120], *q;
+        uint32_t ip = plat_wifi_addr();
+        plat_lk_caption(t, 60);
+        if (!t[0])
+            g_fmt(t, 60, "Sync is not LINK");
+        q = t;
+        while (*q) q++;
+        if (ip) {
+            g_fmt(q, (int)(sizeof t - (uint32_t)(q - t)), "|%s|%d.%d.%d.%d", plat_wifi_ssid(), (int)(ip >> 24),
+                  (int)(ip >> 16 & 255u), (int)(ip >> 8 & 255u), (int)(ip & 255u));
+        }
+        while (*q) q++;
+        return radio_reply(m, 4u, (const uint8_t *)t, (uint32_t)(q - t), 1);
+    }
+    if (p[3] == 5u) {
+        char ssid[33];
+        uint8_t k = 0;
+        while (plat_wifi_saved(0, ssid) && k < 8u) {
+            plat_wifi_forget(0);
+            k++;
+        }
+        return radio_reply(m, 6u, &k, 1u, 0);
+    }
+    return 0;
+}
+
 static void radio_service(void)                   /* the main loop's slice */
 {
     if (radio_last_bad && ble_state == BLE_OFF)

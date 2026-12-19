@@ -396,12 +396,21 @@ static uint32_t touch_at;
 static int snap_len PL_POOL;
 static uint8_t xfer_wait PL_POOL;                  /* a question about a song from the viewer is up: its kind */                       /* the song for a WAV: its length (fm1_mirror.h) */
 static int32_t touch_up;                       /* their way up since the last frame, in pixels */
+#if PLAYLOOP_LINK
+static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m);   /* (fm1_radio.c) */
+#endif
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {
     const uint8_t *p;
     uint32_t n, i;
     int r;
     if (!ota_frame_get(&p, &n)) return;
+#if PLAYLOOP_LINK
+    {   /* the viewer page's Wi-Fi form (fm1_radio.c) */
+        uint32_t rn = radio_sysex(p, n, mir_msg);
+        if (rn) { ota_frame_done(); (void)mir_put(mir_msg, rn); return; }
+    }
+#endif
     {   /* kits to and from the viewer page */
         uint32_t ki = 0, dn = 0;
         const uint8_t *d = 0;
@@ -980,7 +989,11 @@ static void host_service(uint32_t m)
     }
 }
 
+#if PLAYLOOP_LINK
+const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION " LINK"; }   /* (the viewer page shows its Wi-Fi form) */
+#else
 const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
+#endif
 
 /* MIDI clock out (from the audio interrupt, the only producer of USB MIDI out in device mode): over USB while no
  * grid is hosted, and over the Bluetooth link (the Bluetooth build) */
