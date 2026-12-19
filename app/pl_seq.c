@@ -180,17 +180,32 @@ static struct {
 } X PL_POOL;                             /* (main loop only: the pool, RAM is short) */
 
 static void start_here(void);
+#ifdef PL_LINK
+int seq_following(void) { return SET.sync == 3 || SET.sync == 5 || SYNC_IS_LINK(SET.sync); }
+float seq_ext_bpm(void)
+{
+    if (SYNC_IS_LINK(SET.sync)) return plat_lk_bpm();
+    return seq_following() && X.live && X.k >= 2u && X.t > 0.0f ? eng_sr() * 60.0f / (X.t * 24.0f) : 0.0f;
+}
+#else
 int seq_following(void) { return SET.sync == 3 || SET.sync == 5; }
 float seq_ext_bpm(void) { return seq_following() && X.live && X.k >= 2u && X.t > 0.0f ? eng_sr() * 60.0f / (X.t * 24.0f) : 0.0f; }
+#endif
 
 float seq_step_samples(void)
 {
+#ifdef PL_LINK
+    if (SYNC_IS_LINK(SET.sync) && plat_lk_bpm() > 0.0f) return eng_sr() * 15.0f / plat_lk_bpm();
+#endif
     if (seq_following() && X.k >= 2u && X.t > 0.0f) return X.t * 6.0f;   /* (the last tempo, also when it stopped coming) */
     return eng_sr() * 60.0f / (float)S.bpm / 4.0f;
 }
 
 void seq_clock_in(uint8_t st, uint32_t at)
 {
+#ifdef PL_LINK
+    if (SYNC_IS_LINK(SET.sync)) { X.live = 0; X.k = 0; return; }   /* (Link: the session's timeline, no MIDI clock) */
+#endif
     if (!seq_following()) { X.live = 0; X.k = 0; return; }
     if (st == 0xF8u) {
         int32_t d = (int32_t)(at - X.last);
@@ -253,6 +268,14 @@ void seq_clock_in(uint8_t st, uint32_t at)
 static uint32_t ext_step_time(uint32_t prev, float plain)
 {
     float want, d;
+#ifdef PL_LINK
+    if (SYNC_IS_LINK(SET.sync)) {        /* Link: the step's sixteenth on the session's timeline (tick_count: the step to come) */
+        uint32_t at;
+        if (!plat_lk_step_at(Q.tick_count, &at)) return 0u;
+        d = pl_clampf((float)(int32_t)(at - prev), plain * 0.5f, plain * 1.5f);   /* (a jump: caught up over steps) */
+        return pl_f2u(d < 1.0f ? 1.0f : d);
+    }
+#endif
     if (!seq_following() || !X.live || X.k < 2u || X.t <= 0.0f) return 0u;
     if ((int32_t)(eng_now() - X.last) > (int32_t)eng_sr()) { X.live = 0; X.k = 0; return 0u; }   /* gone */
     want = X.p + ((float)(Q.tick_count * 6u + 1u) - (float)X.n) * X.t;   /* (tick_count: the step to come) */
@@ -676,8 +699,43 @@ static void start_here(void)
 /* start (PLAY, or a song loaded while it plays). Following an outside clock that runs: not from step 1 at once,
  * which would lose the leader's count (the steps were placed by it, and slid away for seconds: 1.4.3), but on the
  * leader's next bar line, every track on its step 1 there (silent until then, at most a bar) */
+#ifdef PL_LINK
+/* SYNC LINK: a run starts on the session's bar line (alone: at once, the bar made to begin there), step 1 on it;
+ * the session's start / stop and tempo followed, and ours given to it (Link's start / stop sync, quantum 4) */
+static uint8_t lk_play_seen, lk_bpm_sent;
+static int link_start(int now)
+{
+    uint32_t at;
+    if (!plat_lk_bar_at(now, &at)) return 0;
+    start_here();
+    Q.next_sample = at;
+    return 1;
+}
+static void link_poll(void)
+{
+    int p;
+    if (!SYNC_IS_LINK(SET.sync) || !plat_lk_on()) { lk_play_seen = 0; lk_bpm_sent = 0; return; }
+    {   /* the tempo: a turn of ours goes to the session, the session's comes to the song (whole bpm) */
+        int b = (int)(plat_lk_bpm() + 0.5f);
+        if (!lk_bpm_sent && !plat_lk_peers()) plat_lk_set_bpm((float)S.bpm);   /* (alone: the song's) */
+        else if (lk_bpm_sent && S.bpm != lk_bpm_sent) plat_lk_set_bpm((float)S.bpm);
+        else if (b >= 40 && b <= 240 && b != S.bpm) S.bpm = (uint8_t)b;
+        lk_bpm_sent = S.bpm;
+    }
+    p = plat_lk_playing();
+    if (p != lk_play_seen) {
+        lk_play_seen = (uint8_t)p;
+        if (p && !Q.playing) link_start(0);
+        else if (!p && Q.playing) seq_stop();
+    }
+}
+#endif
+
 void seq_start(void)
 {
+#ifdef PL_LINK
+    if (SYNC_IS_LINK(SET.sync) && link_start(0)) return;   /* (a song loaded while it plays: on the next bar) */
+#endif
     start_here();
     if (seq_following() && X.live && X.k >= 2u && X.t > 0.0f &&
         (int32_t)(eng_now() - X.last) < (int32_t)eng_sr()) {
@@ -695,7 +753,21 @@ void seq_stop(void)
     if (Q.playing) eng_midi_clock_stop();
     Q.playing = 0;
 }
+#ifdef PL_LINK
+void seq_toggle(void)
+{
+    if (SYNC_IS_LINK(SET.sync) && plat_lk_on()) {   /* PLAY / STOP: ours and the session's */
+        if (Q.playing) seq_stop();
+        else link_start(1);
+        lk_play_seen = Q.playing;
+        plat_lk_set_playing(Q.playing);
+        return;
+    }
+    if (Q.playing) seq_stop(); else seq_start();
+}
+#else
 void seq_toggle(void) { if (Q.playing) seq_stop(); else seq_start(); }
+#endif
 
 static void tick(uint32_t t)
 {
@@ -988,6 +1060,9 @@ uint32_t seq_stop_at PL_POOL;                        /* (the viewer's WAV of a s
 void seq_schedule(uint32_t extra)
 {
     uint32_t now, horizon;
+#ifdef PL_LINK
+    link_poll();
+#endif
     if (!Q.playing) return;
     now = eng_now();
     if ((int32_t)(Q.next_sample - (now - pl_f2u(eng_sr() * 0.2f))) < 0) {   /* after a long stall */

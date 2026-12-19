@@ -395,6 +395,15 @@ def check(img, syms, dis, rt):
                 errors.append(f"reference to ROM address {val:#010x}")
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
+    if LINK:                        # the Wi-Fi's DMA buffers below 0x01C20000 (felucca-bsp fm1_wifi.h FM1_WIFI_DMA_TOP)
+        for name in ("wifi_txb", "wifi_rxb"):
+            mm = re.search(r"^([0-9a-f]+) .*\s([0-9a-f]{8})\s+" + name + r"$", syms, re.M)
+            if not mm:
+                errors.append(f"{name}: not in the image")
+            elif int(mm.group(1), 16) + int(mm.group(2), 16) > 0x01C20000:
+                errors.append(f"{name} at {int(mm.group(1), 16):#x} reaches past 0x01C20000 (the Wi-Fi's DMA)")
+            else:
+                notes.append(f"{name} at {int(mm.group(1), 16):#x}, below the Wi-Fi's DMA limit")
     region = ld_regions()
     ram_org, ram_len = region["RAM"]
     pool_len = region["POOL"][1]

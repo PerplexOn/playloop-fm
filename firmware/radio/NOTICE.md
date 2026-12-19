@@ -9,6 +9,7 @@ Copied unchanged, for PlayLoop FM's Ableton Link build. The normal build does no
 | `bt/ble/*` | fm1-base `bt/ble/` | MPL-2.0 |
 | `device/radio.c`, `wifi_own.c`, `wifi_own_ap.c`, `wifi_own_tune.c`, `bt_own.c`, `bt_own_central.c`, `fm1_wifi_wlc.h`, `shim_lock.c`, `bt_own_stream.h`, `ble_peers_none.c` | fm1-base `device/` | MPL-2.0 |
 | `device/plat_uid.h` | fm1-base `include/` | MPL-2.0 |
+| `device/plat_radio.h` | fm1-base `include/plat.h`, its Wi-Fi and Link part (lines 341-557) | MPL-2.0 |
 | `chip/fm1_ble.h`, `fm1_ble_rf.h`, `fm1_rf_cal.h`, `fm1_rf_regs.h`, `fm1_wifi.h`, `ble_rf_tables_v15.h` | felucca-bsp `chip/` | as stated in each file's SPDX line |
 
 - fm1-base: https://github.com/charlesvestal/fm1-base, commit `3039770` (2026-11-25), Charles Vestal and contributors

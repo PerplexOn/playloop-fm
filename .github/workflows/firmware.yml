@@ -18,6 +18,7 @@ jobs:
           ./sim t_save0.txt > /dev/null || { echo "::error::failed: ./sim t_save0.txt > /dev/null"; exit 1; }
           ./sim t_load.txt || { echo "::error::failed: ./sim t_load.txt"; exit 1; }
           ./sim t_pages.txt > /dev/null
+          ./sim_link t_link.txt | grep -E "^lk check" && ! ./sim_link t_link.txt | grep -q FAIL || { echo "::error::failed: ./sim_link t_link.txt (SYNC LINK)"; exit 1; }
           mkdir -p /tmp/lp || { echo "::error::failed: mkdir -p /tmp/lp"; exit 1; }
           ./sim t_grid.txt /tmp/lp || { echo "::error::failed: ./sim t_grid.txt /tmp/lp"; exit 1; }
           ./sim t_pads.txt /tmp/sp > /dev/null || { echo "::error::failed: ./sim t_pads.txt /tmp/sp > /dev/null"; exit 1; }

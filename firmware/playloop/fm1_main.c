@@ -24,6 +24,7 @@ static volatile uint32_t t5_nested_ticks;
 static uint8_t flash_ok;
 #if PLAYLOOP_LINK
 static volatile uint8_t radio_quiet;        /* the radio calibrates: no render, no flash read (fm1_radio.c) */
+static volatile uint32_t lk_ref_t, lk_ref_s;   /* each half: its start (TIMER4) and the engine's samples then (fm1_radio.c) */
 #endif
 
 /* ------------------------------------------------------------ audio */
@@ -94,6 +95,10 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
     if (p & FM1_AUDIO_HALF) {
         uint32_t half = fm1_audio_free_half(), i, us;
         int32_t *o = &abuf[half * HALF_WORDS];
+#if PLAYLOOP_LINK
+        lk_ref_t = t0;
+        lk_ref_s = eng_now();
+#endif
 #if FELUCCA_UAC
         uac_render_start();
 #endif

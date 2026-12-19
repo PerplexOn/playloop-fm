@@ -23,6 +23,9 @@ static pl_input_t prev;
 static uint32_t key_at[NKEYS], btn_at[NBTN];
 static uint8_t key_used[NKEYS], key_had[NKEYS], btn_used[NBTN];
 static uint8_t set_unsaved PL_POOL;                    /* a setting changed, not in flash yet */
+#ifdef PL_LINK
+void plat_save_user_later(void) { set_unsaved = 1; }   /* (the Wi-Fi's record: saved as a setting is, stopped and idle) */
+#endif
 static float algo_v PL_POOL;                           /* ALGORITHM on an effect: 0 off, up to 1 (2.6) */
 float ui_algo_v(void) { return algo_v; }
 static void kit_ask_all(int src);
@@ -446,7 +449,7 @@ static void knob(int k, int d)
             SET.notes_ch = (uint8_t)pl_clampi(SET.notes_ch + d, 0, 16);
             key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
         }
-        else { SET.sync = SYNC_ORDER[pl_clampi(sync_pos(SET.sync) + d, 0, plat_bt_avail() ? 4 : 2)]; sync_apply(); }
+        else { SET.sync = SYNC_ORDER[pl_clampi(sync_pos(SET.sync) + d, 0, SYNC_TOP)]; sync_apply(); }
         set_unsaved = 1;
         U.full_redraw = 1;
         break;
