@@ -8,6 +8,7 @@
 #include <time.h>
 #include "pl_app.h"
 void plat_midi_rt(uint8_t st) { (void)st; }
+void plat_midi_msg(uint32_t m) { (void)m; }
 
 #define SRATE 44100
 static float kit[ENG_NBANK][ENG_NCH][ENG_NSND][ENG_NPARAM];

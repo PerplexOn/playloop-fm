@@ -6,6 +6,7 @@
 #include <string.h>
 #include "pl_app.h"
 void plat_midi_rt(uint8_t st) { (void)st; }
+void plat_midi_msg(uint32_t m) { (void)m; }
 
 #define SRATE 44100
 #define STEP (SRATE * 60 / 120 / 4)               /* 16ths at 120 bpm */
