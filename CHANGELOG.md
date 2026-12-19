@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.5.4
 
 - **Punch-in lane, length and clock:** FX page, KNOB 2 sets the recorded lane's length (1-16 steps), KNOB 3 its
   clock (1/16 to 1/2). At 1/4 it spans four bars over the loop. Saved with the song (older firmware plays it as
