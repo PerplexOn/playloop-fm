@@ -40,6 +40,9 @@
 #include "fm1_audio.h"
 #include "fm1_adc.h"
 #include "fm1_lcd_hw.h"
+#if PLAYLOOP_LINK
+#define FL_UID 1                     /* the flash's unique ID: the radio's address (fm1_radio.c) */
+#endif
 #include "fm1_flash.h"
 #include "../bsp/chip/libc.c"
 #include "../bsp/chip/usb.c"

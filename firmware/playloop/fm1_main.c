@@ -22,6 +22,9 @@ static volatile uint32_t audio_halves, audio_late, audio_max_us, audio_last_us, 
 static volatile uint8_t in_audio;
 static volatile uint32_t t5_nested_ticks;
 static uint8_t flash_ok;
+#if PLAYLOOP_LINK
+static volatile uint8_t radio_quiet;        /* the radio calibrates: no render, no flash read (fm1_radio.c) */
+#endif
 
 /* ------------------------------------------------------------ audio */
 #define HALF_WORDS (HALF_FRAMES * 2u)
@@ -93,6 +96,10 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
         int32_t *o = &abuf[half * HALF_WORDS];
 #if FELUCCA_UAC
         uac_render_start();
+#endif
+#if PLAYLOOP_LINK
+        if (radio_quiet) for (i = 0; i < HALF_FRAMES; i++) aL[i] = aR[i] = 0.0f;
+        else
 #endif
         pl_app_audio(aL, aR, (int)HALF_FRAMES);
         {   /* sync on: the left channel is only the pulse, sent at full scale (+6 dB over the music) */
@@ -974,6 +981,8 @@ const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
  * grid is hosted, and over the Bluetooth link (the Bluetooth build) */
 #if PLAYLOOP_BLE
 #include "fm1_ble.c"
+#elif PLAYLOOP_LINK
+#include "fm1_radio.c"
 #else
 int plat_bt_avail(void) { return 0; }        /* (the plain build: no Bluetooth) */
 void plat_bt_enable(int on) { (void)on; }
@@ -1069,6 +1078,9 @@ static void pl_fm1_main(void)
         inp.master = (uint16_t)(pot_sm / 16);
     }
     PL_DIAG_MARK(4);
+#if PLAYLOOP_LINK
+    radio_boot();                            /* the flash's ID, the last radio run's note */
+#endif
 #if PLAYLOOP_BLE
     bt_bind();                               /* the radio's trim (a flash scan; the radio stays off) */
 #endif
@@ -1104,6 +1116,9 @@ static void pl_fm1_main(void)
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
         host_service(m);                         /* the Launchpad, when the port hosts it */
+#if PLAYLOOP_LINK
+        radio_service();                         /* the radio's start and its part of the loop (fm1_radio.c) */
+#endif
 #if PLAYLOOP_BLE
         bt_service();                            /* the radio's slice, the link, MIDI clock both ways */
 #endif

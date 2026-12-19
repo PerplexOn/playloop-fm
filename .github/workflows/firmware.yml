@@ -134,6 +134,7 @@ jobs:
           ./build.sh --diag             # playloop-diag.fwsc: the start-up stages on the screen
           ./build.sh                    # playloop.fwsc
           python3 tools/build.py --ble  # playloop-bt.fwsc: with Bluetooth (the link to another FM-1)
+          python3 tools/build.py --link # playloop-link.fwsc: Ableton Link over Wi-Fi (firmware/radio; in progress)
           ls -la build
       - uses: actions/upload-artifact@v5
         with:
