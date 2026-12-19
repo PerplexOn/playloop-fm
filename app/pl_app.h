@@ -190,8 +190,6 @@ typedef struct {
     int focus_fx;                        /* the effect the knobs bend, -1 */
     int rec_arm, erasing;
     int lane_pop[STEPS];
-    uint32_t lane_t;                     /* 16ths since this pattern began: the lane's own clock (2.5.4) */
-    int lane_shown;                      /* the lane's step now (its playhead) */
     /* step animation and hit times */
     uint32_t hit_at[NTRK][STEPS];
     int slot_pop;
@@ -244,6 +242,8 @@ float fx_value_of(int k, float a);
 int fx_list_index(int k, float a);
 void fx_text(int k, char *buf, int cap);
 float fx_algo_amount(int k, float v);
+extern uint32_t lane_t;                  /* 16ths since this pattern began: the punch-in lane's own clock (2.5.4) */
+extern int lane_shown;                   /* the lane's step now (its playhead) */
 extern int algo_k;                       /* the effect ALGORITHM has on now (2.6), -1 none */
 extern float algo_a;                     /* its amount 0..1 (the effect's own scale) */   /* ALGORITHM at v (0..1, on above 0): the effect's amount, deeper as it turns */
 int fx_bend(int k, float delta);         /* move an effect's macro; 1 = a list value changed */

@@ -51,7 +51,7 @@ int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
     return plat_flash_prog(s, off, src, n);
 }
 void plat_uboot(void) { printf("[uboot requested]\n"); }
-const char *plat_version(void) { return "PLAYLOOP FM 2.5.4 (SIM)"; }
+const char *plat_version(void) { return "PLAYLOOP FM 2.5.5 (SIM)"; }
 void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
 void plat_set_leds_level(int lv) { (void)lv; }
 /* the Launchpad (SETUP > USB GRID): connected at once; programmer mode and RGB SysEx land in lp[] (as Tapform FM) */
@@ -60,6 +60,8 @@ static uint8_t mono_lv[16][8];                /* a monome grid's levels (model 4
 static int mono_sent;
 
 static uint32_t lp[100];
+static float sim_out_gain = 1.0f;               /* MASTER on the speaker alone (USB ONLY, STEMS) */
+int plat_out_gain(float g) { sim_out_gain = g; return 1; }
 void plat_set_usb_only(int on) { grid_want = on == 3; if (!grid_want) lp_prog_seen = 0; }
 int plat_grid_cols(void) { return sim_model == 4 ? sim_cols : 0; }
 int plat_grid_state(void) { return grid_want ? 2 : 0; }
@@ -550,7 +552,8 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "lane")) { int fk, st; printf("lane"); for (st = 0; st < STEPS; st++) { printf(" "); for (fk = 0; fk < NFX; fk++) if ((S.pat[Q.cur_slot].fx[st].mask >> fk) & 1u) printf("%d", fk + 1); if (!S.pat[Q.cur_slot].fx[st].mask) printf("."); } printf("\n"); }
         else if (!strcmp(cmd, "where")) printf("where slot %d step %d swing %d bpm %d\n", Q.cur_slot + 1, (int)(Q.tick_count % STEPS), S.swing, S.bpm);   /* the pattern playing, its step */
         else if (!strcmp(cmd, "notes")) printf("notes on %d off %d last %02X %d %d\n", notes_on, notes_off, nout_last & 0xFFu, (int)(nout_last >> 8 & 0x7Fu), (int)(nout_last >> 16 & 0x7Fu));   /* MIDI notes out */
-        else if (!strcmp(cmd, "lanepos")) printf("lanepos %d of %d, 1/%d\n", Q.lane_shown + 1, S.pat[Q.cur_slot].fx_len ? S.pat[Q.cur_slot].fx_len : STEPS, 16 >> (S.pat[Q.cur_slot].fx_div & 3));   /* the lane's playhead */
+        else if (!strcmp(cmd, "outgain")) printf("outgain usb %d engine %.2f speaker %.2f\n", SET.usb_only, (double)eng_master_now(), (double)sim_out_gain);
+        else if (!strcmp(cmd, "lanepos")) printf("lanepos %d of %d, 1/%d\n", lane_shown + 1, S.pat[Q.cur_slot].fx_len ? S.pat[Q.cur_slot].fx_len : STEPS, 16 >> (S.pat[Q.cur_slot].fx_div & 3));   /* the lane's playhead */
         else if (!strcmp(cmd, "settings")) printf("settings pal %d inv %d leds %d algo %d\n", SET.palette, SET.invert, SET.leds, SET.algo);
         else if (!strcmp(cmd, "lit")) {   /* the buttons lit fully (LED_ON), after the LEDs are worked out */
             int lb; ui_leds(); printf("lit %d", U.page);

@@ -9,6 +9,8 @@
 static void fxq_push(uint32_t t, uint16_t bits);
 
 song_t S PL_POOL;
+uint32_t lane_t PL_POOL;
+int lane_shown PL_POOL;
 int algo_k PL_POOL;
 float algo_a PL_POOL;
 chan_t CH[NTRK];
@@ -661,7 +663,7 @@ static void start_here(void)
     int i;
     for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; CH[i].shown = -1; }
     Q.tick_count = 0;
-    Q.lane_t = 0;
+    lane_t = 0;
     Q.song_pos = Q.run_from;
     Q.song_left = 0;
     Q.hold_mode = 0;
@@ -709,7 +711,7 @@ static void tick(uint32_t t)
         Q.queued = -1;
         Q.slot_pop = 0;
         seq_enter_slot(Q.cur_slot, before);
-        Q.lane_t = 0;
+        lane_t = 0;
     }
     if (Q.tick_count % STEPS == 0) {               /* bar line: change pattern here */
         int before = Q.cur_slot;
@@ -735,7 +737,7 @@ static void tick(uint32_t t)
             for (i = 0; i < NTRK; i++) { CH[i].pos = -1; CH[i].loop = 0; }
             Q.slot_pop = 0;
             seq_enter_slot(Q.cur_slot, before);
-            Q.lane_t = 0;
+            lane_t = 0;
         }
     }
 
@@ -747,10 +749,10 @@ static void tick(uint32_t t)
     {   /* the lane runs on its own clock and length (2.5.4): bpos is its step; a step of /4 spans four 16ths, the
          * first of them clears what a held effect records, the others add to it */
         uint32_t ld = 1u << (pat->fx_div & 3u), ll = pat->fx_len ? pat->fx_len : STEPS;
-        bpos = (int)((Q.lane_t / ld) % ll);
-        lane_first = Q.lane_t % ld == 0u;
-        Q.lane_shown = bpos;
-        Q.lane_t++;
+        bpos = (int)((lane_t / ld) % ll);
+        lane_first = lane_t % ld == 0u;
+        lane_shown = bpos;
+        lane_t++;
     }
     live = Q.live_bits != 0;
     if (Q.rec_arm) {

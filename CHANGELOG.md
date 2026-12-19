@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2.5.5
+
+- **Fix, USB recording and MASTER (#14):** in USB ONLY and STEMS, MASTER turns only the speaker and headphones;
+  the computer records the full mix (the mix channels 5-6 in STEMS) whatever the knob says. BOTH as before.
+- **STEMS, documented:** the four track channels are taken before the mix bus, so they carry the note effects
+  (PITCH, HALF, FM, morph) but not the bus effects and reverb; those are in the mix channels.
+- **CI:** every check counts now, each on its own line (a failing one early in a chain hid the rest).
+
 ## 2.5.4
 
 - **Punch-in lane, length and clock:** FX page, KNOB 2 sets the recorded lane's length (1-16 steps), KNOB 3 its

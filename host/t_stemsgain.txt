@@ -1,0 +1,15 @@
+# 2.5.4, #14: in USB ONLY and STEMS, MASTER turns the speaker alone (USB records the full mix); in BOTH, all
+wait 5000
+pot 512
+wait 100
+outgain
+tap GLO
+wait 300
+tap GLO
+wait 300
+turn K2 2
+wait 200
+outgain
+turn K2 -1
+wait 200
+outgain

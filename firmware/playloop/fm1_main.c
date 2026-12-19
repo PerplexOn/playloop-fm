@@ -36,7 +36,20 @@ static uint32_t stem_w[HALF_FRAMES * 3u] PL_POOL;   /* the stems packed for the 
 /* SETUP > USB OUT: USB ONLY silences the DAC (speaker and headphones: one output, no speaker switch is known)
  * while a computer records over USB audio. The gain ramps over one half (2.9 ms), Q7. */
 static volatile uint8_t usb_only;
-static int32_t dac_gain = 128;
+/* the DAC's gain, Q10 (2.5.5: MASTER rides here in ONLY and STEMS), each kept as 1024 minus it: the pool starts
+ * at 0, full (RAM is short) */
+static int32_t dac_cut PL_POOL;
+static volatile int32_t out_cut PL_POOL;
+int plat_out_gain(float g)
+{
+#if FELUCCA_UAC
+    out_cut = 1024 - (int32_t)(g <= 0.0f ? 0.0f : g >= 1.0f ? 1024.0f : g * 1024.0f + 0.5f);
+    return 1;
+#else
+    (void)g;
+    return 0;
+#endif
+}
 /* USB: 0 BOTH (the device plays, the computer records the mix), 1 ONLY (the device silent while it records),
  * 2 STEMS (the device plays; the computer records 6 channels: K S H P and the master; re-enumerates) */
 static volatile uint8_t host_on, host_want;   /* the Launchpad: the port hosts it (SETUP > USB GRID) */
@@ -112,14 +125,14 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
             uac_tap(uac_tmp, HALF_FRAMES);
         }
         {
-            int32_t g1 = (usb_only && uac.feed) ? 0 : 128, g0 = dac_gain;
-            if (g0 != g1 || g1 == 0) {
+            int32_t g1 = (usb_only && uac.feed) ? 0 : 1024 - out_cut, g0 = 1024 - dac_cut;
+            if (g0 != g1 || g1 != 1024) {      /* (the USB taps above have the full mix: only the DAC is turned) */
                 for (i = 0; i < HALF_FRAMES; i++) {
                     int32_t g = (g0 * (int32_t)(HALF_FRAMES - i) + g1 * (int32_t)i) / (int32_t)HALF_FRAMES;
-                    o[2u * i] = (o[2u * i] >> 7) * g;           /* (24 bit: no 64-bit products, CPU.md) */
-                    o[2u * i + 1u] = (o[2u * i + 1u] >> 7) * g;
+                    o[2u * i] = ((o[2u * i] >> 4) * g) >> 6;    /* (24 bit: 20 x 11 bits, no 64-bit products, CPU.md) */
+                    o[2u * i + 1u] = ((o[2u * i + 1u] >> 4) * g) >> 6;
                 }
-                dac_gain = g1;
+                dac_cut = 1024 - g1;
             }
         }
 #endif

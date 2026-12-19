@@ -1488,7 +1488,7 @@ static void draw_fx_grid(void)
             if ((pat->fx[s].mask >> i) & 1u) g_fill(tx, y + 34, 2, 4, C_INK);
             else if (s % 4 == 0) g_pixel(tx, y + 37, C_INK);
         }
-        if (Q.playing) g_fill(x + CW / 2 - 16 + Q.lane_shown * 2, y + 33, 2, 6, C_XOR);
+        if (Q.playing) g_fill(x + CW / 2 - 16 + lane_shown * 2, y + 33, 2, 6, C_XOR);
         if (i == SET.algo % NFX && i != FX_MORPH) {    /* on ALGORITHM: a little knob, top left, clear of the edge */
             g_disc(x + 7, y + 8, 3, C_INK);
             g_fill(x + 7, y + 5, 1, 3, C_PAPER);

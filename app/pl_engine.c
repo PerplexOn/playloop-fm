@@ -1761,6 +1761,7 @@ void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01)
     mx_vol = vol_gain; mx_comp = comp01; mx_drive = drive01; mx_verb = verb01;
 }
 void eng_set_master(float gain) { mx_master = gain; }
+float eng_master_now(void) { return mx_master; }
 
 void eng_note_load(float ld)
 {

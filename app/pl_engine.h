@@ -56,6 +56,7 @@ void eng_set_track(int ch, float gain, float pan, float drive01, float send01); 
                                                    gain, pan -1..1, its own drive, its reverb send */
 void eng_track_peaks(float *p);                    /* ENG_NCH peaks since the last call (after level and pan) */
 void eng_set_master(float gain);                   /* the MASTER pot, 0..1 (applied last) */
+float eng_master_now(void);
 void eng_set_stems(int on);                         /* 1: keep each track's voices apart (USB STEMS) */
 const float *eng_stem(int c);                      /* track c, mono, the last eng_render call's frames */
 int eng_sync_out(void);                            /* 1: the left channel carries sync pulses */

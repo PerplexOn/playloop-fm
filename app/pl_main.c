@@ -76,7 +76,12 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     U.dt = last_ms ? pl_clampf(pl_u2f(ms - last_ms) / 1000.0f, 0.001f, 0.1f) : 0.016f;
     last_ms = ms;
     now_ms = ms;
-    eng_set_master(master_gain(in.master));
+    {   /* MASTER: in USB ONLY and STEMS only on the speaker and headphones, the computer records the full mix (#14) */
+        float g = master_gain(in.master);
+        int dac = (SET.usb_only == 1 || SET.usb_only == 2) && SET.sync != 1 && plat_out_gain(g);   /* (PULSE: its level stays) */
+        if (!dac) plat_out_gain(1.0f);
+        eng_set_master(dac ? 1.0f : g);
+    }
     if (SET.sync == 1) sync_apply();
     if (first_frame) {                           /* C held at power-on: the screen clock SAFE <-> FAST */
         first_frame = 0;
