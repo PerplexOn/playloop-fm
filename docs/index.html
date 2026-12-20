@@ -75,6 +75,21 @@
   body:not(.kits) #bar .kit { display: none; }        /* kits: PlayLoop FM 2.0.2 and later */
   /* LIBRARY, WAV, BACKUP open their choices in the bar (X closes them) */
   #bar .ask, body.menu #bar button:not(.ask) { display: none; }
+  body:not(.lk) #bar .lk { display: none; }           /* WIFI: the Link build (its version ends in LINK) */
+  /* the Wi-Fi form (the Link build): the network the FM-1 joins for SYNC LINK WIFI */
+  #wifibox { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: none; background: var(--k); color: var(--y);
+    padding: 16px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  body.wifi #wifibox { display: block; }
+  body.wifi #bar { display: none; }
+  #wifibox .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; max-width: 720px; margin: 0 auto 10px; }
+  #wifibox label { font-size: 13px; letter-spacing: .06em; font-weight: 700; width: 92px; }
+  @media (max-width: 640px) { body.lk #bar { flex-wrap: wrap; } }   /* (one more button: the bar takes two rows) */
+  #wifibox input { font: inherit; font-size: 17px; color: var(--k); background: var(--y); border: 0; padding: 9px 10px;
+    flex: 1 1 200px; min-width: 0; border-radius: 0; }
+  #wifibox input:focus { outline: 3px solid var(--y); outline-offset: 2px; }
+  #wifibox button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
+  #wifibox button:active { background: var(--k); color: var(--y); box-shadow: inset 0 0 0 3px var(--y); }
+  #wifisay { max-width: 720px; margin: 0 auto; font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; }
   body.m-lib #bar .m-lib, body.m-bak #bar .m-bak, body.m-wav #bar .m-wav, body.menu #bar #menuno { display: inline-block; }
   @media (max-width: 640px) { body.menu #status { display: none; } body.menu #bar { justify-content: flex-end; flex-wrap: wrap; } }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
@@ -403,6 +418,8 @@
           <tr><td><kbd>MIDI IN</kbd></td><td>Follow a clock over USB or the 3.5 mm MIDI IN jack: start, stop and tempo come from outside. A song loaded (or PLAY pressed) while the clock runs starts on its next bar.</td></tr>
           <tr><td><kbd>PULSE</kbd></td><td>Pocket Operator or Volca clock on the left channel, only while headphones are in. The drums then play on the right only, so headphones sound lopsided and scratchy. Sound smashed with headphones? Set Sync to <kbd>OFF</kbd>.</td></tr>
           <tr><td><kbd>BT OUT</kbd> <kbd>BT IN</kbd></td><td>Bluetooth build: lead or follow another FM-1.</td></tr>
+          <tr><td><kbd>LINK AP</kbd></td><td>Link build: Ableton Link over the FM-1's own Wi-Fi. Its name and password show under the knob: join it with the iPad or computer, and the FM-1 is in the Link session (tempo, beat, start and stop).</td></tr>
+          <tr><td><kbd>LINK WIFI</kbd></td><td>Link build: Ableton Link on your own Wi-Fi. Enter the network once on this page: connect, <b>WIFI</b> in the bar, the network's name and password, <b>JOIN</b>. The FM-1 keeps it and joins it whenever Sync is LINK WIFI.</td></tr>
         </table>
         <h3>Controllers</h3>
         <p><b>Launchpad</b> Mini MK3, Pro MK3 or X, and <b>monome grid</b> (64 or 128), in <kbd>GRID</kbd>: steps on
@@ -484,6 +501,12 @@
   <button id="songload" class="ask m-lib" aria-label="Load a song from a file"></button>
   <button id="backup" class="ask m-bak" aria-label="Back up the whole library to a file"></button>
   <button id="restore" class="ask m-bak" aria-label="Restore the whole library from a backup"></button>
+  <div id="wifibox" role="dialog" aria-label="Wi-Fi for Link">
+    <div class="row"><label for="wssid">NETWORK</label><input id="wssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></div>
+    <div class="row"><label for="wpass">PASSWORD</label><input id="wpass" type="password" autocomplete="off" maxlength="63"></div>
+    <div class="row"><button id="wjoin" aria-label="Join"></button><button id="wforget" aria-label="Forget all networks"></button><button id="wclose" aria-label="Close"></button></div>
+    <p id="wifisay" aria-live="polite"></p>
+  </div>
   <input id="songfile" type="file" accept=".plsong,.zip,application/zip,application/octet-stream" hidden>
   <input id="kitfile" type="file" accept=".json,application/json" hidden>
   <button id="wav" class="kit" aria-label="Download the patterns or the song as WAV"></button>
@@ -491,6 +514,7 @@
   <button id="wavpat" class="ask m-wav" aria-label="WAV of each pattern, one loop each"></button>
   <button id="wavsong" class="ask m-wav" aria-label="WAV of the song, once through"></button>
   <button id="menuno" class="ask" aria-label="Close"></button>
+  <button id="wifi" class="lk" aria-label="Wi-Fi: the network the FM-1 joins for Link"></button>
 </div>
 <script>
 "use strict";
@@ -771,6 +795,7 @@ if (typeof document !== "undefined") {
     pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u);
     pixCaps($("songsave"), "SAVE SONG", u); pixCaps($("songload"), "LOAD SONG", u); pixCaps($("backup"), "BACKUP ALL", u); pixCaps($("restore"), "RESTORE", u);
     pixCaps($("wavpat"), "PATTERNS", u); pixCaps($("wavsong"), "SONG", u); pixCaps($("menuno"), "X", u);
+    pixCaps($("wifi"), "WIFI", u); pixCaps($("wjoin"), "JOIN", u); pixCaps($("wforget"), "FORGET", u); pixCaps($("wclose"), "X", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
 
@@ -885,7 +910,7 @@ if (typeof document !== "undefined") {
   }
 
   const feed = splitter((m) => {
-    if (m[1] === 0x7D && m[2] === 0x46 && m[3] === 0x4B) { kitReply(m); return; }   // F0 7D 'F' 'K': kits
+    if (m[1] === 0x7D && m[2] === 0x46 && (m[3] === 0x4B || m[3] === 0x57)) { kitReply(m); return; }   // F0 7D 'F' 'K': kits, 'W': Wi-Fi
     if (mode === "auto" || mode === "cells") {
       const c = applyCells(cs, m);
       if (c) {
@@ -909,6 +934,7 @@ if (typeof document !== "undefined") {
     if (r === "row") { dirty = true; rows++; lastRow = performance.now(); }
     else if (r && r.info) {
       firmware = r.info; touchable(/playloop/i.test(firmware));
+      body.classList.toggle("lk", /playloop fm .* link/i.test(firmware));   // the Link build: its Wi-Fi form
       if (/playloop/i.test(firmware) && mode === "slow") { mode = "fast"; wantAll = true; hello(); }   // it can: the fast one
       const v = (firmware.match(/playloop fm (\d+)\.(\d+)\.(\d+)/i) || []).slice(1).map(Number);
       body.classList.toggle("kits", v.length === 3 && (v[0] * 1e6 + v[1] * 1e3 + v[2]) >= 2000002);   // 2.0.2 on
@@ -998,7 +1024,7 @@ if (typeof document !== "undefined") {
     for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { inMsgs++; feed(e.data); } : null;
     const names = outs.map((p) => p.id).join("|");
     if (names !== lastPortNames) {                                   // new device: everything again
-      lastPortNames = names; wantAll = true; firmware = ""; touchable(false); body.classList.remove("kits"); mode = "auto"; seenAt = 0; connectedAt = performance.now();
+      lastPortNames = names; wantAll = true; firmware = ""; touchable(false); body.classList.remove("kits", "lk", "wifi"); mode = "auto"; seenAt = 0; connectedAt = performance.now();
       send(ASK_INFO);
     }
     hello();
@@ -1406,6 +1432,53 @@ if (typeof document !== "undefined") {
   $("kitsave").onclick = (e) => { e.stopPropagation(); menu(""); kitSave(); };
   $("kitload").onclick = (e) => { e.stopPropagation(); menu(""); $("kitfile").value = ""; $("kitfile").click(); };
   $("kitfile").onchange = () => { const f = $("kitfile").files[0]; if (f) kitLoad(f); };
+
+  // --- the Wi-Fi form (the Link build): the network the FM-1 joins for SYNC LINK WIFI. The FM-1 keeps the network and a key
+  // made from the password (never the password itself); joining sets its Sync to LINK WIFI
+  const wSay = (s) => { $("wifisay").textContent = s; };
+  const utf8 = (s) => Array.from(new TextEncoder().encode(s));
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  let wBusy = false, wPoll = 0;
+  async function wStatus() {
+    try {
+      const r = await ask([0xF0, 0x7D, 0x46, 0x57, 3, 0xF7], 4);
+      const [line, ssid, ip] = new TextDecoder().decode(Uint8Array.from(unpack7(r.slice(5, -1)))).split("|");
+      wSay(ip ? `Joined ${ssid} as ${ip}. ${line}` : line);
+      return !!ip;
+    } catch (e) { wSay(e.message); return false; }
+  }
+  async function wJoin() {
+    const ssid = utf8($("wssid").value), pass = utf8($("wpass").value);
+    if (wBusy) return;
+    if (!ssid.length || ssid.length > 32) { wSay("The network's name: 1 to 32 characters."); return; }
+    if (pass.length && (pass.length < 8 || pass.length > 63)) { wSay("A WPA2 password has 8 to 63 characters."); return; }
+    wBusy = true; clearTimeout(wPoll);
+    try {
+      let rc = 1;
+      for (let t = 0; t < 25 && rc === 1; t++) {
+        const r = await ask([0xF0, 0x7D, 0x46, 0x57, 1, ssid.length, pass.length, ...pack7([...ssid, ...pass]), 0xF7], 2);
+        rc = r[5];
+        if (rc === 1) { wSay("Sync is LINK WIFI now. The FM-1 starts its Wi-Fi..."); await sleep(1000); }
+      }
+      if (rc === 0) {
+        $("wpass").value = "";
+        wSay("Joining...");
+        for (let t = 0; t < 40; t++) { await sleep(1500); if (await wStatus()) break; }
+      } else wSay(rc === 1 ? "The FM-1's Wi-Fi did not start. Try again." : "The FM-1 did not take it.");
+    } catch (e) { wSay(e.message); }
+    wBusy = false;
+  }
+  $("wifi").onclick = (e) => { e.stopPropagation(); body.classList.add("wifi"); wSay(""); wStatus(); };
+  $("wclose").onclick = (e) => { e.stopPropagation(); body.classList.remove("wifi"); };
+  $("wjoin").onclick = (e) => { e.stopPropagation(); wJoin(); };
+  $("wpass").addEventListener("keydown", (e) => { if (e.key === "Enter") wJoin(); });
+  $("wforget").onclick = async (e) => {
+    e.stopPropagation();
+    if (wBusy || !confirm("Forget every network the FM-1 keeps?")) return;
+    try { const r = await ask([0xF0, 0x7D, 0x46, 0x57, 5, 0xF7], 6); wSay(`${r[5]} network${r[5] === 1 ? "" : "s"} forgotten.`); }
+    catch (x) { wSay(x.message); }
+  };
+  $("wifibox").addEventListener("click", (e) => e.stopPropagation());
 
   const again = () => { if (midi) { wantAll = true; pickPorts(); } else connect(); };
   $("connect").onclick = again;
