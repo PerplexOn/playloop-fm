@@ -408,24 +408,26 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
     }
     if (p[3] == 3u) {
 #if PL_AIRTEST
-        char t[560], *q;
-        q = t + at_report(t, (int)sizeof t);
-        return radio_reply(m, 4u, (const uint8_t *)t, (uint32_t)(q - t), 1);
+        char t[640], *q;                          /* (the air test: its results after the line, the network as always) */
 #else
         char t[120], *q;
+#endif
         uint32_t ip = plat_wifi_addr();
         plat_lk_caption(t, 60);
         if (!t[0])
             g_fmt(t, 60, "Sync is not LINK");
         q = t;
         while (*q) q++;
+#if PL_AIRTEST
+        *q++ = '\n';
+        q += at_report(q, (int)(sizeof t - 60u - (uint32_t)(q - t)));
+#endif
         if (ip) {
             g_fmt(q, (int)(sizeof t - (uint32_t)(q - t)), "|%s|%d.%d.%d.%d", plat_wifi_ssid(), (int)(ip >> 24),
                   (int)(ip >> 16 & 255u), (int)(ip >> 8 & 255u), (int)(ip & 255u));
         }
         while (*q) q++;
         return radio_reply(m, 4u, (const uint8_t *)t, (uint32_t)(q - t), 1);
-#endif
     }
     if (p[3] == 5u) {
         char ssid[33];
