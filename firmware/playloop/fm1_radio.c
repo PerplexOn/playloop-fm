@@ -407,20 +407,28 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
         return radio_reply(m, 2u, &rc, 1u, 0);
     }
     if (p[3] == 3u) {
-#if PL_AIRTEST
-        char t[640], *q;                          /* (the air test: its results after the line, the network as always) */
-#else
-        char t[120], *q;
-#endif
+        char t[680], *q;                          /* (the air test's results or the crashed run's log after the line) */
         uint32_t ip = plat_wifi_addr();
         plat_lk_caption(t, 60);
         if (!t[0])
             g_fmt(t, 60, "Sync is not LINK");
         q = t;
         while (*q) q++;
+        if (radio_last_bad) {                     /* the last run crashed: what the radio's log said before (kept through
+                                                   * the reset), its last lines, oldest first */
+            int k, tot = (int)plat_ble_log_total();
+            for (k = (tot < 14 ? tot : 14) - 1; k >= 0 && (uint32_t)(q - t) < 600u - 42u; k--) {
+                const char *l = plat_ble_log_line(k);
+                *q++ = '\n';
+                while (*l) *q++ = *l++;
+            }
+            *q = 0;
+        }
 #if PL_AIRTEST
-        *q++ = '\n';
-        q += at_report(q, (int)(sizeof t - 60u - (uint32_t)(q - t)));
+        else {
+            *q++ = '\n';
+            q += at_report(q, (int)(sizeof t - 60u - (uint32_t)(q - t)));
+        }
 #endif
         if (ip) {
             g_fmt(q, (int)(sizeof t - (uint32_t)(q - t)), "|%s|%d.%d.%d.%d", plat_wifi_ssid(), (int)(ip >> 24),
