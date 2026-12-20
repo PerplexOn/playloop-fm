@@ -26,6 +26,18 @@
 #define FM1_RF_WIFI_IQ 1                          /* (fm1_ble_rf.h: the radio's start keeps the Wi-Fi IQ entries) */
 #define APP_WIFI_STORE 1                          /* the Wi-Fi record kept with PlayLoop's settings (pl_store.c 'W') */
 
+#if PL_AIRTEST
+/* the air test (tools/build.py --link --airtest): the load Link Audio would put on the Wi-Fi, mono, 44.1 kHz, 16 bit,
+ * as Link Audio's packets (1200 B UDP, ~77 a second), sent to the first Link peer's address (UDP port 9, discard: it
+ * throws them away), at four send rates in turn, 15 s each: 2 Mb/s (fm1-base's choice), 6, 12, 24 Mb/s. Per rate: the
+ * packets sent, the MAC's count of those acknowledged after a retry and of those never acknowledged, the falls back to
+ * 1 Mb/s, and the main loop's time spent sending. Shown on the SETUP page and in the viewer page's WIFI panel */
+#define OWN_UDP_MAX 1200u
+#define OWN_TX_MAX 1300u
+static uint32_t at_w0 = 0xB0u | 1u << 16;          /* the rate now (FM1_WIFI_TXWI(0, 1): CCK 2 Mb/s to begin with) */
+#define WT_FAST_W0 at_w0
+#endif
+
 /* ---- fm1-base's plat.h, the part the radio calls */
 #define PLAT_POOL PL_POOL
 enum { PORT_USB, PORT_BLE, PORT_TRS, NPORTS };
@@ -82,6 +94,111 @@ static const uint8_t *plat_chip_uid(void) { return flash_ok ? flash_uid : 0; }
 #include "wifi_own.c"                            /* Wi-Fi on the own stack, Link on it */
 
 /* ------------------------------------------------------------ PlayLoop's side */
+int plat_lk_on(void);
+#if PL_AIRTEST
+#define AT_N 4u
+#define AT_PHASE_MS 15000u
+#define AT_GAP_US 13000                           /* 76.9 packets a second: 44100 x 2 B in 1146 B of audio each */
+#define AT_LEN 1200u
+static const uint32_t AT_W0[AT_N] = {FM1_WIFI_TXWI(0, 1), FM1_WIFI_TXWI(1, 0), FM1_WIFI_TXWI(1, 2), FM1_WIFI_TXWI(1, 4)};
+static const char *const AT_NAME[AT_N] = {"2M", "6M", "12M", "24M"};
+static struct {
+    uint8_t on, k, done[AT_N];
+    uint32_t ip, t0, sec;
+    int64_t next;
+    uint32_t sent, failed, missed, busy, falls0;  /* this phase: sent, refused by the stack, skipped (behind), ticks sending */
+    uint32_t tx, rty, lost;                       /* the MAC's counts this phase (once a second) */
+    uint16_t r_rate[AT_N], r_lost[AT_N], r_rty[AT_N], r_busy[AT_N], r_falls[AT_N], r_fail[AT_N];   /* results: per 10 000 */
+} at;
+static uint8_t at_pkt[AT_LEN];
+static uint32_t at_peer(void)                     /* the first Link peer's address */
+{
+    struct lk_node *k = OWN_LK;
+    uint32_t i;
+    for (i = 0; i < LK_PEERS; i++)
+        if (k->peer[i].used && k->peer[i].mip)
+            return k->peer[i].mip;
+    return 0;
+}
+static uint32_t at_falls(void) { struct plat_wifi_tune t; plat_wifi_tune_info(&t); return t.falls; }
+static void at_begin(uint32_t k)
+{
+    at.k = (uint8_t)k;
+    at_w0 = AT_W0[k];
+    at.t0 = at.sec = fm1_ms;
+    at.next = own_us();
+    at.sent = at.failed = at.missed = at.busy = at.tx = at.rty = at.lost = 0;
+    at.falls0 = at_falls();
+    wt_rate_reset(&wt.rate, own_ms());            /* (each rate from its own start: not held back by the last one's) */
+    oq.n = 0;                                     /* (the MAC's seconds: this rate's only, from slot 0) */
+    oq.k = 0;
+}
+static void at_end(void)
+{
+    uint32_t k = at.k, el = fm1_ms - at.t0, want = el * 1000u / (uint32_t)AT_GAP_US, i;
+    for (i = 0; i < oq.n; i++) {                  /* the MAC's counts, its last seconds (up to 10) of this rate */
+        at.tx += (uint32_t)oq.ok[i] + oq.rty[i] + oq.fail[i];
+        at.rty += oq.rty[i];
+        at.lost += oq.fail[i];
+    }
+    at.r_rate[k] = (uint16_t)(el ? at.sent * 1000u / el : 0u);
+    at.r_lost[k] = (uint16_t)(at.tx ? at.lost * 10000u / at.tx : 0u);
+    at.r_rty[k] = (uint16_t)(at.tx ? at.rty * 10000u / at.tx : 0u);
+    at.r_busy[k] = (uint16_t)(el ? at.busy / 24u * 10u / el : 0u);   /* (ticks24 / 24 = us; / ms * 10 = per 10 000) */
+    at.r_falls[k] = (uint16_t)(at_falls() - at.falls0);
+    at.r_fail[k] = (uint16_t)(want ? (at.failed + at.missed) * 10000u / want : 0u);
+    at.done[k] = 1;
+}
+static void at_poll(void)
+{
+    int64_t now;
+    uint32_t ip = plat_lk_on() ? at_peer() : 0u;
+    if (!ip) {
+        if (at.on) { at.on = 0; at_w0 = AT_W0[0]; }
+        return;
+    }
+    if (!at.on) { at.on = 1; at.ip = ip; at_begin(0); return; }
+    at.ip = ip;
+    oq_ask();                                     /* (the MAC's counters into oq's ring once a second, as SYSTEM > WI-FI's) */
+    if (fm1_ms - at.t0 >= AT_PHASE_MS) {
+        at_end();
+        at_begin((at.k + 1u) % AT_N);
+        return;
+    }
+    now = own_us();
+    if (now - at.next > 100000) {                 /* more than 100 ms behind: those packets skipped */
+        at.missed += (uint32_t)((now - at.next) / AT_GAP_US);
+        at.next = now;
+    }
+    if (now >= at.next) {                         /* one a pass at most: the rest of the loop goes on between */
+        uint32_t t = fm1_ticks();
+        at_pkt[0] = (uint8_t)at.sent;
+        if (plat_net_udp_send(20900u, ip, 9u, at_pkt, AT_LEN) == 0) at.sent++;
+        else at.failed++;
+        at.busy += fm1_ticks() - t;
+        at.next += AT_GAP_US;
+    }
+}
+/* the results, one line per rate (the viewer page's WIFI panel) */
+static int at_len(const char *t) { int n = 0; while (t[n]) n++; return n; }
+static int at_report(char *t, int n)
+{
+    uint32_t k;
+    int u;
+    g_fmt(t, n, "Air test (mono, 77/s) to %d.%d.%d.%d, now %s%s", (int)(at.ip >> 24), (int)(at.ip >> 16 & 255u),
+          (int)(at.ip >> 8 & 255u), (int)(at.ip & 255u), at.on ? AT_NAME[at.k] : "-", at.on ? "" : " (no Link peer)");
+    u = at_len(t);
+    for (k = 0; k < AT_N; k++) {
+        if (!at.done[k]) g_fmt(t + u, n - u, "\n%s: not yet", AT_NAME[k]);
+        else g_fmt(t + u, n - u, "\n%s: %d/s, lost %d.%d%%, retry %d%%, slow %dx, gaps %d.%d%%, busy %d%%", AT_NAME[k],
+                   (int)at.r_rate[k], at.r_lost[k] / 100, at.r_lost[k] / 10 % 10, at.r_rty[k] / 100, (int)at.r_falls[k],
+                   at.r_fail[k] / 100, at.r_fail[k] / 10 % 10, at.r_busy[k] / 100);
+        u += at_len(t + u);
+    }
+    return u;
+}
+#endif
+
 static void radio_boot(void)                      /* at boot, before the interrupts: the ID, the last run's note */
 {
     if (flash_ok) {
@@ -195,6 +312,12 @@ void plat_lk_caption(char *out, int n)
         g_fmt(out, n, "Wi-Fi starting");
         return;
     }
+#if PL_AIRTEST
+    if (at.on) {
+        g_fmt(out, n, "Air test %s: %d sent", AT_NAME[at.k], (int)at.sent);
+        return;
+    }
+#endif
     if (plat_link_on()) {
         uint32_t p = plat_link_peers();
         int bpm = (int)(plat_lk_bpm() + 0.5f);
@@ -225,6 +348,9 @@ uint32_t plat_lk_state(void)
 {
     if (!lk_want)
         return 0;
+#if PL_AIRTEST
+    if (at.on) return 0x80000000u | (uint32_t)at.k << 24 | at.sent / 77u;   /* (redrawn once a second) */
+#endif
     return (uint32_t)plat_ble_radio() | (uint32_t)plat_wifi_state() << 3 | (uint32_t)plat_link_on() << 6 |
            (plat_link_on() ? plat_link_peers() << 7 | plat_wifi_ap_clients() << 12 |
                              (uint32_t)(plat_lk_bpm() + 0.5f) << 16 : 0u);
@@ -281,6 +407,11 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
         return radio_reply(m, 2u, &rc, 1u, 0);
     }
     if (p[3] == 3u) {
+#if PL_AIRTEST
+        char t[560], *q;
+        q = t + at_report(t, (int)sizeof t);
+        return radio_reply(m, 4u, (const uint8_t *)t, (uint32_t)(q - t), 1);
+#else
         char t[120], *q;
         uint32_t ip = plat_wifi_addr();
         plat_lk_caption(t, 60);
@@ -294,6 +425,7 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
         }
         while (*q) q++;
         return radio_reply(m, 4u, (const uint8_t *)t, (uint32_t)(q - t), 1);
+#endif
     }
     if (p[3] == 5u) {
         char ssid[33];
@@ -307,6 +439,7 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
     return 0;
 }
 
+
 static void radio_service(void)                   /* the main loop's slice */
 {
     if (radio_last_bad && ble_state == BLE_OFF)
@@ -314,6 +447,9 @@ static void radio_service(void)                   /* the main loop's slice */
     ble_poll();
     if (lk_want || own_started)
         wifi_poll();
+#if PL_AIRTEST
+    at_poll();
+#endif
 }
 
 /* the Bluetooth MIDI sockets PlayLoop's UI asks (none in this build) */

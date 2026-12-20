@@ -136,6 +136,7 @@ jobs:
           ./build.sh                    # playloop.fwsc
           python3 tools/build.py --ble  # playloop-bt.fwsc: with Bluetooth (the link to another FM-1)
           python3 tools/build.py --link # playloop-link.fwsc: Ableton Link over Wi-Fi (firmware/radio; in progress)
+          python3 tools/build.py --link --airtest   # playloop-link-airtest.fwsc: the Wi-Fi send test (Link Audio's load)
           ls -la build
       - uses: actions/upload-artifact@v5
         with:

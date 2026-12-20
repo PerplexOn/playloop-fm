@@ -52,6 +52,7 @@ DIAG = False                         # --diag: start-up stages drawn on the scre
 BLE = False                          # --ble: the Bluetooth MIDI build (firmware/ble, the JieLi BT libraries)
 MEASURE = False                      # --ble --measure: link with room to spare, report the sizes, no package
 LINK = False                         # --link: Ableton Link over Wi-Fi (firmware/radio: fm1-base's own radio, no JieLi library)
+AIRTEST = False                      # --link --airtest: the Wi-Fi's send test (fm1_radio.c PL_AIRTEST), its own package
 # the app's units: the sound engine at -O2 (the audio interrupt), everything else -Os
 APP_UNITS = ["pl_engine.c", "pl_gfx.c", "pl_data.c", "pl_rand.c", "pl_seq.c", "pl_lab.c", "pl_undo.c",
              "pl_store.c", "pl_ui.c", "pl_draw.c", "pl_splash.c", "pl_grid.c", "pl_main.c"]
@@ -256,7 +257,7 @@ def build_app():
         if not (gen / "ble_rf_tables.h").exists() or (gen / "ble_rf_tables.h").read_bytes() != tables:
             (gen / "ble_rf_tables.h").write_bytes(tables)
         r = "firmware/radio"
-        radio = ["-DPLAYLOOP_LINK=1", f"-I{gen.relative_to(SRC)}", f"-I{r}/chip", f"-I{r}/device", f"-I{r}/bt/ble",
+        radio = (["-DPL_AIRTEST=1"] if AIRTEST else []) + ["-DPLAYLOOP_LINK=1", f"-I{gen.relative_to(SRC)}", f"-I{r}/chip", f"-I{r}/device", f"-I{r}/bt/ble",
                  f"-I{r}/wifi", f"-I{r}/link"]
     if VERSION:
         flags.append(f'-DPL_VERSION="{VERSION}"')
@@ -446,7 +447,7 @@ def mmio_check():
 
 
 def main():
-    global PRODUCT, VERSION, DIAG, BLE, MEASURE, LINK, OUT, LDR
+    global PRODUCT, VERSION, DIAG, BLE, MEASURE, LINK, AIRTEST, OUT, LDR
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: version string vX.Y in the package name")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
@@ -454,10 +455,12 @@ def main():
     ap.add_argument("--ble", action="store_true", help="the Bluetooth MIDI build: build/playloop-bt.fwsc")
     ap.add_argument("--measure", action="store_true", help="(--ble) report the memory use only, no package")
     ap.add_argument("--link", action="store_true", help="the Ableton Link build (Wi-Fi): build/playloop-link.fwsc")
+    ap.add_argument("--airtest", action="store_true", help="(--link) the Wi-Fi send test: build/playloop-link-airtest.fwsc")
     a = ap.parse_args()
     DIAG = a.diag
     BLE, MEASURE = a.ble or os.environ.get("PLAYLOOP_BLE") == "1", a.measure
     LINK = a.link or os.environ.get("PLAYLOOP_LINK") == "1"
+    AIRTEST = LINK and a.airtest
     if LINK and BLE:
         raise SystemExit("--link and --ble: one radio build at a time (the Link build has Bluetooth of its own)")
     name = "playloop-diag.fwsc" if a.diag else "playloop.fwsc"
@@ -469,8 +472,8 @@ def main():
         OUT = SRC / "build" / "bt"  # its own objects: the plain build's stay as they are
         LDR = OUT / "loader"
     if LINK:
-        name = name.replace("playloop", "playloop-link")
-        OUT = SRC / "build" / "link"
+        name = name.replace("playloop", "playloop-link-airtest" if AIRTEST else "playloop-link")
+        OUT = SRC / "build" / ("link-air" if AIRTEST else "link")
         LDR = OUT / "loader"
     if a.release:
         if not re.fullmatch(r"\d+\.\d+(\.\d+)?(-[A-Za-z0-9]+)?", a.release):

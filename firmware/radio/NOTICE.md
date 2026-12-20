@@ -15,6 +15,10 @@ Copied unchanged, for PlayLoop FM's Ableton Link build. The normal build does no
 - fm1-base: https://github.com/charlesvestal/fm1-base, commit `3039770` (2026-11-25), Charles Vestal and contributors
 - felucca-bsp: https://github.com/hugelton/felucca-bsp, commit `fdd709f` (the bsp that fm1-base `3039770` uses)
 
+Changed here (marked "PlayLoop FM" in the file): `device/wifi_own.c` (`OWN_UDP_MAX`, `OWN_TX_MAX` overridable) and
+`device/wifi_own_tune.c` (`WT_FAST_W0` overridable), for the air test build (`tools/build.py --link --airtest`). With
+nothing overridden they build exactly as fm1-base's.
+
 Each file keeps its own SPDX line and copyright. MPL-2.0 files stay MPL-2.0 (the full text is in `LICENSES/`).
 A firmware built with `link/` is GPL-3.0-only as a whole.
 

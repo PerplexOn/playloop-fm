@@ -17,7 +17,9 @@
 #ifndef FM1B_WIFI_TUNE
 #define FM1B_WIFI_TUNE WT_ALL            /* the switches on when the record chose none (an app may say otherwise) */
 #endif
+#ifndef WT_FAST_W0                       /* (PlayLoop FM: overridable, for its air test) */
 #define WT_FAST_W0 FM1_WIFI_RATE_CCK2    /* (f)'s rate: see wifi_tune.h and the report on fm1-next-wififix for the choice */
+#endif
 #define WT_FAST_KBPS 2000u
 #define WT_FILT_JANK (FM1_WIFI_RX_FILTER_STA | 8u)   /* MODE JANK: the station's, and Ralink's DROP_NOT_MYBSS: frames of another BSSID (0x1010, the
                                           * group's) never reach the DMA: another group on the channel costs no pass. Not yet

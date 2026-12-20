@@ -58,10 +58,15 @@ _Static_assert((int)WIFI_MODE_OFF == (int)WN_MODE_OFF && (int)WIFI_MODE_AUTO == 
 #define WC_LOST_MS 8000u                 /* joined, and nothing heard from the AP this long (its beacons): gone */
 #define WC_RADIO_MS 3000u                /* the radio is started this long after power-on at the earliest (the start's own work first) */
 #define OWN_RX_MAX 1024u                 /* the largest frame taken, with its receive header (a UDP datagram of 512 B and more fits) */
+#ifndef OWN_UDP_MAX                      /* (PlayLoop FM: the two sizes overridable, for its air test) */
 #define OWN_UDP_MAX 512u                 /* the largest datagram sent */
+#endif
+#ifndef OWN_TX_MAX
+#define OWN_TX_MAX 576u                  /* wifi_txb's frame room */
+#endif
 
 /* ---- the radio's two buffers: main RAM below FM1_WIFI_DMA_TOP (tools/build.py checks their addresses in the map) */
-static uint32_t wifi_txb[(FM1_WIFI_TX_HDR + 576u) / 4u];   /* every send is from the main loop and waits for the DMA */
+static uint32_t wifi_txb[(FM1_WIFI_TX_HDR + OWN_TX_MAX) / 4u];   /* every send is from the main loop and waits for the DMA */
 static uint32_t wifi_rxb[(OWN_RX_MAX + 8u) / 4u + 1u];
 
 /* ---- time: microseconds for the IP layer and Link (int64, no 64-bit division) */

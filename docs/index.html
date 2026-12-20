@@ -89,7 +89,7 @@
   #wifibox input:focus { outline: 3px solid var(--y); outline-offset: 2px; }
   #wifibox button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
   #wifibox button:active { background: var(--k); color: var(--y); box-shadow: inset 0 0 0 3px var(--y); }
-  #wifisay { max-width: 720px; margin: 0 auto; font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; }
+  #wifisay { max-width: 720px; margin: 0 auto; font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; white-space: pre-line; }
   body.m-lib #bar .m-lib, body.m-bak #bar .m-bak, body.m-wav #bar .m-wav, body.menu #bar #menuno { display: inline-block; }
   @media (max-width: 640px) { body.menu #status { display: none; } body.menu #bar { justify-content: flex-end; flex-wrap: wrap; } }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
@@ -1468,8 +1468,10 @@ if (typeof document !== "undefined") {
     } catch (e) { wSay(e.message); }
     wBusy = false;
   }
-  $("wifi").onclick = (e) => { e.stopPropagation(); body.classList.add("wifi"); wSay(""); wStatus(); };
-  $("wclose").onclick = (e) => { e.stopPropagation(); body.classList.remove("wifi"); };
+  let wTick = 0;                          // the state again every 2 s while the panel is open (the air test's results too)
+  const wRefresh = async () => { if (body.classList.contains("wifi") && !wBusy) await wStatus(); if (body.classList.contains("wifi")) wTick = setTimeout(wRefresh, 2000); };
+  $("wifi").onclick = (e) => { e.stopPropagation(); body.classList.add("wifi"); wSay(""); clearTimeout(wTick); wRefresh(); };
+  $("wclose").onclick = (e) => { e.stopPropagation(); body.classList.remove("wifi"); clearTimeout(wTick); };
   $("wjoin").onclick = (e) => { e.stopPropagation(); wJoin(); };
   $("wpass").addEventListener("keydown", (e) => { if (e.key === "Enter") wJoin(); });
   $("wforget").onclick = async (e) => {
