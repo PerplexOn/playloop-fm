@@ -123,6 +123,9 @@ static uint32_t at_peer(void)                     /* the first Link peer's addre
 static uint32_t at_falls(void) { struct plat_wifi_tune t; plat_wifi_tune_info(&t); return t.falls; }
 static void at_begin(uint32_t k)
 {
+    char b[24];
+    g_fmt(b, (int)sizeof b, "air %s at %d s", AT_NAME[k], (int)(fm1_ms / 1000u));   /* (on the log: a crash's rate) */
+    shim_log(b);
     at.k = (uint8_t)k;
     at_w0 = AT_W0[k];
     at.t0 = at.sec = fm1_ms;
@@ -373,6 +376,35 @@ static uint32_t radio_reply(uint8_t *m, uint32_t op, const uint8_t *b, uint32_t 
     m[n++] = 0xF7u;
     return n;
 }
+/* the last crash's whole record (bsp fm1_irq.h fm1_crash, fm1_crash_ctx), as lines of hex: where it was, its stack, its
+ * registers. "x" lines: cpu state; "r" lines: r0..r15 four a line */
+static char *radio_hex(char *q, uint32_t v)
+{
+    static const char H[] = "0123456789ABCDEF";
+    uint32_t i;
+    *q++ = ' ';
+    for (i = 0; i < 8u; i++) *q++ = H[(v >> (28u - 4u * i)) & 15u];
+    return q;
+}
+static char *radio_regs(char *q)
+{
+    const fm1_crash_ctx_t *x = &fm1_crash_ctx[fm1_crash.count % FM1_CRASH_CTX_N];
+    uint32_t i;
+    if (fm1_crash.magic != FM1_CRASH_MAGIC)
+        return q;
+    *q++ = '\n'; *q++ = 'x';
+    q = radio_hex(q, fm1_crash.vec); q = radio_hex(q, fm1_crash.pc); q = radio_hex(q, fm1_crash.sp);
+    q = radio_hex(q, fm1_crash.psr);
+    *q++ = '\n'; *q++ = 'x';
+    q = radio_hex(q, fm1_crash.icfg); q = radio_hex(q, fm1_crash.emu); q = radio_hex(q, x->usp); q = radio_hex(q, x->ssp);
+    if (x->count != fm1_crash.count)
+        return q;
+    for (i = 0; i < 16u; i++) {
+        if (!(i & 3u)) { *q++ = '\n'; *q++ = 'r'; }
+        q = radio_hex(q, x->r[i]);
+    }
+    return q;
+}
 static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the reply's length, 0: not ours */
 {
     uint8_t rc;
@@ -415,13 +447,14 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
         q = t;
         while (*q) q++;
         if (radio_last_bad) {                     /* the last run crashed: what the radio's log said before (kept through
-                                                   * the reset), its last lines, oldest first */
+                                                   * the reset), its last lines, oldest first; then the crash's registers */
             int k, tot = (int)plat_ble_log_total();
-            for (k = (tot < 14 ? tot : 14) - 1; k >= 0 && (uint32_t)(q - t) < 600u - 42u; k--) {
+            for (k = (tot < 6 ? tot : 6) - 1; k >= 0; k--) {
                 const char *l = plat_ble_log_line(k);
                 *q++ = '\n';
                 while (*l) *q++ = *l++;
             }
+            q = radio_regs(q);
             *q = 0;
         }
 #if PL_AIRTEST
