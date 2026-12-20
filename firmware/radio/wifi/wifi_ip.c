@@ -424,7 +424,9 @@ static uint32_t build_dhcp_msg(struct wifi_ip *wip, uint8_t msg_type, uint32_t r
     dhcp[2] = 0x06;                                 /* HLen 6 */
     dhcp[3] = 0x00;
     wip_write_u32_be(dhcp + 4, wip->dhcp_xid);
-    wip_write_u16_be(dhcp + 10, 0x8000u);           /* Broadcast flag */
+    /* The broadcast flag, every other try: a broadcast answer is sent once, so a weak signal loses it, where one to our
+     * MAC is sent again until we acknowledge it. That is asked for first, and broadcast for a server that cannot. */
+    wip_write_u16_be(dhcp + 10, (wip->dhcp_retries & 1u) ? 0x8000u : 0u);
     memcpy(dhcp + 28, wip->mac, 6);
 
     /* Magic Cookie (0x63, 0x82, 0x53, 0x63) */
@@ -719,6 +721,12 @@ uint32_t wifi_ip_poll(struct wifi_ip *wip, int64_t now_us, uint8_t *tx_buf)
         }
         wip->dhcp_state = WIFI_IP_DHCP_DISCOVERING;
         return build_dhcp_msg(wip, 1, 0, 0, tx_buf);
+    }
+    if (wip->dhcp_state == WIFI_IP_DHCP_FAILED) {     /* (a round without an answer: a rest, then a new one, while joined) */
+        if (now_us - wip->dhcp_t0 < WIFI_IP_DHCP_REST_US)
+            return 0;
+        wip->dhcp_t0 = now_us;
+        return wifi_ip_dhcp_start(wip, tx_buf);
     }
     if (wip->dhcp_state == WIFI_IP_DHCP_BOUND && wip->group && !wip->ap && now_us >= wip->igmp_t) {
         wip->igmp_t = now_us + 30000000;                /* (a switch that snoops forgets a group nobody reports) */

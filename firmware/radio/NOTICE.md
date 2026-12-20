@@ -26,5 +26,7 @@ Credits: Henri David (the Link port in C and the Optimist Bluetooth / Wi-Fi stac
 Leo Kuroshita / Hügelton Instruments (felucca-bsp). The Link protocol is Ableton's. Ableton Link is a
 trademark of Ableton AG; this firmware is not made or endorsed by Ableton.
 
-Newer fm1-base commits with radio fixes worth taking later (not in this copy): `13c7b41` (Wi-Fi handshake
-message asked again), `1c579ee` (station DHCP keeps asking), `e635cda` (bt_own diagnostic lines).
+Later fm1-base fixes taken in (2026-12-20, their diffs applied unchanged to these files): `1c579ee` (the station's
+DHCP keeps asking: wifi/wifi_ip.c, wifi_ip.h), `13c7b41` (the handshake's last message sent again when the AP asks:
+device/wifi_own.c, wifi/wifi_ip.c, wifi/wifi_sta.c), `e635cda` (bt_own's diagnostic lines stop at their buffer's
+end: device/bt_own.c, device/radio.c).
