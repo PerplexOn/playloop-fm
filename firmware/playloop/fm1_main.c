@@ -957,6 +957,10 @@ static void host_service(uint32_t m)
             seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
             continue;
         }
+        if (((p & 15u) == 8u || (p & 15u) == 9u || (p & 15u) == 11u)
+            && (src == 2u || (src == 1u && (!host_on || plat_grid_model() == 3)))
+            && ui_map_in((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24)))
+            continue;                        /* the MIDI map (2.6): a computer, the jack, or a controller hosted in DRUM */
         if (((p & 15u) == 8u || (p & 15u) == 9u) && (src == 2u || (src == 1u && !host_on))) {
             /* a note from the MIDI IN jack, or from a computer (device mode; a hosted grid keeps its own) */
             ui_notes_in((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));

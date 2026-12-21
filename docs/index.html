@@ -445,6 +445,26 @@
           note (C4 = 60 plus the step's pitch); <kbd>GM CH 10</kbd>: drum notes on channel 10 (36 kick, 38 snare,
           42 hat, 39 P). Velocity follows the step's volume, the note's length its decay. Not while a grid is on the
           USB port; the clock comes along as before.</p>
+        <h3>MIDI map</h3>
+        <p>Any MIDI controller, a DAW or the MIDI IN jack can do what the Launchpad does: <b>Setup</b>, hold
+          <kbd>K</kbd> and turn KNOB 2 to pick the map's channel (off by default). On that channel:</p>
+        <table>
+          <tr><th>Notes</th><th></th></tr>
+          <tr><td>0–15</td><td>Steps 1–16 of the picked track: set or clear.</td></tr>
+          <tr><td>16–19</td><td>Pick track K, S, H, P.</td></tr>
+          <tr><td>20–23</td><td>Mute K, S, H, P.</td></tr>
+          <tr><td>24–27</td><td>Play K, S, H, P (velocity counts; with REC on, recorded).</td></tr>
+          <tr><td>32–47</td><td>Punch-ins 1–16, held as long as the key.</td></tr>
+          <tr><td>48–63</td><td>Patterns 1–16 (at the bar line while playing).</td></tr>
+          <tr><td>64–69</td><td>Play / stop, REC, undo, redo, roll the kit, roll the pattern.</td></tr>
+          <tr><th>CCs</th><th></th></tr>
+          <tr><td>1</td><td>ALGORITHM: the morph, or the effect put on the knob.</td></tr>
+          <tr><td>2</td><td>The held punch-in's amount (none held: the one picked on the FX page). It stays.</td></tr>
+          <tr><td>20–23</td><td>Length of K, S, H, P (1–16 steps).</td></tr>
+          <tr><td>102–107</td><td>As notes 64–69, for buttons that send CCs (64 and up is a press).</td></tr>
+        </table>
+        <p>The map comes first on its channel: notes in on the same channel do nothing. A controller on the FM-1's
+          own USB port works in <kbd>DRUM</kbd> mode (the port hosts it).</p>
       </div>
     </div>
   </section>

@@ -163,7 +163,8 @@ int ui_xfer_slot(int slot, int len);     /* restore, once said yes: library slot
 int ui_xfer_user(int len);               /* restore: the user sounds and settings */
 void ui_xfer_done(void);                 /* restore: that was all */
 int ui_pattern_held(void);               /* PATTERNS: the pattern key held, -1 none */
-void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel);   /* a note from MIDI IN or a computer (SET.notes_ch) */
+void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel);
+int ui_map_in(uint8_t status, uint8_t d1, uint8_t d2);   /* the MIDI map (SET.map_ch): 1 taken, 0 not on its channel */   /* a note from MIDI IN or a computer (SET.notes_ch) */
 extern uint8_t notes_last[3];            /* the last note in: note, velocity, track * 4 + sound + 1 (0: none yet) */
 void ui_grid_padmode(void);              /* pad controller: toggle punch-ins / finger drumming */
 void ui_grid_undo(int redo);             /* undo (0) or redo (1), as the FM-1's UNDO */

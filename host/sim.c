@@ -551,6 +551,11 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "fxon")) { int k; printf("fxon algo %d", algo_k); for (k = 0; k < NFX; k++) if ((Q.shown_bits >> k) & 1u) printf(" %d", k + 1); printf("\n"); }   /* the effects at work now */
         else if (!strcmp(cmd, "lane")) { int fk, st; printf("lane"); for (st = 0; st < STEPS; st++) { printf(" "); for (fk = 0; fk < NFX; fk++) if ((S.pat[Q.cur_slot].fx[st].mask >> fk) & 1u) printf("%d", fk + 1); if (!S.pat[Q.cur_slot].fx[st].mask) printf("."); } printf("\n"); }
         else if (!strcmp(cmd, "where")) printf("where slot %d step %d swing %d bpm %d\n", Q.cur_slot + 1, (int)(Q.tick_count % STEPS), S.swing, S.bpm);   /* the pattern playing, its step */
+        else if (!strcmp(cmd, "midi")) {   /* midi ST D1 D2 (hex status, decimal data): as from a computer or the jack */
+            uint8_t mst = (uint8_t)strtol(a, 0, 16), m1 = (uint8_t)atoi(b), m2 = (uint8_t)atoi(arg3);
+            if (!ui_map_in(mst, m1, m2) && (mst & 0xE0u) == 0x80u) ui_notes_in(mst, m1, m2);
+        }
+        else if (!strcmp(cmd, "morph")) printf("morph %.2f\n", (double)S.morph);
         else if (!strcmp(cmd, "notes")) printf("notes on %d off %d last %02X %d %d\n", notes_on, notes_off, nout_last & 0xFFu, (int)(nout_last >> 8 & 0x7Fu), (int)(nout_last >> 16 & 0x7Fu));   /* MIDI notes out */
         else if (!strcmp(cmd, "outgain")) printf("outgain usb %d engine %.2f speaker %.2f\n", SET.usb_only, (double)eng_master_now(), (double)sim_out_gain);
         else if (!strcmp(cmd, "lanepos")) printf("lanepos %d of %d, 1/%d\n", lane_shown + 1, S.pat[Q.cur_slot].fx_len ? S.pat[Q.cur_slot].fx_len : STEPS, 16 >> (S.pat[Q.cur_slot].fx_div & 3));   /* the lane's playhead */

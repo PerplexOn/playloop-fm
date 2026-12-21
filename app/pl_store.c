@@ -438,6 +438,7 @@ int store_user_encode(uint8_t *buf, int cap)
     w8(&w, 'A'); w8(&w, SET.algo);                 /* 2.6: what ALGORITHM turns (older firmware stops before it) */
     w8(&w, 'P'); w8(&w, SET.pat_now);              /* 2.5.4: patterns switch at once */
     w8(&w, 'O'); w8(&w, SET.notes_out);            /* 2.5.4: notes out */
+    w8(&w, 'C'); w8(&w, SET.map_ch);               /* 2.6: the MIDI map's channel */
     return w.bad ? -1 : w.n;
 }
 
@@ -484,11 +485,13 @@ int store_user_decode(const uint8_t *buf, int len)
     SET.algo = FX_MORPH;
     SET.pat_now = 0;
     SET.notes_out = 0;
+    SET.map_ch = 0;
     while (!r.bad && r.at + 2 <= len) {             /* tagged bytes after the sounds (2.5.3 on) */
         int tag = buf[r.at++], v = r8(&r);
         if (tag == 'A') SET.algo = (uint8_t)(v % NFX);
         else if (tag == 'P') SET.pat_now = (uint8_t)(v != 0);
         else if (tag == 'O') SET.notes_out = (uint8_t)(v > 2 ? 0 : v);
+        else if (tag == 'C') SET.map_ch = (uint8_t)(v > 16 ? 0 : v);
         else break;
     }
     return r.bad ? -1 : 0;

@@ -554,6 +554,9 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         }
         if (tracks_held() >= 0) {      /* a track key held: KNOB 3 notes out (2.5.4), KNOB 4 the notes in channel */
             static const char *const NO[3] = {"OFF", "CH 1-4", "GM CH 10"};
+            slot_label(&k[1], "MIDI map");
+            if (SET.map_ch) g_fmt(k[1].value, 20, "CH %d", SET.map_ch); else pl_strncpy(k[1].value, "OFF", 20);
+            k[1].frac = SET.map_ch / 16.0f;
             slot_label(&k[2], "Notes out"); pl_strncpy(k[2].value, NO[SET.notes_out % 3], 20); k[2].frac = SET.notes_out / 2.0f;
             slot_label(&k[3], "Notes in");
             if (SET.notes_ch) g_fmt(k[3].value, 20, "CH %d", SET.notes_ch); else pl_strncpy(k[3].value, "OFF", 20);

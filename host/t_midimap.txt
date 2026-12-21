@@ -1,0 +1,37 @@
+# 2.6: the MIDI map. Setup, K held, KNOB 2: channel 16. Then on channel 16: note 0 sets step 1, 17 picks S, CC 21 S's
+# length, CC 1 morph, note 32 holds punch-in 1, CC 102 plays, note 50 picks pattern 3 (the bar line); channel 1 is not it
+wait 5000
+tap GLO
+wait 300
+tap GLO
+wait 300
+down K
+wait 100
+turn K2 16
+wait 100
+up K
+wait 100
+midi 90 1 100
+steps
+midi 9F 1 100
+midi 8F 1 0
+steps
+midi 9F 17 100
+midi 8F 17 0
+steps
+midi BF 21 64
+len
+midi BF 1 127
+morph
+midi 9F 32 100
+fxlive
+midi 8F 32 0
+fxlive
+midi BF 102 127
+midi BF 102 0
+wait 300
+midi 9F 50 100
+wait 100
+where
+wait 2000
+where

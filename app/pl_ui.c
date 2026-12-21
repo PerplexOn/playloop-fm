@@ -436,6 +436,10 @@ static void knob(int k, int d)
             SET.palette = (uint8_t)(c / 2); SET.invert = (uint8_t)(c & 1);
             plat_set_palette(SET.palette, SET.invert);
         }
+        else if (k == 1 && tracks_held() >= 0) {    /* a track key held: KNOB 2 the MIDI map's channel (2.6) */
+            SET.map_ch = (uint8_t)pl_clampi(SET.map_ch + d, 0, 16);
+            key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
+        }
         else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 4); plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only); }
         else if (k == 2 && tracks_held() >= 0) {    /* a track key held: KNOB 3 the notes out (2.5.4) */
             SET.notes_out = (uint8_t)pl_clampi(SET.notes_out + d, 0, 2);
@@ -856,6 +860,65 @@ void ui_grid_pad(int ch, int vel)
     track_pad(ch, 0);
     seq_hit_vol(0);
 }
+/* The MIDI map (2.6): what the Launchpad does, from any controller, a DAW or the MIDI IN jack, on the channel
+ * SET.map_ch (Setup, a track key held, KNOB 2). Notes press and hold, CCs turn (0..127) or press (64 and up).
+ *   notes  0-15  steps 1-16 of the picked track (set / clear)    CC 1   ALGORITHM (morph, or the effect on it)
+ *         16-19  pick track K S H P                              CC 2   the held punch-in's amount (else the picked one's)
+ *         20-23  mute K S H P                                    CC 20-23  length of K S H P (1-16 steps)
+ *         24-27  play K S H P (velocity; REC: recorded)          CC 102-107  as the notes 64-69
+ *         32-47  punch-ins 1-16, held
+ *         48-63  patterns 1-16 (at the bar line when playing)
+ *         64 play / stop, 65 REC, 66 undo, 67 redo, 68 kit dice, 69 pattern dice
+ * It comes before notes in on the same channel. */
+static void map_button(int b)
+{
+    switch (b) {
+    case 0: ui_grid_play(); break;
+    case 1: ui_grid_rec(); break;
+    case 2: ui_grid_undo(0); break;
+    case 3: ui_grid_undo(1); break;
+    case 4: ui_grid_kitdice(); break;
+    case 5: ui_grid_patdice(); break;
+    default: break;
+    }
+}
+int ui_map_in(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    int ty = status & 0xF0u, on, n = d1 & 0x7F;
+    static uint8_t cc_was[6];
+    if (!SET.map_ch || (status & 15u) + 1u != SET.map_ch || (ty != 0x80 && ty != 0x90 && ty != 0xB0)) return 0;
+    on = ty == 0x90 && d2 > 0;
+    if (ty == 0xB0) {
+        float v = (float)(d2 & 0x7F) / 127.0f;
+        if (n == 1) {                                      /* ALGORITHM, set where the controller stands */
+            if (SET.algo % NFX == FX_MORPH) S.morph = v; else algo_v = v;
+            U.overlay = OV_MORPH;
+            U.overlay_until = now_ms + 1400u;
+        } else if (n == 2) {                               /* the punch-in's amount: the held one, else the picked */
+            int k, t = Q.focus_fx;
+            for (k = 0; k < NFX; k++) if (Q.fx_live[k]) t = k;
+            if (t >= 0 && t < NFX) S.fxamt[t] = v;
+        } else if (n >= 20 && n <= 23) ui_grid_len(n - 20, 1 + (int)(v * 15.0f + 0.5f));
+        else if (n >= 102 && n <= 107) {                   /* a button: once each press (64 and up) */
+            int up = (d2 & 0x7F) >= 64;
+            if (up && !cc_was[n - 102]) map_button(n - 102);
+            cc_was[n - 102] = (uint8_t)up;
+        } else return 1;
+        U.full_redraw = 1;
+        ui_mark_dirty();
+        return 1;
+    }
+    if (n >= 32 && n <= 47) { ui_grid_fx(n - 32, on); return 1; }   /* punch-ins: held, so the offs count */
+    if (!on) return 1;
+    if (n <= 15) ui_grid_step(n);
+    else if (n <= 19) ui_grid_track(n - 16);
+    else if (n <= 23) ui_grid_mute(n - 20);
+    else if (n <= 27) ui_grid_pad(n - 24, 1 + (int)(7.0f * pl_powf((float)(d2 & 0x7F) / 127.0f, 0.7f) + 0.5f));
+    else if (n >= 48 && n <= 63) ui_grid_pattern(n - 48);
+    else if (n >= 64 && n <= 69) map_button(n - 64);
+    return 1;
+}
+
 /* Notes in (2.0.1): a pad controller (an SPD, a drum module, a DAW) on MIDI IN or over USB plays the tracks, on
  * the channel SET.notes_ch. The General MIDI drum notes go to the track and sound they stand for; any other note
  * to note % 16 (K 1..4, S 1..4, H 1..4, P 1..4). The velocity counts; REC on: recorded, as the black keys. */
