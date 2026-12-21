@@ -364,9 +364,13 @@ uint32_t plat_lk_state(void)
  *                                                                                    joined); Sync set to LINK WIFI
  *                  7D 'F' 'W' 03                                                     the state
  *                  7D 'F' 'W' 05                                                     forget every network kept
+ *                  7D 'F' 'W' 07                                                     the networks around (2.6): Sync
+ *                                                                                    set to LINK WIFI, a sweep asked
  *   FM-1 -> page   F0 7D 'F' 'W' 02 rc F7     rc 0 joining, 1 the Wi-Fi is starting (ask again), 2 refused
  *                  F0 7D 'F' 'W' 04 <the setup page's line, then the network and address, packed> F7
- *                  F0 7D 'F' 'W' 06 n F7      n networks forgotten */
+ *                  F0 7D 'F' 'W' 06 n F7      n networks forgotten
+ *                  F0 7D 'F' 'W' 08 <packed: "rc sweeps", then a line each "rssi secured name", strongest first> F7
+ *                             rc 0 sweeping, 1 the Wi-Fi is starting (ask again), 2 joined (no sweep while joined) */
 static uint32_t radio_reply(uint8_t *m, uint32_t op, const uint8_t *b, uint32_t bn, int packed)
 {
     uint32_t n = 0;
@@ -469,6 +473,26 @@ static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m)   /* the r
         }
         while (*q) q++;
         return radio_reply(m, 4u, (const uint8_t *)t, (uint32_t)(q - t), 1);
+    }
+    if (p[3] == 7u) {                             /* the networks around, for the page's list */
+        char t[16 * 44 + 24], ssid[33], *q = t;
+        int i, rssi, sec, rc;
+        if (SET.sync != SYNC_LINK_WIFI) {         /* the list means LINK WIFI: Sync there, kept (the radio starts) */
+            SET.sync = SYNC_LINK_WIFI;
+            sync_apply();
+            plat_save_user_later();
+            ui_mark_dirty();
+        }
+        rc = plat_wifi_state() == WIFI_CONNECTED ? 2 : plat_wifi_scan() == 0 ? 0 : 1;
+        g_fmt(q, 24, "%d %d", rc, (int)plat_wifi_scans());
+        while (*q) q++;
+        for (i = 0; i < 16 && plat_wifi_found(i, ssid, &rssi, &sec); i++) {
+            if (!ssid[0])
+                continue;                         /* (a hidden network: no name to show) */
+            g_fmt(q, 44, "\n%d %d %s", rssi, sec ? 1 : 0, ssid);
+            while (*q) q++;
+        }
+        return radio_reply(m, 8u, (const uint8_t *)t, (uint32_t)(q - t), 1);
     }
     if (p[3] == 5u) {
         char ssid[33];
