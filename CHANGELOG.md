@@ -8,6 +8,8 @@ Newest first.
   (Setup, K held, KNOB 2; off by default). Notes 0-15 steps, 16-19 pick track, 20-23 mute, 24-27 play the tracks,
   32-47 punch-ins (held), 48-63 patterns, 64-69 play, REC, undo, redo, kit and pattern dice; CC 1 ALGORITHM, CC 2
   the punch-in's amount, CC 20-23 track lengths, CC 102-107 the buttons. Kept in the settings.
+- **Fix, factory sounds:** a factory sound's name carried leftover bytes after its end into the kit (saved and
+  compared as bytes). Harmless to the sound, but it made a CI test fail at random.
 
 ## 2.5.5
 

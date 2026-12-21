@@ -361,6 +361,8 @@ sound_t lab_factory(int n)
 {
     sound_t v;
     int k;
+    pl_memset(&v, 0, sizeof v);                    /* (the name's bytes after its end too: a kit compares and saves
+                                                    * as bytes; left as they were, the stack's leftovers came along) */
     n = pl_clampi(n, 0, LAB_NF - 1);
     pl_strncpy(v.name, LAB_F[n].name, NAME_N);
     for (k = 0; k < ENG_NPARAM; k++) v.p[k] = LAB_F[n].p[k];
