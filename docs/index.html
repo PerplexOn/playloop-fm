@@ -86,7 +86,11 @@
   @media (max-width: 640px) { body.lk #bar { flex-wrap: wrap; } }   /* (one more button: the bar takes two rows) */
   #wifibox input { font: inherit; font-size: 17px; color: var(--k); background: var(--y); border: 0; padding: 9px 10px;
     flex: 1 1 200px; min-width: 0; border-radius: 0; }
-  #wifibox input:focus { outline: 3px solid var(--y); outline-offset: 2px; }
+  #wifibox input:focus, #wifibox select:focus { outline: 3px solid var(--y); outline-offset: 2px; }
+  #wifibox select { font: inherit; font-size: 17px; color: var(--k); background: var(--y); border: 0; padding: 9px 10px;
+    flex: 1 1 220px; min-width: 0; border-radius: 0; }
+  #wother { display: none; }
+  #wifibox.other #wother { display: flex; }
   #wifibox button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
   #wifibox button:active { background: var(--k); color: var(--y); box-shadow: inset 0 0 0 3px var(--y); }
   #wifisay { max-width: 720px; margin: 0 auto; font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; white-space: pre-line; }
@@ -419,7 +423,7 @@
           <tr><td><kbd>PULSE</kbd></td><td>Pocket Operator or Volca clock on the left channel, only while headphones are in. The drums then play on the right only, so headphones sound lopsided and scratchy. Sound smashed with headphones? Set Sync to <kbd>OFF</kbd>.</td></tr>
           <tr><td><kbd>BT OUT</kbd> <kbd>BT IN</kbd></td><td>Bluetooth build: lead or follow another FM-1.</td></tr>
           <tr><td><kbd>LINK AP</kbd></td><td>Link build: Ableton Link over the FM-1's own Wi-Fi. Its name and password show under the knob: join it with the iPad or computer, and the FM-1 is in the Link session (tempo, beat, start and stop).</td></tr>
-          <tr><td><kbd>LINK WIFI</kbd></td><td>Link build: Ableton Link on your own Wi-Fi. Enter the network once on this page: connect, <b>WIFI</b> in the bar, the network's name and password, <b>JOIN</b>. The FM-1 keeps it and joins it whenever Sync is LINK WIFI.</td></tr>
+          <tr><td><kbd>LINK WIFI</kbd></td><td>Link build: Ableton Link on your own Wi-Fi. Set it up once on this page: connect, <b>WIFI</b> in the bar, <b>SCAN</b>, pick your network from the list (Other network... for a hidden one), its password, <b>JOIN</b>. The FM-1 keeps it and joins it whenever Sync is LINK WIFI.</td></tr>
         </table>
         <h3>Controllers</h3>
         <p><b>Launchpad</b> Mini MK3, Pro MK3 or X, and <b>monome grid</b> (64 or 128), in <kbd>GRID</kbd>: steps on
@@ -522,7 +526,8 @@
   <button id="backup" class="ask m-bak" aria-label="Back up the whole library to a file"></button>
   <button id="restore" class="ask m-bak" aria-label="Restore the whole library from a backup"></button>
   <div id="wifibox" role="dialog" aria-label="Wi-Fi for Link">
-    <div class="row"><label for="wssid">NETWORK</label><input id="wssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></div>
+    <div class="row"><label for="wlist">NETWORK</label><select id="wlist"><option value="">Press SCAN</option></select><button id="wscan" aria-label="Look for networks"></button></div>
+    <div class="row" id="wother"><label for="wssid">NAME</label><input id="wssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></div>
     <div class="row"><label for="wpass">PASSWORD</label><input id="wpass" type="password" autocomplete="off" maxlength="63"></div>
     <div class="row"><button id="wjoin" aria-label="Join"></button><button id="wforget" aria-label="Forget all networks"></button><button id="wclose" aria-label="Close"></button></div>
     <p id="wifisay" aria-live="polite"></p>
@@ -815,7 +820,7 @@ if (typeof document !== "undefined") {
     pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u);
     pixCaps($("songsave"), "SAVE SONG", u); pixCaps($("songload"), "LOAD SONG", u); pixCaps($("backup"), "BACKUP ALL", u); pixCaps($("restore"), "RESTORE", u);
     pixCaps($("wavpat"), "PATTERNS", u); pixCaps($("wavsong"), "SONG", u); pixCaps($("menuno"), "X", u);
-    pixCaps($("wifi"), "WIFI", u); pixCaps($("wjoin"), "JOIN", u); pixCaps($("wforget"), "FORGET", u); pixCaps($("wclose"), "X", u);
+    pixCaps($("wifi"), "WIFI", u); pixCaps($("wscan"), "SCAN", u); pixCaps($("wjoin"), "JOIN", u); pixCaps($("wforget"), "FORGET", u); pixCaps($("wclose"), "X", u);
     pixText($("credit"), "Roobert by Panic, CC BY 4.0", 1, 0);
   }
 
@@ -1467,8 +1472,44 @@ if (typeof document !== "undefined") {
       return !!ip;
     } catch (e) { wSay(e.message); return false; }
   }
+  // the networks around (2.6): the FM-1 sweeps the channels (about 2 s) and lists what it heard, strongest first.
+  // Asking sets its Sync to LINK WIFI (the radio starts). "Other network" for a hidden one: its name typed
+  const OTHER = "\u0001other";
+  const wName = () => $("wlist").value === OTHER ? $("wssid").value : $("wlist").value;
+  const bars = (r) => r >= -55 ? "\u2582\u2584\u2586\u2588" : r >= -67 ? "\u2582\u2584\u2586" : r >= -78 ? "\u2582\u2584" : "\u2582";
+  function wList(nets) {
+    const sel = $("wlist"), was = wName();
+    sel.textContent = "";
+    if (!nets.length) sel.add(new Option("No network heard yet", ""));
+    for (const n of nets) sel.add(new Option(`${n.name}  ${bars(n.rssi)}${n.sec ? "" : "  open"}`, n.name));
+    sel.add(new Option("Other network...", OTHER));
+    if (was && nets.some((n) => n.name === was)) sel.value = was;
+    $("wifibox").classList.toggle("other", sel.value === OTHER);
+  }
+  async function wScan() {
+    if (wBusy) return;
+    wBusy = true; clearTimeout(wTick);
+    wSay("Looking for networks...");
+    try {
+      let first = -1, nets = [];
+      for (let t = 0; t < 12; t++) {
+        const r = await ask([0xF0, 0x7D, 0x46, 0x57, 7, 0xF7], 8);
+        const lines = new TextDecoder().decode(Uint8Array.from(unpack7(r.slice(5, -1)))).split("\n");
+        const [rc, sweeps] = lines[0].split(" ").map(Number);
+        nets = lines.slice(1).map((l) => { const m = l.match(/^(-?\d+) (\d) (.*)$/); return m && { rssi: +m[1], sec: m[2] === "1", name: m[3] }; }).filter(Boolean);
+        if (rc === 2) { wList(nets); wSay("Joined a network: FORGET first to pick another."); break; }
+        if (rc === 1) { wSay("Sync is LINK WIFI now. The FM-1 starts its Wi-Fi..."); await sleep(1000); continue; }
+        if (first < 0) first = sweeps;
+        wList(nets);
+        if (sweeps !== first && nets.length) { wSay(`${nets.length} network${nets.length === 1 ? "" : "s"} found.`); break; }
+        await sleep(1000);
+      }
+    } catch (e) { wSay(e.message); }
+    wBusy = false;
+    wTick = setTimeout(wRefresh, 2000);
+  }
   async function wJoin() {
-    const ssid = utf8($("wssid").value), pass = utf8($("wpass").value);
+    const ssid = utf8(wName()), pass = utf8($("wpass").value);
     if (wBusy) return;
     if (!ssid.length || ssid.length > 32) { wSay("The network's name: 1 to 32 characters."); return; }
     if (pass.length && (pass.length < 8 || pass.length > 63)) { wSay("A WPA2 password has 8 to 63 characters."); return; }
@@ -1490,9 +1531,15 @@ if (typeof document !== "undefined") {
   }
   let wTick = 0;                          // the state again every 2 s while the panel is open (the air test's results too)
   const wRefresh = async () => { if (body.classList.contains("wifi") && !wBusy) await wStatus(); if (body.classList.contains("wifi")) wTick = setTimeout(wRefresh, 2000); };
-  $("wifi").onclick = (e) => { e.stopPropagation(); body.classList.add("wifi"); wSay(""); clearTimeout(wTick); wRefresh(); };
+  $("wifi").onclick = async (e) => {           // open: the state, and the list straight away when Sync is LINK WIFI already
+    e.stopPropagation(); body.classList.add("wifi"); wSay(""); clearTimeout(wTick);
+    const joined = await wStatus();
+    if (!joined && /No network kept/i.test($("wifisay").textContent)) wScan(); else wRefresh();   // (else SCAN when wanted)
+  };
   $("wclose").onclick = (e) => { e.stopPropagation(); body.classList.remove("wifi"); clearTimeout(wTick); };
   $("wjoin").onclick = (e) => { e.stopPropagation(); wJoin(); };
+  $("wscan").onclick = (e) => { e.stopPropagation(); wScan(); };
+  $("wlist").onchange = () => { $("wifibox").classList.toggle("other", $("wlist").value === OTHER); if ($("wlist").value === OTHER) $("wssid").focus(); else $("wpass").focus(); };
   $("wpass").addEventListener("keydown", (e) => { if (e.key === "Enter") wJoin(); });
   $("wforget").onclick = async (e) => {
     e.stopPropagation();
