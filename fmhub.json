@@ -1,6 +1,6 @@
 {
   "author": "Perplex On",
-  "what": "A drum machine with 4 tracks of 16 steps, 48 built-in sounds and a synth editor, 16 punch-in effects, an LFO page, a humanize and random pattern generator, patterns and song mode. Ported from the Playdate. USB audio and MIDI, MIDI clock sync (USB, MIDI IN jack, Pocket Operator/Volca), MIDI notes in for drum pads, and Novation Launchpad, monome grid and M-VAVE SMC-PAD Pocket support.",
+  "what": "A drum machine with 4 tracks of 16 steps, 48 built-in sounds and a synth editor, 16 punch-in effects, an LFO page, a humanize and random pattern generator, patterns and song mode. Ported from the Playdate. Ableton Link over Wi-Fi, USB audio and MIDI, a MIDI map for any controller, MIDI clock sync (USB, MIDI IN jack, Pocket Operator/Volca), MIDI notes in for drum pads, and Novation Launchpad, monome grid and M-VAVE SMC-PAD Pocket support.",
   "kinds": "drums",
   "image": "assets/hub-image.png",
   "color": "#FFC833",
