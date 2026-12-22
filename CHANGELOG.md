@@ -15,9 +15,11 @@ Newest first.
 - **Link build, Wi-Fi from a list:** the viewer page's WIFI panel has SCAN and a list of the networks the FM-1
   hears (strongest first, with their signal); Other network... for a hidden one. Asking sets Sync to LINK WIFI.
 - **MIDI map:** what the Launchpad does, from any controller, a DAW or the MIDI IN jack, on a channel of its own
-  (Setup, K held, KNOB 2; off by default). Notes 0-15 steps, 16-19 pick track, 20-23 mute, 24-27 play the tracks,
+  (the MIDI page, KNOB 3; off by default). Notes 0-15 steps, 16-19 pick track, 20-23 mute, 24-27 play the tracks,
   32-47 punch-ins (held), 48-63 patterns, 64-69 play, REC, undo, redo, kit and pattern dice; CC 1 ALGORITHM, CC 2
   the punch-in's amount, CC 20-23 track lengths, CC 102-107 the buttons. Kept in the settings.
+- **MIDI page:** GLO a third time (Mix, Setup, MIDI): KNOB 1 notes in, KNOB 2 notes out, KNOB 3 the MIDI map, and
+  the last note that came in. It replaces the hidden settings in Setup with a track key held.
 - **Fix, factory sounds:** a factory sound's name carried leftover bytes after its end into the kit (saved and
   compared as bytes). Harmless to the sound, but it made a CI test fail at random.
 

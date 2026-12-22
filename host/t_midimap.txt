@@ -1,15 +1,13 @@
-# 2.6: the MIDI map. Setup, K held, KNOB 2: channel 16. Then on channel 16: note 0 sets step 1, 17 picks S, CC 21 S's
+# 2.6: the MIDI map. The MIDI page (GLO three times), KNOB 3: channel 16. Then on channel 16: note 0 sets step 1, 17 picks S, CC 21 S's
 # length, CC 1 morph, note 32 holds punch-in 1, CC 102 plays, note 50 picks pattern 3 (the bar line); channel 1 is not it
 wait 5000
 tap GLO
 wait 300
 tap GLO
 wait 300
-down K
-wait 100
-turn K2 16
-wait 100
-up K
+tap GLO
+wait 300
+turn K3 16
 wait 100
 midi 90 1 100
 steps

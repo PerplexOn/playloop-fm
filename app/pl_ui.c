@@ -47,7 +47,7 @@ static uint32_t undo_at;
 
 static const char *const PAGE_NAMES[NPAGES] = {
     "STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
-    "LIBRARY", "SETUP", "LFO"};
+    "LIBRARY", "SETUP", "LFO", "MIDI"};
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 
 /* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
@@ -71,7 +71,7 @@ const char *nav_info(int slot)
     case PG_FX: return "Hold effects, record";
     case PG_MIX: return "Level, comp, drive, verb; hold K S H P: the track";
     case NAV_TEMPO: return "Tempo and swing";
-    case PG_SETUP: return "Colours, USB, LEDs, sync";
+    case PG_SETUP: return "Colours, USB, sync, MIDI";
     case NAV_HELP: return "How it all works";
     case PG_PATTERN: return "16 patterns, copy";
     case PG_SONG: return "Chain patterns";
@@ -97,6 +97,7 @@ const char *page_button(int p, int *twice)
     case PG_FX: return "FX";
     case PG_MIX: *twice = 2; return "GLO";
     case PG_SETUP: *twice = 2; return "GLO";
+    case PG_MIDI: *twice = 2; return "GLO";
     case PG_PATTERN: *twice = 2; return "SEQ";
     case PG_SONG: *twice = 2; return "SEQ";
     case PG_LIB: *twice = 1; return "SAVE";
@@ -112,7 +113,8 @@ const char *page_again(int p)
     case PG_SYNTH: return "EDIT again: next row";
     case PG_RANDOM: return "ARP again: roll";
     case PG_MIX: return "GLO again: Setup";
-    case PG_SETUP: return "GLO again: Mix";
+    case PG_SETUP: return "GLO again: MIDI";
+    case PG_MIDI: return "GLO again: Mix";
     case PG_PATTERN: return "SEQ again: Song";
     case PG_SONG: return "SEQ again: Patterns, hold: fill";
     case PG_LIB: return "SAVE again: save";
@@ -173,7 +175,7 @@ void ui_mark_dirty(void)
 static int is_step_page(int p)
 {
     return p == PG_STEP || p == PG_PITCH || p == PG_GROOVE || p == PG_TRACK || p == PG_SOUND || p == PG_SYNTH || p == PG_RANDOM ||
-           p == PG_MIX || p == PG_SETUP;
+           p == PG_MIX || p == PG_SETUP || p == PG_MIDI;
 }
 
 void ui_init(void)
@@ -439,21 +441,17 @@ static void knob(int k, int d)
             SET.palette = (uint8_t)(c / 2); SET.invert = (uint8_t)(c & 1);
             plat_set_palette(SET.palette, SET.invert);
         }
-        else if (k == 1 && tracks_held() >= 0) {    /* a track key held: KNOB 2 the MIDI map's channel (2.6) */
-            SET.map_ch = (uint8_t)pl_clampi(SET.map_ch + d, 0, 16);
-            key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
-        }
         else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 4); plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only); }
-        else if (k == 2 && tracks_held() >= 0) {    /* a track key held: KNOB 3 the notes out (2.5.4) */
-            SET.notes_out = (uint8_t)pl_clampi(SET.notes_out + d, 0, 2);
-            key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
-        }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
-        else if (tracks_held() >= 0) {   /* a track key held: KNOB 4 the notes in channel */
-            SET.notes_ch = (uint8_t)pl_clampi(SET.notes_ch + d, 0, 16);
-            key_used[BLACK_KEY[BK_K + tracks_held()]] = 1;
-        }
         else { SET.sync = SYNC_ORDER[pl_clampi(sync_pos(SET.sync) + d, 0, SYNC_TOP)]; sync_apply(); }
+        set_unsaved = 1;
+        U.full_redraw = 1;
+        break;
+    case PG_MIDI:                        /* (2.6: a page of its own, was SETUP with a track key held) */
+        if (k == 0) SET.notes_ch = (uint8_t)pl_clampi(SET.notes_ch + d, 0, 16);
+        else if (k == 1) SET.notes_out = (uint8_t)pl_clampi(SET.notes_out + d, 0, 2);
+        else if (k == 2) SET.map_ch = (uint8_t)pl_clampi(SET.map_ch + d, 0, 16);
+        else break;                      /* (KNOB 4: none, its row shows the last note in) */
         set_unsaved = 1;
         U.full_redraw = 1;
         break;
@@ -864,7 +862,7 @@ void ui_grid_pad(int ch, int vel)
     seq_hit_vol(0);
 }
 /* The MIDI map (2.6): what the Launchpad does, from any controller, a DAW or the MIDI IN jack, on the channel
- * SET.map_ch (Setup, a track key held, KNOB 2). Notes press and hold, CCs turn (0..127) or press (64 and up).
+ * SET.map_ch (the MIDI page, KNOB 3). Notes press and hold, CCs turn (0..127) or press (64 and up).
  *   notes  0-15  steps 1-16 of the picked track (set / clear)    CC 1   ALGORITHM (morph, or the effect on it)
  *         16-19  pick track K S H P                              CC 2   the held punch-in's amount (else the picked one's)
  *         20-23  mute K S H P                                    CC 20-23  length of K S H P (1-16 steps)
@@ -946,7 +944,7 @@ void ui_notes_in(uint8_t status, uint8_t note, uint8_t vel)
     if (m < 0) m = note % 16;
     tr = m / 4; snd = m % 4;
     notes_last[0] = note; notes_last[1] = vel; notes_last[2] = (uint8_t)(m + 1);
-    if (U.page == PG_SETUP) U.full_redraw = 1;
+    if (U.page == PG_MIDI) U.full_redraw = 1;
     v = 1 + (int)(7.0f * pl_powf((float)vel / 127.0f, 0.7f) + 0.5f);
     keep = CH[tr].last.snd;
     CH[tr].last.snd = (int8_t)snd;       /* (this hit's sound: what it records and plays) */
@@ -1310,7 +1308,7 @@ static void button_down(int b)
         if (U.page == PG_SYNTH) { U.sub = (U.sub + 1) % 5; U.full_redraw = 1; }
         else go_page(PG_SYNTH);
         break;
-    case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : PG_MIX); break;
+    case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : U.page == PG_SETUP ? PG_MIDI : PG_MIX); break;
     case B_SEQ: if (U.page != PG_SONG) { go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); btn_used[B_SEQ] = 1; } break;   /* (on SONG: on release, a hold fills) */
     case B_SAVE: break;                           /* (on release: a hold keeps the evolve variation) */
     case B_ARP: {
@@ -1573,9 +1571,13 @@ static void button_up(int b, uint32_t held)
     else if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
         /* (2.5.4, #13: in the page map's order, it went by the internal list: LFO last, LIB before SETUP) */
         int i, at = 0, dir = b == B_OCTUP ? 1 : -1;
-        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == U.page) at = i;
+        /* (MIDI has no cell of its own in the map: it comes after SETUP) */
+        int here = U.page == PG_MIDI ? PG_SETUP : U.page;
+        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == here) at = i;
+        if (U.page == PG_SETUP && dir > 0) { go_page(PG_MIDI); return; }
+        if (U.page == PG_MIDI && dir < 0) { go_page(PG_SETUP); return; }
         do at = (at + dir + 16) % 16; while (NAV_SLOT[at] < 0);
-        go_page(NAV_SLOT[at]);
+        go_page(dir < 0 && NAV_SLOT[at] == PG_SETUP ? PG_MIDI : NAV_SLOT[at]);
     }
 }
 
@@ -1693,7 +1695,7 @@ void ui_frame(const pl_input_t *in)
         btn_used[B_HOME] = 1;
         U.nav = 1;
         U.nav_sel = 0;
-        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == U.page) U.nav_sel = i;
+        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == (U.page == PG_MIDI ? PG_SETUP : U.page)) U.nav_sel = i;
         U.full_redraw = 1;
     }
     /* SAVE held with an evolve variation running: it becomes a new pattern, in the next empty slot */
@@ -1892,7 +1894,7 @@ static int playhead_step(int ch)
 void ui_leds(void)
 {
     static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ,
-                                              B_SAVE, B_GLO, B_LFO};
+                                              B_SAVE, B_GLO, B_LFO, B_GLO};
     int i, w, beat;
     uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();
     uint8_t back = SET.leds ? LED_MID : LED_OFF;        /* the buttons' backlight: the printing reads on the black case (the glow is too faint) */

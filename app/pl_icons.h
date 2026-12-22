@@ -32,6 +32,8 @@ static const char *const IC_DICE[12] = {"............", ".##########.", "#......
 
 /* punch-in, in the order of the white keys: REPEAT ROLL HALF SKIP / REVERSE TAPE ECHO SPEW /
  * FILTER SWEEP CRUSH FUZZ / RING FM PITCH MORPH */
+static const char *const IC_MID[12] = {"............", "############", "#..##..##..#", "#..##..##..#", "#..##..##..#", "#..##..##..#",
+    "#..##..##..#", "#...#..#...#", "#...#..#...#", "#...#..#...#", "############", "............"};   /* piano keys */
 static const char *const IC_LFO[12] = {"............", "............", "..##........", ".#..#.......", ".#..#.......", "#....#.....#",
     "#....#.....#", ".....#....#.", "......#..#..", "......#..#..", ".......##...", "............"};
 /* the LFO's targets before the effects (off, level, pitch, pan, delay, decay, tone, chance), 8 x 8 as FXIC */

@@ -44,6 +44,9 @@ tap GLO
 tap GLO
 wait 300
 shot setup
+tap GLO
+wait 300
+shot midi
 tap OCT-
 tap OCT+
 stat
