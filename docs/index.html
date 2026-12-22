@@ -435,7 +435,13 @@
           <kbd>ENV</kbd> on SOUND, <b>Keys</b> (orange) rolls the whole pattern with its kit as holding <kbd>ARP</kbd>
           on RANDOM. On a monome 128 the right half's first six pads: play, REC, pattern dice, kit dice, undo, redo. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
           middle pads play K S H P in <kbd>DRUM</kbd>; press both lower corner pads to switch. The FM-1 gives no
-          power: use a powered USB-C hub with PD passthrough. GRID and DRUM reset at power-on.</p>
+          power: a hub or adapter has to bring it. GRID and DRUM reset at power-on.</p>
+        <p><b>No connection?</b> The line at the bottom of Setup says what the port sees:</p>
+        <table>
+          <tr><td>no 5V, no data</td><td>No power reaches the FM-1: give the hub its power supply.</td></tr>
+          <tr><td>5V, no data</td><td>The hub powers the FM-1 but keeps its data side shut. Some USB-C hubs do that: they expect a computer that asks for its role, which the FM-1 cannot do. Use a powered OTG adapter instead (USB-C plug, USB-A socket, and a socket for a charger), then the controller with a USB-A cable.</td></tr>
+          <tr><td>hub, no MIDI dev</td><td>The hub works, but no controller answers on it: try another of its sockets, USB-A first.</td></tr>
+        </table>
         <h3>Notes in</h3>
         <p>A drum pad (Roland SPD, a drum module) on the MIDI IN jack, or a computer over USB, plays K S H P with
           velocity; with <kbd>REC</kbd> on, the hits are recorded. Channel: <b>Setup</b>, hold <kbd>K</kbd> and turn

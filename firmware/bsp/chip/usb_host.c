@@ -5,7 +5,7 @@
 /* USB MIDI host on USB0 (FELUCCA_USB_HOST), included by usb.c after the SIE helpers and ep1_take.
  *
  * The port is either the computer-facing device (usb.c) or, when usb_host_switch(1) is called, the host of a class
- * compliant USB-MIDI controller, alone or behind a hub. The initial state is always device mode, so
+ * compliant USB-MIDI controller, alone, behind a hub, or behind a hub on that hub. The initial state is always device mode, so
  * the update paths always work. Switching happens in the main loop (usb_host_task); usb.up is 0 while the port is a host.
  *
  *   main loop (usb_host_task)   waits for a device, resets the bus, and enumerates it with blocking EP0 transfers
@@ -32,14 +32,23 @@ enum { UH_MSG_NONE, UH_MSG_ON, UH_MSG_OFF, UH_MSG_MIDI, UH_MSG_NOMIDI, UH_MSG_LO
 #define UH_MAX_ERRORS 16u
 
 static uint8_t uh_rx[64 + 4] __attribute__((aligned(4)));
-static uint8_t uh_cfg[320];                                  /* a configuration, cut short if longer */
+#ifndef UH_BIG
+#define UH_BIG                                          /* (the application may put the 320 bytes in another section) */
+#endif
+/* (PlayLoop FM) hubs: [0] the one on the port (port 0), the others the hubs found on its ports. Many hubs are two
+ * hub chips in one case, the second on the first's last port: half the sockets are only behind it */
+#define UH_HUBS 4u
+#define UH_HUB_PORTS 7u
+typedef struct { uint8_t addr, mps, ports, port; } uh_hub_t;   /* addr 0: none; port: the first hub's port it is on */
+static uint8_t uh_cfg[320] UH_BIG;                                /* a configuration, cut short if longer */
 static struct {
     uint8_t want;                                       /* requested mode (main loop) */
     uint8_t on;                                         /* the port is a host */
     volatile uint8_t run;                               /* TIMER5 owns the active MIDI endpoints */
     volatile uint8_t fault;                             /* TIMER5 -> main loop: reset the bus and look again */
     uint8_t seen, next_addr, dev, tried;
-    uint8_t hub_addr, hub_mps, hub_ports, hub_poll_port;
+    uint8_t hub_poll, hub_poll_port;                    /* the idle poll: which hub, which of its ports */
+    uh_hub_t hub[UH_HUBS];
     uint8_t in_ep, out_mps, tx_count, tx_errors, line_idle;
     uint8_t msg;                                        /* one UH_MSG_* for the application */
     volatile uint8_t errors;
@@ -188,10 +197,11 @@ static int uh_ctl(uint8_t addr, uint8_t rt, uint8_t rq, uint16_t val, uint16_t i
 }
 
 /* ---------------------------------------------------- enumeration --- */
-static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m);
+static int uh_hub_probe(uint8_t level, uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m);
 
 /* The device at address 0 (just reset): give it an address, read its configuration, and if it has a USB-MIDI
- * streaming interface select it. 1 = found, 0 = no (including a hub below depth 0 and a device that fails). */
+ * streaming interface select it. 1 = found, 0 = no (including a hub below a second hub and a device that fails),
+ * -1 = it did not answer at all (worth another reset). */
 static int uh_probe(uint8_t depth, uh_midi_t *m)
 {
     uint8_t d8[8], mps, cls, addr = uh.next_addr++;
@@ -199,8 +209,11 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     uint32_t total;
     int r;
     r = uh_ctl(0, 0x80, 6, 0x0100, 0, 8, d8, 8);        /* GET_DESCRIPTOR(device), first 8 bytes */
-    if (r < 8)
-        UH_NO(1, r);
+    if (r < 8) {
+        uh.d_step = 1;
+        uh.d_err = (int16_t)r;
+        return -1;
+    }
     mps = d8[7] == 16u || d8[7] == 32u || d8[7] == 64u ? d8[7] : 8u;
     cls = d8[4];
     uh.d_cls = cls;
@@ -229,7 +242,7 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
         total = (uint32_t)r;
     }
     if (cls == 9u)                                      /* a hub */
-        return depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : 0;
+        return depth < 2u ? uh_hub_probe(depth, addr, mps, uh_cfg[5], m) : 0;
     if (!uh_parse_midi(uh_cfg, total, m) && !uh_parse_serial(uh_cfg, total, vid, m))   /* (a monome grid: serial) */
         UH_NO(8, total);
     if ((r = uh_ctl(addr, 0x00, 9, m->cfg, 0, 0, 0, mps)) < 0)   /* SET_CONFIGURATION */
@@ -255,72 +268,131 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     return 1;
 }
 
-/* Probe only this downstream port; keep the hub and the other devices configured. Each port reuses its
- * address on reconnect, so repeated hot-plugs cannot exhaust the USB address space. */
-static int uh_hub_port_probe(uint8_t p, uint32_t st, uh_midi_t *m)
+/* The hubs on port p of the first hub (0: on any) are gone, with everything behind them. */
+static void uh_hub_drop(uint8_t p)
 {
-    uint8_t b[4], addr = uh.hub_addr, mps = uh.hub_mps;
-    uint32_t t;
-    if (!(st & 0x0001u) || (st & 0x0200u))              /* nothing there, or low speed */
-        return 0;
-    if (uh_ctl(addr, 0x23, 3, 4, p, 0, 0, mps) < 0)    /* SET_FEATURE(PORT_RESET) */
-        return 0;
-    t = fm1_ms;
-    for (;;) {
-        if (uh_ctl(addr, 0xA3, 0, 0, p, 4, b, mps) >= 4 && (b[2] & 0x10u))   /* C_PORT_RESET */
-            break;
-        if (fm1_ms - t > 500u)
-            return 0;
-        uh_wait(10);
-    }
-    uh_ctl(addr, 0x23, 1, 20, p, 0, 0, mps);            /* CLEAR_FEATURE(C_PORT_RESET) */
-    if (uh_ctl(addr, 0xA3, 0, 0, p, 4, b, mps) < 4 || !(b[0] & 0x02u))   /* enabled? */
-        return 0;
-    uh_wait(20);                                        /* reset recovery */
-    uh.next_addr = (uint8_t)(UH_FIRST_ADDR + p);
-    return uh_probe(1, m);
+    uint32_t i;
+    for (i = 1; i < UH_HUBS; i++)
+        if (!p || uh.hub[i].port == p)
+            uh.hub[i].addr = uh.hub[i].port = 0;
 }
 
-/* Read and acknowledge connection changes, including disconnects and unsupported devices. An unresponsive
- * hub is left alone until root unplug/replug, rather than repeating a blocking control timeout forever. */
-static int uh_hub_status(uint8_t p, uint8_t *b)
+/* A device's address by where it hangs: 2..8 on the first hub's ports, then seven for each of these ports (9..57)
+ * behind a second hub. No two sockets share one, and a socket reuses its own on every reconnect. */
+static uint8_t uh_port_addr(const uh_hub_t *h, uint8_t p)
 {
-    if (uh_ctl(uh.hub_addr, 0xA3, 0, 0, p, 4, b, uh.hub_mps) < 4 ||
-        ((b[2] & 1u) && uh_ctl(uh.hub_addr, 0x23, 1, 16, p, 0, 0, uh.hub_mps) < 0)) {
-        uh.hub_addr = 0;
+    return (uint8_t)(UH_FIRST_ADDR + h->port * UH_HUB_PORTS + p);
+}
+
+/* Probe only this downstream port; keep the hubs and the other devices configured. A device that does not answer
+ * at all has its port reset again, twice, with a longer rest (some take 100 ms and more after a reset). */
+static int uh_hub_port_probe(const uh_hub_t *h, uint8_t p, uint32_t st, uh_midi_t *m)
+{
+    static const uint16_t REST[3] = {20, 120, 400};
+    uint8_t b[4], addr = h->addr, mps = h->mps;
+    uint32_t t, k;
+    int r = 0;
+    if (!(st & 0x0001u) || (st & 0x0200u))              /* nothing there, or low speed */
+        return 0;
+    if (!h->port)
+        uh_hub_drop(p);                                 /* the reset takes a hub's address and all behind it */
+    for (k = 0; k < 3u; k++) {
+        if (uh_ctl(addr, 0x23, 3, 4, p, 0, 0, mps) < 0)    /* SET_FEATURE(PORT_RESET) */
+            return 0;
+        t = fm1_ms;
+        for (;;) {
+            if (uh_ctl(addr, 0xA3, 0, 0, p, 4, b, mps) >= 4 && (b[2] & 0x10u))   /* C_PORT_RESET */
+                break;
+            if (fm1_ms - t > 500u)
+                return 0;
+            uh_wait(10);
+        }
+        uh_ctl(addr, 0x23, 1, 20, p, 0, 0, mps);        /* CLEAR_FEATURE(C_PORT_RESET) */
+        if (uh_ctl(addr, 0xA3, 0, 0, p, 4, b, mps) < 4 || !(b[0] & 0x02u))   /* enabled? */
+            return 0;
+        uh_wait(REST[k]);                               /* reset recovery */
+        uh.next_addr = uh_port_addr(h, p);
+        r = uh_probe(h->port ? 2u : 1u, m);
+        if (r >= 0)
+            break;
+    }
+    return r > 0;
+}
+
+/* Read and acknowledge connection changes, including disconnects and unsupported devices. An unresponsive hub is
+ * left alone until it is plugged in again, rather than repeating a blocking control timeout forever. */
+static int uh_hub_status(uh_hub_t *h, uint8_t p, uint8_t *b)
+{
+    if (uh_ctl(h->addr, 0xA3, 0, 0, p, 4, b, h->mps) < 4 ||
+        ((b[2] & 1u) && uh_ctl(h->addr, 0x23, 1, 16, p, 0, 0, h->mps) < 0)) {
+        if (!h->port)
+            uh_hub_drop(0);
+        h->addr = 0;
         return 0;
     }
     return 1;
 }
 
-/* Configure and power the root hub once. After the initial scan, idle polling uses connection-change bits. */
-static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
+/* Configure and power a hub once (level 0: on the port, 1: on one of the first hub's ports) and look at what hangs
+ * on it. After that, idle polling uses connection-change bits. */
+static int uh_hub_probe(uint8_t level, uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
 {
-    uint8_t b[16], ports, p;                            /* (the hub descriptor is 9 bytes with <= 7 ports) */
-    uint32_t good;
+    uint8_t b[16], p;                                   /* (the hub descriptor is 9 bytes with <= 7 ports) */
+    uint32_t good, i;
+    uh_hub_t own, *h = &uh.hub[0];
     int r;
     if ((r = uh_ctl(addr, 0x00, 9, cfgval, 0, 0, 0, mps)) < 0)
         UH_NO(5, r);
     if ((r = uh_ctl(addr, 0xA0, 6, 0x2900, 0, 9, b, mps)) < 7)   /* hub descriptor */
         UH_NO(6, r);
-    ports = b[2] > 7u ? 7u : b[2];
+    if (level) {
+        for (i = 1; i < UH_HUBS && uh.hub[i].addr; i++) {}
+        h = i < UH_HUBS ? &uh.hub[i] : &own;            /* (no room: looked at now, not polled later) */
+    } else {
+        uh_hub_drop(0);
+        uh.hub_poll = 0;
+        uh.hub_poll_port = 1;
+    }
+    h->addr = addr;
+    h->mps = mps;
+    h->ports = b[2] > UH_HUB_PORTS ? UH_HUB_PORTS : b[2];
+    h->port = level ? (uint8_t)(addr - UH_FIRST_ADDR) : 0u;
     good = (uint32_t)b[5] * 2u;                         /* bPwrOn2PwrGood, in 2 ms */
-    for (p = 1; p <= ports; p++)
+    for (p = 1; p <= h->ports; p++)
         uh_ctl(addr, 0x23, 3, 8, p, 0, 0, mps);         /* SET_FEATURE(PORT_POWER) */
     uh_wait((good < 100u ? 100u : good) + 100u);        /* power good, then the devices announce themselves */
-    uh.hub_addr = addr;
-    uh.hub_mps = mps;
-    uh.hub_ports = ports;
-    uh.hub_poll_port = 1;
     uh.hub_poll_ms = fm1_ms;
-    for (p = 1; p <= ports; p++) {
-        if (!uh_hub_status(p, b))
+    for (p = 1; p <= h->ports; p++) {
+        if (!uh_hub_status(h, p, b))
             UH_NO(7, -p);
-        if (uh_hub_port_probe(p, (uint32_t)(b[0] | b[1] << 8), m))
+        if (uh_hub_port_probe(h, p, (uint32_t)(b[0] | b[1] << 8), m))
             return 1;
     }
-    if (!uh.d_step) UH_NO(11, ports);                  /* a hub, nothing usable on its ports */
+    if (!uh.d_step) UH_NO(11, h->ports);               /* a hub, nothing usable on its ports */
     return 0;
+}
+
+/* The idle poll, one port each time, through every hub there is. 1: a device came and it is a MIDI one. */
+static int uh_hub_poll(uh_midi_t *m)
+{
+    uint8_t b[4], p = uh.hub_poll_port;
+    uh_hub_t *h = &uh.hub[uh.hub_poll];
+    uint32_t i;
+    if (!h->addr || p > h->ports) {                     /* this hub is through, or gone: the next one */
+        for (i = uh.hub_poll + 1u; i < UH_HUBS && !uh.hub[i].addr; i++) {}
+        uh.hub_poll = (uint8_t)(i < UH_HUBS ? i : 0u);
+        h = &uh.hub[uh.hub_poll];
+        p = 1;
+    }
+    uh.hub_poll_port = (uint8_t)(p + 1u);
+    if (!h->addr || !uh_hub_status(h, p, b) || !(b[2] & 1u))
+        return 0;
+    if (!h->port)
+        uh_hub_drop(p);                                 /* what was on this port is gone, a hub too */
+    if (!(b[0] & 1u) || (b[1] & 2u))
+        return 0;
+    uh_wait(100);                                       /* newly attached device settles before port reset */
+    return uh_hub_status(h, p, b) && uh_hub_port_probe(h, p, (uint32_t)(b[0] | b[1] << 8), m);
 }
 
 /* Host EP1 has independent RX/TX DMA slots. Both target endpoints belong to this device and alternate setting. */
@@ -390,7 +462,8 @@ static void uh_host_up(void)
     sie_wr(S_DEVCTL, 0x03u);                            /* session + host request */
     uh.seen = 0;
     uh.line_idle = 0;
-    uh.hub_addr = 0;
+    uh.hub[0].addr = 0;
+    uh_hub_drop(0);
 }
 
 /* a device is on the line: reset the bus and find the MIDI endpoint */
@@ -403,12 +476,12 @@ static void uh_connect(void)
         uh.tried = 1;
         return;
     }
-    sie_wr(S_POWER, 0x08u);                             /* bus reset */
-    uh_wait(30);
+    sie_wr(S_POWER, 0x08u);                             /* bus reset: 50 ms on a root port (USB 2.0, TDRSTR) */
+    uh_wait(50);
     sie_wr(S_POWER, 0);
-    uh_wait(30);
+    uh_wait(100u << (uh.retries < 3u ? uh.retries : 3u));   /* 100, 200, 400, 800 ms: some hubs wake slowly */
     uh.next_addr = UH_FIRST_ADDR;
-    if (uh_probe(0, &m)) {
+    if (uh_probe(0, &m) > 0) {
         uh_start_ep(&m);
         uh.msg = UH_MSG_MIDI;
         uh.tried = 0;
@@ -489,31 +562,27 @@ static void usb_host_task(uint32_t now)
         if (uh.line_idle >= 5u) {                       /* debounce root disconnect while idle too */
             uh.tried = 0;
             uh.retries = 0;
-            uh.hub_addr = 0;
+            uh.hub[0].addr = 0;
+            uh_hub_drop(0);
         }
         return;
     }
     uh.line_idle = 0;
     if (uh.tried) {
-        if (!uh.hub_addr && uh.retries < 8u && (uint32_t)(now - uh.tried_ms) >= 1500u) {
+        if (!uh.hub[0].addr && uh.retries < 8u && (uint32_t)(now - uh.tried_ms) >= 1500u) {
             uh.retries++;
             uh.tried = 0;                              /* a device that did not answer in time (the Launchpad
                                                         * after power-up): reset the bus and ask again */
             uh.seen = 0;
             return;
         }
-        if (uh.hub_addr && uh.hub_ports && (uint32_t)(now - uh.hub_poll_ms) >= 100u) {
-            uint8_t b[4], p = uh.hub_poll_port;
+        if (uh.hub[0].addr && uh.hub[0].ports && (uint32_t)(now - uh.hub_poll_ms) >= 100u) {
             uh_midi_t m;
             uh.hub_poll_ms = now;
-            uh.hub_poll_port = p == uh.hub_ports ? 1u : (uint8_t)(p + 1u);
-            if (uh_hub_status(p, b) && (b[2] & 1u) && (b[0] & 1u) && !(b[1] & 2u)) {
-                uh_wait(100);                          /* newly attached device settles before port reset */
-                if (uh_hub_status(p, b) && uh_hub_port_probe(p, (uint32_t)(b[0] | b[1] << 8), &m)) {
-                    uh_start_ep(&m);
-                    uh.msg = UH_MSG_MIDI;
-                    uh.tried = 0;
-                }
+            if (uh_hub_poll(&m)) {
+                uh_start_ep(&m);
+                uh.msg = UH_MSG_MIDI;
+                uh.tried = 0;
             }
         }
         return;                                        /* direct failures wait for root unplug/replug */

@@ -42,6 +42,7 @@
 #include "fm1_lcd_hw.h"
 #include "fm1_flash.h"
 #include "../bsp/chip/libc.c"
+#define UH_BIG __attribute__((section(".pool"), aligned(4)))                        /* usb_host.c: the descriptor buffer (the CPU copies into it, no DMA) */
 #include "../bsp/chip/usb.c"
 #include "../bsp/chip/ota.c"
 #include "fm1_trs.c"                         /* the 3.5 mm MIDI IN: the clock (Sync MIDI IN) */
