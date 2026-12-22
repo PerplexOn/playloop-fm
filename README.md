@@ -85,6 +85,8 @@ Setting: GLO twice (Setup), KNOB 4 **SYNC**:
 | OFF | normal stereo; MIDI clock goes out over USB |
 | **MIDI IN** | follows a clock over USB or the 3.5 mm MIDI IN jack (TRS type A): start, stop and tempo come from outside |
 | PULSE | a Pocket Operator or Volca clock on the left channel, only while headphones are in (the drums are mono on the right then, so the headphones sound lopsided; use OFF for normal stereo); MIDI clock goes out over USB |
+| **LINK AP** | Ableton Link over the FM-1's own Wi-Fi: its name and password are on the screen; tempo, bar, start and stop, both ways |
+| **LINK WIFI** | Ableton Link on your network: set it up once on the viewer page (WIFI, SCAN, JOIN) |
 | **BT OUT** | (Bluetooth build) connects to the other FM-1 and sends it the clock: PlayLoop leads |
 | **BT IN** | (Bluetooth build) connects to the other FM-1 and follows its clock |
 
@@ -93,6 +95,10 @@ Setting: GLO twice (Setup), KNOB 4 **SYNC**:
   so bursty arrival over Bluetooth does no harm. If no clock arrives for 1 s, it keeps running at the last tempo.
   The header and Setup then show the external tempo. Continue starts from the beginning.
 - With MIDI IN / BT IN, PlayLoop does not send a clock itself (no loops).
+
+The released `playloop-X.Y.Z.fwsc` is the build with Ableton Link (`./build.sh --link`, from 2.6.1). The radio is off until
+Sync is LINK AP or LINK WIFI. `./build.sh` alone builds PlayLoop without the radio. Link is a trademark of Ableton AG;
+this firmware is not made or endorsed by Ableton.
 
 **Bluetooth build** (`playloop-bt.fwsc`): everything as in the normal build, no sound and no feature is missing. The
 Bluetooth part (`firmware/ble/`) is Hortator's BLE MIDI by **DEADACTIVE** ([Hortator](https://github.com/DeadActive/hortator)),

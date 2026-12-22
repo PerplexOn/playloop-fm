@@ -24,7 +24,7 @@ jobs:
       - name: Host simulator tests
         run: |
           cd host && ./build.sh
-          for t in t_func t_save0 t_load t_pages t_grid t_pads t_evsave t_songfill t_styles t_tracks t_speed t_drum t_sync t_xdrop t_human t_lfo t_mono t_notes t_kitall t_lfomorph t_wavsong t_xfer t_roll t_synth t_lppat t_rollsyn t_lpkit t_lpundo t_keys t_keysoct t_tonal t_lfosyn t_space t_songpick t_lfo4 t_stepin t_lfotouch t_touchall t_pageleds t_algo t_issues t_hitevery t_quick t_lane t_notesout t_dronediv t_stemsgain t_midimap; do ./sim $t.txt /tmp/o_$t > /dev/null; done && cc -O2 -std=gnu99 -I../app synth_test.c ../app/pl_engine.c ../app/pl_data.c -lm -o /tmp/synth_test && /tmp/synth_test && python3 test_bt_clock_recovery.py ..
+          for t in t_func t_save0 t_load t_pages t_grid t_pads t_evsave t_songfill t_styles t_tracks t_speed t_drum t_sync t_xdrop t_human t_lfo t_mono t_notes t_kitall t_lfomorph t_wavsong t_xfer t_roll t_synth t_lppat t_rollsyn t_lpkit t_lpundo t_keys t_keysoct t_tonal t_lfosyn t_space t_songpick t_lfo4 t_stepin t_lfotouch t_touchall t_pageleds t_algo t_issues t_hitevery t_quick t_lane t_notesout t_dronediv t_stemsgain t_midimap; do ./sim $t.txt /tmp/o_$t > /dev/null; done && ./sim_link t_link.txt > /tmp/lk.log && ! grep FAIL /tmp/lk.log && cc -O2 -std=gnu99 -I../app synth_test.c ../app/pl_engine.c ../app/pl_data.c -lm -o /tmp/synth_test && /tmp/synth_test && python3 test_bt_clock_recovery.py ..
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
         with:
@@ -39,10 +39,7 @@ jobs:
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
           V="${VERSION#v}"
-          ./build.sh --release "$V"
-          # the Link build (beta) goes out zipped: the Firmware Hub takes a release's .fwsc, that must be the normal one
-          ./build.sh --link --release "$V"
-          (cd build && zip -q "playloop-link-$V.zip" "playloop-link-$V.fwsc")
+          ./build.sh --link --release "$V"      # the official build, with Ableton Link (from 2.6.1): playloop-X.Y.Z.fwsc
           ls -la build
       - uses: actions/attest-build-provenance@v2
         with:
@@ -55,5 +52,5 @@ jobs:
           # the notes: this version's section of CHANGELOG.md, then GitHub's commit list
           awk -v v="## $V" '$0 == v {on = 1; next} on && /^## / {exit} on' CHANGELOG.md > /tmp/notes.md
           if [ -s /tmp/notes.md ]; then NOTES=(--notes-file /tmp/notes.md); else NOTES=(); fi
-          gh release create "v$V" build/playloop-"$V".fwsc build/playloop-link-"$V".zip --target "$GITHUB_SHA" \
+          gh release create "v$V" build/playloop-"$V".fwsc --target "$GITHUB_SHA" \
             --title "PlayLoop FM $V" "${NOTES[@]}" --generate-notes

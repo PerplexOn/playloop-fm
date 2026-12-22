@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2.6.1
+
+- **Ableton Link is in the official version:** one file for everybody, `playloop-2.6.1.fwsc`; the separate Link
+  build of 2.6.0 is gone. Setup, Sync: LINK AP (the FM-1 opens its own Wi-Fi, name and password on the screen) or
+  LINK WIFI (your network: on the viewer page connect, WIFI, SCAN, JOIN, once). Tempo, bar, start and stop, both
+  ways. The radio is off until you pick one of the two. Nothing is lost for it: tape effects, echo, USB audio,
+  MIDI and the mirror are as before. No Link Audio.
+- Everything else is as in 2.6.0: the MIDI page and MIDI map, and Launchpads on more USB hubs.
+
 ## 2.6.0
 
 - **Ableton Link over Wi-Fi (beta):** a build of its own, in `playloop-link-2.6.0.zip` below: unpack it and install
