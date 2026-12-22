@@ -710,11 +710,7 @@ void plat_midi_msg(uint32_t msg);
 #define CLKLEN_S 0.010f                            /* 10 ms: survives the jack's coupling caps */
 
 /* ---- echo: one mono line, ping-pong taps at d (left) and 2d (right) */
-#ifdef PL_LINK
-#define ECN 26500                                  /* the Link build: 0.6 s (53 KB), room for the radio */
-#else
 #define ECN 40000                                  /* 0.9 s at 44.1 kHz, 16 bit (80 KB) */
-#endif
 static int16_t ec_buf[ECN] PL_POOL;
 static uint32_t ec_w, ec_quiet = ECN * 2u;
 static float ec_lp;
@@ -738,9 +734,6 @@ static int sp_ph;
 static volatile int sp_hit;
 
 /* ---- capture of the finished mix for tape stop and reverse: stereo, 16 bit */
-#if !defined(PL_CAPN) && defined(PL_LINK)
-#define PL_CAPN 33792                              /* the Link build: 0.77 s (132 KB), room for the radio */
-#endif
 #ifndef PL_CAPN
 #define PL_CAPN 45056                              /* 1.02 s at 44.1 kHz (176 KB): tape stop's 2 s brake lags 1 s */
 #endif

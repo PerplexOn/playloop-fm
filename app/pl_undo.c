@@ -28,7 +28,12 @@ typedef struct {
     udata_t d;
 } uent_t;
 
-static uent_t past[UN] PL_POOL, future[UN] PL_POOL, pend_e PL_POOL;
+/* one store for both ways (2.6.0: -10 KB): the steps back from the front, the steps forward from the end. Undo and
+ * redo only move a step from one side to the other and a new edit drops the forward ones, so together they are
+ * never more than UN and the sides never meet */
+static uent_t step[UN] PL_POOL, pend_e PL_POOL;
+#define past step
+#define FWD(i) (UN - 1 - (i))                      /* where the i-th step forward is */
 static int npast, nfuture, has_pend;
 
 static int dsize(int kind)
@@ -190,25 +195,25 @@ static void exchange(int kind, int a, int b, udata_t *d)
     }
 }
 
-static int swap(uent_t *from, int *nfrom, uent_t *to, int *nto, char *lab, int cap)
+static int swap(int fwd, char *lab, int cap)
 {
+    int from, to;
     uent_t *e;
     flush();
-    if (!*nfrom) return 0;
-    e = &from[--*nfrom];
+    if (!(fwd ? nfuture : npast)) return 0;
+    if (fwd) { from = FWD(--nfuture); to = npast; }
+    else { from = --npast; to = FWD(nfuture); }
     if (npast) past[npast - 1].fresh = 0;          /* after a jump, new edits start a new step */
+    e = &step[from];
     exchange(e->kind, e->a, e->b, &e->d);          /* the live state and the kept one change places */
     e->fresh = 0;
-    if (*nto == UN) {
-        int i;
-        for (i = 1; i < UN; i++) to[i - 1] = to[i];
-        (*nto)--;
-    }
-    to[(*nto)++] = *e;
     label(e, lab, cap);
+    if (to != from) pl_memcpy(&step[to], e, sizeof *e);
+    if (fwd) npast++;
+    else nfuture++;
     return 1;
 }
 
-int undo_undo(char *lab, int cap) { return swap(past, &npast, future, &nfuture, lab, cap); }
-int undo_redo(char *lab, int cap) { return swap(future, &nfuture, past, &npast, lab, cap); }
+int undo_undo(char *lab, int cap) { return swap(0, lab, cap); }
+int undo_redo(char *lab, int cap) { return swap(1, lab, cap); }
 void undo_reset(void) { npast = nfuture = has_pend = 0; }

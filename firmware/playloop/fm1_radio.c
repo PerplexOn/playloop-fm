@@ -14,6 +14,7 @@
 #define FM1B_BLE_OWN 1
 #define FM1B_BLE_CENTRAL 0
 #define FM1B_BLE_MIDI_TIME 0
+#define BLE_DIAG 0                                /* no Bluetooth counters and rings (2.6.0: 2.4 KB for the tape and echo) */
 #define FM1B_BT_AUDIO 0
 #define SHIM_WIFI 0
 #define FM1B_WIFI 1                               /* the own Wi-Fi: a WPA2 station, MODE AP, a small IP layer */

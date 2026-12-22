@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* PlayLoop FM's Link build (tools/build.py --link): app.ld's map with the RAM / POOL boundary moved up 28 KB for the
+/* PlayLoop FM's Link build (tools/build.py --link): app.ld's map with the RAM / POOL boundary moved up 12 KB for the
  * radio (firmware/radio: its state and the Wi-Fi's DMA buffers, which must sit below 0x01C20000, in .bss); the pool gives
- * them up, as the app's tape and echo buffers are shorter in this build (pl_engine.c PL_LINK: -71 KB).
+ * them up. The tape and the echo are as long as in the normal build (2.6.0), so little is left: tools/build.py asks for
+ * 4 KB free in each here.
  * The rest as app.ld:
  * FELUCCA memory map.
  * Code + constants execute in place from XIP (app.bin offset 0 = 0x02000120).
@@ -21,8 +22,8 @@ MEMORY
 {
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x6000
-    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 80K
-    POOL   (rw)  : ORIGIN = 0x01C1C000, LENGTH = 0x58000
+    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 0x10100
+    POOL   (rw)  : ORIGIN = 0x01C18100, LENGTH = 0x5BF00
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
 }
 SECTIONS

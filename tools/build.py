@@ -415,8 +415,9 @@ def check(img, syms, dis, rt):
                  f"RAM code {rt_len} B of {region['RAMTEXT'][1]}")
     if ram_len - bss < 4096:
         (notes if MEASURE else errors).append(f"RAM headroom {ram_len - bss} B < 4096 B")
-    if pool_len - pool < 8192:
-        (notes if MEASURE else errors).append(f"pool headroom {pool_len - pool} B < 8192 B")
+    pool_min = 4096 if LINK else 8192   # (room for later work, nothing at run time uses it; the Link build is full)
+    if pool_len - pool < pool_min:
+        (notes if MEASURE else errors).append(f"pool headroom {pool_len - pool} B < {pool_min} B")
     if region["RAM"][0] + ram_len > region["POOL"][0] or region["POOL"][0] + pool_len > 0x01C74000:
         (notes if MEASURE else errors).append("RAM and POOL overlap or reach the stacks (0x01C74000)")
     if MEASURE:
