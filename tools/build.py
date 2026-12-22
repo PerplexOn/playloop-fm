@@ -413,8 +413,9 @@ def check(img, syms, dis, rt):
     rt_len = symv_in(syms, "_rt_end") - symv_in(syms, "_rt_start")
     notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_len}; pool {pool} B of {pool_len}; "
                  f"RAM code {rt_len} B of {region['RAMTEXT'][1]}")
-    if ram_len - bss < 4096:
-        (notes if MEASURE else errors).append(f"RAM headroom {ram_len - bss} B < 4096 B")
+    ram_min = 1024 if AIRTEST else 4096     # (the air test's bigger packets, a measuring tool: never released)
+    if ram_len - bss < ram_min:
+        (notes if MEASURE else errors).append(f"RAM headroom {ram_len - bss} B < {ram_min} B")
     pool_min = 4096 if LINK else 8192   # (room for later work, nothing at run time uses it; the Link build is full)
     if pool_len - pool < pool_min:
         (notes if MEASURE else errors).append(f"pool headroom {pool_len - pool} B < {pool_min} B")
