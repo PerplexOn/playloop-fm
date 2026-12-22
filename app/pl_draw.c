@@ -535,11 +535,21 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[2], "LEDs"); pl_strncpy(k[2].value, SET.leds == 0 ? "OFF" : SET.leds == 1 ? "DIM" : "BRIGHT", 20);
         k[2].frac = SET.leds / 2.0f;
         {   /* Sync: the pulse (MIDI IN, OFF, PULSE), or an outside MIDI clock (Bluetooth: BT OUT, BT IN) */
+#ifdef PL_LINK
+            static const char *const SY[8] = {"OFF", "PULSE", "", "MIDI IN", "BT OUT", "BT IN", "LINK AP", "LINK WIFI"};
+            int top = SYNC_TOP;
+            float b = seq_ext_bpm();
+            slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SY[SET.sync % 8], 20); k[3].frac = (float)sync_pos(SET.sync) / (float)top;
+            if (SYNC_IS_LINK(SET.sync)) {
+                plat_lk_caption(cap, capn);
+            } else if (SET.sync >= 4) {
+#else
             static const char *const SY[6] = {"OFF", "PULSE", "", "MIDI IN", "BT OUT", "BT IN"};
             int top = plat_bt_avail() ? 4 : 2;
             float b = seq_ext_bpm();
             slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SY[SET.sync % 6], 20); k[3].frac = (float)sync_pos(SET.sync) / (float)top;
             if (SET.sync >= 4) {
+#endif
                 static const char *const BS[6] = {"off", "starting", "looking", "connecting", "", "failed"};
                 int bs = plat_bt_state();
                 if (bs == 4 && SET.sync == 5 && b > 0.0f) g_fmt(cap, capn, "%s, %d bpm", plat_bt_peer(), (int)(b + 0.5f));

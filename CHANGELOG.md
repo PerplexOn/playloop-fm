@@ -2,8 +2,12 @@
 
 Newest first.
 
-## Next
+## 2.6.0
 
+- **Ableton Link over Wi-Fi (beta):** a build of its own, `playloop-link`. Setup, Sync: LINK AP (the FM-1 opens its
+  own Wi-Fi, name and password on the screen) or LINK WIFI (your network, set up once on the viewer page). Tempo,
+  bar and start / stop, both ways. In this build the tape effects reach 0.77 s back and the echo 0.6 s, and there
+  is no Bluetooth sync. No Link Audio. The normal build is without the radio, as before.
 - **Launchpad and controllers, more hubs:** the sockets behind a hub's second chip work (many hubs are two hub
   chips in one case; what was plugged in behind the second one was never found). A hub or controller that is slow
   to answer is asked again with longer pauses. With "nothing on port" Setup now points to a powered OTG adapter

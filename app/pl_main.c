@@ -30,9 +30,19 @@ static void demo_pattern(void)
  * sends the clock / follows its clock (the Bluetooth build) */
 void sync_apply(void)
 {
+#ifdef PL_LINK
+    if (SET.sync == 4 || SET.sync == 5) SET.sync = 3;      /* (a save from the Bluetooth build) */
+    eng_set_sync_out(SET.sync == 1 && plat_headphones());
+    {   /* 6 LINK AP, 7 LINK WIFI: the Wi-Fi and Link (the Link build); a change only when it changes */
+        static int8_t was = -1;
+        int want = SYNC_IS_LINK(SET.sync) ? SET.sync : 0;
+        if (want != was) { was = (int8_t)want; plat_lk_enable(want != 0, want == SYNC_LINK_AP); }
+    }
+#else
     if (SET.sync > 3 && !plat_bt_avail()) SET.sync = 3;   /* (a save from the Bluetooth build) */
     eng_set_sync_out(SET.sync == 1 && plat_headphones());
     plat_bt_enable(SET.sync >= 4);
+#endif
 }
 
 void pl_app_init(float sample_rate, uint32_t ms)
@@ -142,12 +152,23 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
         const char *d = plat_grid_detail(), *w = plat_grid_why();
         if (d != last || !pl_streq(w, lastw)) { last = d; pl_strncpy(lastw, w, sizeof lastw); ui_mark_dirty(); }
     }
+#ifdef PL_LINK
+    if (U.page == PG_SETUP && SET.sync >= 3) {       /* the clock's tempo, the Wi-Fi's and Link's state: shown as they change */
+        static int16_t last_b = -1;
+        static uint32_t last_l = 0xFFFFFFFFu;
+        int b = (int)(seq_ext_bpm() + 0.5f);
+        uint32_t l = plat_lk_state();
+        if (b != last_b || l != last_l) { last_b = (int16_t)b; last_l = l; U.full_redraw = 1; }
+    }
+    if (plat_radio_rec_dirty()) plat_save_user_later();   /* (the Wi-Fi's record changed: kept with the settings) */
+#else
     if (U.page == PG_SETUP && SET.sync >= 3) {       /* the clock's tempo, Bluetooth's state: shown as they change */
         static int16_t last_b = -1;
         static int8_t last_s = -1;
         int b = (int)(seq_ext_bpm() + 0.5f), st = plat_bt_state();
         if (b != last_b || st != last_s) { last_b = (int16_t)b; last_s = (int8_t)st; U.full_redraw = 1; }
     }
+#endif
 }
 
 void pl_app_audio(float *left, float *right, int n) { eng_render(left, right, n); }

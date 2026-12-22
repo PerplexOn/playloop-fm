@@ -26,6 +26,15 @@ The build checks itself: no unresolved symbols (no libm/compiler-rt), RAM and po
 no direct register access in the `app/` code. Compiler flags as in Felucca: `-mcpu=r3 -mfprev1
 -ffp-contract=off`, single precision only.
 
+### The Link build (in progress)
+
+`python3 tools/build.py --link` builds `build/playloop-link.fwsc`: Ableton Link over Wi-Fi (tempo, beat,
+start / stop; no Link Audio). SETUP > Sync gets LINK AP (the FM-1 is the access point; its network name and
+password show under the knob) and LINK WIFI (joins a network kept before). The radio, Wi-Fi and Link are
+fm1-base's own stacks, copied into `firmware/radio` (see its `NOTICE.md`; the firmware with them is GPL-3.0-only).
+In this build the tape stop / reverse buffer is 0.77 s and the echo 0.6 s (`PL_LINK`), and RAM / pool split
+80 / 352 KB (`firmware/app_link.ld`); the normal build is unchanged. Host test: `host/sim_link t_link.txt`.
+
 ## Install
 
 Connect the FM-1 via USB, then:

@@ -163,7 +163,17 @@ extern song_t S;                         /* the working song */
 extern chan_t CH[NTRK];
 extern settings_t SET;
 /* the Sync knob's order on the screen: OFF, MIDI IN, PULSE, BT OUT, BT IN (SET.sync: 0 off, 1 pulse, 3 MIDI IN, 4 BT OUT, 5 BT IN) */
+#ifdef PL_LINK
+/* the Link build: OFF, MIDI IN, PULSE, LINK AP (the FM-1 is the access point), LINK WIFI (a network it joined before) */
+#define SYNC_LINK_AP 6
+#define SYNC_LINK_WIFI 7
+#define SYNC_IS_LINK(s) ((s) == SYNC_LINK_AP || (s) == SYNC_LINK_WIFI)
+static const uint8_t SYNC_ORDER[5] = {0, 3, 1, 6, 7};
+#define SYNC_TOP 4
+#else
 static const uint8_t SYNC_ORDER[5] = {0, 3, 1, 4, 5};
+#define SYNC_TOP (plat_bt_avail() ? 4 : 2)
+#endif
 static inline int sync_pos(int s) { int i; for (i = 0; i < 5; i++) if (SYNC_ORDER[i] == s) return i; return 0; }
 extern sound_t USER[NUSER];
 extern uint8_t user_used[NUSER];
@@ -225,6 +235,24 @@ float seq_step_samples(void);
 void seq_clock_in(uint8_t st, uint32_t at);
 int seq_following(void);
 float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
+#ifdef PL_LINK
+/* Ableton Link (the Link build's platform, firmware/playloop/fm1_radio.c): the session's timeline, its tempo and its
+ * start / stop; pl_seq.c places each step at its sixteenth there (SYNC LINK) */
+int plat_lk_on(void);                    /* Link runs (Wi-Fi up, an address) */
+int plat_lk_peers(void);
+float plat_lk_bpm(void);                 /* the session's tempo, 0 not running */
+void plat_lk_set_bpm(float bpm);
+int plat_lk_playing(void);               /* the session's start / stop */
+void plat_lk_set_playing(int on);
+int plat_lk_bar_at(int now, uint32_t *at);   /* a run's step 0: the next bar line (now: alone, at once); its sample */
+int plat_lk_step_at(uint32_t k, uint32_t *at);   /* step k of the run: its sample */
+void plat_lk_enable(int on, int ap);
+void plat_save_user_later(void);         /* (pl_ui.c) the settings saved once stopped and idle */     /* SYNC LINK: the Wi-Fi (ap: the FM-1 the access point) and Link */
+void plat_lk_caption(char *out, int n);  /* the setup page's line: the network, the session */
+uint32_t plat_lk_state(void);            /* changes when that line would */
+uint8_t *plat_radio_rec(int *n);         /* the Wi-Fi's record, kept with the settings (pl_store.c) */
+int plat_radio_rec_dirty(void);          /* it changed since asked: save the settings */
+#endif
 void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
 #define SEQ_NO_PIT (-128)
 #define PIT_LO (-24)                     /* a step's note, semitones (2.2: up to +39, what its 6 bits hold) */

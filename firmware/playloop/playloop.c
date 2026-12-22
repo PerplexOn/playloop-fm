@@ -3,7 +3,7 @@
  * (felucca-bsp, MPL-2.0); the app (the app directory's .c files) is compiled as units of its own and linked with this.
  * Build options as Felucca's felucca.c. */
 #ifndef PL_VERSION
-#define PL_VERSION "2.5.5"
+#define PL_VERSION "2.6.0"
 #endif
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_970"   /* the package identity the installer sees (== the .fwsc marker): MODEL_NUMBER */
@@ -40,6 +40,9 @@
 #include "fm1_audio.h"
 #include "fm1_adc.h"
 #include "fm1_lcd_hw.h"
+#if PLAYLOOP_LINK
+#define FL_UID 1                     /* the flash's unique ID: the radio's address (fm1_radio.c) */
+#endif
 #include "fm1_flash.h"
 #include "../bsp/chip/libc.c"
 #define UH_BIG __attribute__((section(".pool"), aligned(4)))                        /* usb_host.c: the descriptor buffer (the CPU copies into it, no DMA) */

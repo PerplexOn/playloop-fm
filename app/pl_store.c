@@ -439,6 +439,15 @@ int store_user_encode(uint8_t *buf, int cap)
     w8(&w, 'P'); w8(&w, SET.pat_now);              /* 2.5.4: patterns switch at once */
     w8(&w, 'O'); w8(&w, SET.notes_out);            /* 2.5.4: notes out */
     w8(&w, 'C'); w8(&w, SET.map_ch);               /* 2.6: the MIDI map's channel */
+#ifdef PL_LINK
+    {   /* the Link build: the Wi-Fi's record (its networks, the access point's name and password), last: a firmware
+         * without it stops at the tag */
+        int n, i;
+        const uint8_t *rec = plat_radio_rec(&n);
+        w8(&w, 'W'); w8(&w, 1);
+        for (i = 0; i < n; i++) w8(&w, rec[i]);
+    }
+#endif
     return w.bad ? -1 : w.n;
 }
 
@@ -460,7 +469,11 @@ int store_user_decode(const uint8_t *buf, int len)
     SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
     {   /* (the test builds stored 3 and 4 for the upside-down pulses: now the only kind; 2.0's FOLLOW, BT LEAD,
          * BT FOLLOW are stored as 6..8) */
+#ifdef PL_LINK
+        int sy = pl_clampi(r8(&r), 0, 10);         /* (9, 10: LINK AP, LINK WIFI) */
+#else
         int sy = pl_clampi(r8(&r), 0, 8);
+#endif
         SET.sync = (uint8_t)(sy >= 6 ? sy - 3 : sy == 5 ? 0 : sy > 2 ? sy - 2 : sy);
         if (SET.sync == 2) SET.sync = 1;              /* (PHONES is gone: PULSE is that now) */
     }
@@ -492,6 +505,15 @@ int store_user_decode(const uint8_t *buf, int len)
         else if (tag == 'P') SET.pat_now = (uint8_t)(v != 0);
         else if (tag == 'O') SET.notes_out = (uint8_t)(v > 2 ? 0 : v);
         else if (tag == 'C') SET.map_ch = (uint8_t)(v > 16 ? 0 : v);
+#ifdef PL_LINK
+        else if (tag == 'W' && v == 1) {           /* the Wi-Fi's record (the Link build) */
+            int n, i;
+            uint8_t *rec = plat_radio_rec(&n);
+            if (r.at + n > len) break;
+            for (i = 0; i < n; i++) rec[i] = buf[r.at + i];
+            r.at += n;
+        }
+#endif
         else break;
     }
     return r.bad ? -1 : 0;

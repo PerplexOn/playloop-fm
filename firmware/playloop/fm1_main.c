@@ -22,6 +22,10 @@ static volatile uint32_t audio_halves, audio_late, audio_max_us, audio_last_us, 
 static volatile uint8_t in_audio;
 static volatile uint32_t t5_nested_ticks;
 static uint8_t flash_ok;
+#if PLAYLOOP_LINK
+static volatile uint8_t radio_quiet;        /* the radio calibrates: no render, no flash read (fm1_radio.c) */
+static volatile uint32_t lk_ref_t, lk_ref_s;   /* each half: its start (TIMER4) and the engine's samples then (fm1_radio.c) */
+#endif
 
 /* ------------------------------------------------------------ audio */
 #define HALF_WORDS (HALF_FRAMES * 2u)
@@ -91,8 +95,16 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
     if (p & FM1_AUDIO_HALF) {
         uint32_t half = fm1_audio_free_half(), i, us;
         int32_t *o = &abuf[half * HALF_WORDS];
+#if PLAYLOOP_LINK
+        lk_ref_t = t0;
+        lk_ref_s = eng_now();
+#endif
 #if FELUCCA_UAC
         uac_render_start();
+#endif
+#if PLAYLOOP_LINK
+        if (radio_quiet) for (i = 0; i < HALF_FRAMES; i++) aL[i] = aR[i] = 0.0f;
+        else
 #endif
         pl_app_audio(aL, aR, (int)HALF_FRAMES);
         {   /* sync on: the left channel is only the pulse, sent at full scale (+6 dB over the music) */
@@ -384,12 +396,21 @@ static uint32_t touch_at;
 static int snap_len PL_POOL;
 static uint8_t xfer_wait PL_POOL;                  /* a question about a song from the viewer is up: its kind */                       /* the song for a WAV: its length (fm1_mirror.h) */
 static int32_t touch_up;                       /* their way up since the last frame, in pixels */
+#if PLAYLOOP_LINK
+static uint32_t radio_sysex(const uint8_t *p, uint32_t n, uint8_t *m);   /* (fm1_radio.c) */
+#endif
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {
     const uint8_t *p;
     uint32_t n, i;
     int r;
     if (!ota_frame_get(&p, &n)) return;
+#if PLAYLOOP_LINK
+    {   /* the viewer page's Wi-Fi form (fm1_radio.c) */
+        uint32_t rn = radio_sysex(p, n, mir_msg);
+        if (rn) { ota_frame_done(); (void)mir_put(mir_msg, rn); return; }
+    }
+#endif
     {   /* kits to and from the viewer page */
         uint32_t ki = 0, dn = 0;
         const uint8_t *d = 0;
@@ -976,12 +997,18 @@ static void host_service(uint32_t m)
     }
 }
 
+#if PLAYLOOP_LINK
+const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION " LINK"; }   /* (the viewer page shows its Wi-Fi form) */
+#else
 const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
+#endif
 
 /* MIDI clock out (from the audio interrupt, the only producer of USB MIDI out in device mode): over USB while no
  * grid is hosted, and over the Bluetooth link (the Bluetooth build) */
 #if PLAYLOOP_BLE
 #include "fm1_ble.c"
+#elif PLAYLOOP_LINK
+#include "fm1_radio.c"
 #else
 int plat_bt_avail(void) { return 0; }        /* (the plain build: no Bluetooth) */
 void plat_bt_enable(int on) { (void)on; }
@@ -1077,6 +1104,9 @@ static void pl_fm1_main(void)
         inp.master = (uint16_t)(pot_sm / 16);
     }
     PL_DIAG_MARK(4);
+#if PLAYLOOP_LINK
+    radio_boot();                            /* the flash's ID, the last radio run's note */
+#endif
 #if PLAYLOOP_BLE
     bt_bind();                               /* the radio's trim (a flash scan; the radio stays off) */
 #endif
@@ -1112,6 +1142,9 @@ static void pl_fm1_main(void)
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
         host_service(m);                         /* the Launchpad, when the port hosts it */
+#if PLAYLOOP_LINK
+        radio_service();                         /* the radio's start and its part of the loop (fm1_radio.c) */
+#endif
 #if PLAYLOOP_BLE
         bt_service();                            /* the radio's slice, the link, MIDI clock both ways */
 #endif

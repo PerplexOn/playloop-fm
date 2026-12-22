@@ -1,0 +1,38 @@
+wait 4600
+echo --- SETUP (GLO twice), Sync to LINK AP: K4 +3
+tap GLO
+tap GLO
+turn K4 3
+lk on 128 0
+wait 500
+lk state
+echo --- alone: PLAY starts at once on a bar made there, the song's tempo goes to the session
+tap PLAY
+wait 3000
+lk state
+lk check 0.1
+echo --- a peer changes the tempo to 96
+lk tempo 96
+wait 300
+lk mark
+wait 4000
+lk check 0.1
+lk state
+echo --- stop, a peer joins (at 140, its own timeline), then starts the session
+tap PLAY
+lk state
+lk on 140 1
+wait 1000
+lk play 1
+wait 2500
+lk state
+lk check 0.1
+echo --- the peer stops the session
+lk play 0
+wait 200
+lk state
+echo --- PLAY with a peer: the next bar line
+tap PLAY
+wait 3000
+lk check 0.1
+lk state
