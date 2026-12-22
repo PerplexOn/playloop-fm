@@ -38,7 +38,11 @@ jobs:
       - name: Build the release
         run: |
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
-          ./build.sh --release "${VERSION#v}"
+          V="${VERSION#v}"
+          ./build.sh --release "$V"
+          # the Link build (beta) goes out zipped: the Firmware Hub takes a release's .fwsc, that must be the normal one
+          ./build.sh --link --release "$V"
+          (cd build && zip -q "playloop-link-$V.zip" "playloop-link-$V.fwsc")
           ls -la build
       - uses: actions/attest-build-provenance@v2
         with:
@@ -51,5 +55,5 @@ jobs:
           # the notes: this version's section of CHANGELOG.md, then GitHub's commit list
           awk -v v="## $V" '$0 == v {on = 1; next} on && /^## / {exit} on' CHANGELOG.md > /tmp/notes.md
           if [ -s /tmp/notes.md ]; then NOTES=(--notes-file /tmp/notes.md); else NOTES=(); fi
-          gh release create "v$V" build/playloop-"$V".fwsc --target "$GITHUB_SHA" \
+          gh release create "v$V" build/playloop-"$V".fwsc build/playloop-link-"$V".zip --target "$GITHUB_SHA" \
             --title "PlayLoop FM $V" "${NOTES[@]}" --generate-notes

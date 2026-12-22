@@ -2160,7 +2160,12 @@ static void draw_nav(void)
 void ui_draw(void)
 {
     fx_clocks_run();
-    static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", "Midi In, PO, Volca"};
+#ifdef PL_LINK
+#define SYNC_INFO "Midi In, PO, Link"
+#else
+#define SYNC_INFO "Midi In, PO, Volca"
+#endif
+    static const char *const SETUP_INFO[4] = {"Screen colours", "Stems, grid or drum pads", "Key lights", SYNC_INFO};
     static const char *const MIDI_INFO[4] = {"Drum pads play K S H P", "Each hit over USB", "Remote control", ""};
     char t[24];
     g_noclip();

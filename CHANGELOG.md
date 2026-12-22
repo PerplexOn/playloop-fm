@@ -4,7 +4,8 @@ Newest first.
 
 ## 2.6.0
 
-- **Ableton Link over Wi-Fi (beta):** a build of its own, `playloop-link`. Setup, Sync: LINK AP (the FM-1 opens its
+- **Ableton Link over Wi-Fi (beta):** a build of its own, in `playloop-link-2.6.0.zip` below: unpack it and install
+  the .fwsc inside like any update (songs and settings stay). Setup, Sync: LINK AP (the FM-1 opens its
   own Wi-Fi, name and password on the screen) or LINK WIFI (your network, set up once on the viewer page). Tempo,
   bar and start / stop, both ways. The tape effects and the echo are as long as in the normal build. There
   is no Bluetooth sync in it, and no Link Audio. The normal build is without the radio, as before.
