@@ -4,6 +4,10 @@ Newest first.
 
 ## Next
 
+- **Launchpad and controllers, more hubs:** the sockets behind a hub's second chip work (many hubs are two hub
+  chips in one case; what was plugged in behind the second one was never found). A hub or controller that is slow
+  to answer is asked again with longer pauses. With "nothing on port" Setup now points to a powered OTG adapter
+  (some USB-C hubs keep their data side shut for the FM-1); the manual says what each line means.
 - **Link build, Wi-Fi from a list:** the viewer page's WIFI panel has SCAN and a list of the networks the FM-1
   hears (strongest first, with their signal); Other network... for a hidden one. Asking sets Sync to LINK WIFI.
 - **MIDI map:** what the Launchpad does, from any controller, a DAW or the MIDI IN jack, on a channel of its own

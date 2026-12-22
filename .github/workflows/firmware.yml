@@ -109,6 +109,8 @@ jobs:
           ./sim t_mixload.txt | grep -q "K=60/-2/20/100 S=100/0/0/100 H=100/0/0/0" || { echo "::error::failed: ./sim t_mixload.txt | grep -q \"K=60/-2/20/100 S=100/0/0/100 H=100/0/0/0\""; exit 1; }
           cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -o mirror_test mirror_test.c || { echo "::error::failed: cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -o mirror_test mirror_test.c"; exit 1; }
           ./mirror_test /tmp/m.bin /tmp/f.bin || { echo "::error::failed: ./mirror_test /tmp/m.bin /tmp/f.bin"; exit 1; }
+      - name: USB host driver tests (hubs, controllers)
+        run: sh firmware/bsp/tests/run_usb_host_tests.sh
       - name: Mirror page decoder tests (docs/index.html)
         run: |
           cd tools/mirror && node test.mjs && node test-fast.mjs && node test-cells.mjs

@@ -855,6 +855,8 @@ static void ota_commit(const uint8_t *parm)
 int plat_grid_state(void) { return !host_on ? 0 : usb_host_connected() ? 2 : 1; }
 static uint8_t grid_msg;                     /* the driver's last word: UH_MSG_* */
 static uint8_t mono_k, mono_w;               /* a monome grid on the port (pl_mono.h): 1 FTDI, 2 CDC; 8 / 16 columns, 0 until it answers */
+/* (No data line up: whether the port has 5 V cannot be told. LDO5V_DET, P33 0xA1 bit 5, reads 0 on an FM-1 with a
+ * charger on its port, 2026-12-22.) */
 const char *plat_grid_detail(void)
 {
     if (!host_want) return "off";
@@ -872,10 +874,10 @@ const char *plat_grid_detail(void)
         return b;
     }
     if (grid_msg == UH_MSG_LOW) return "low speed device";
-    if (grid_msg == UH_MSG_NOMIDI) return uh.hub_addr ? "hub, no MIDI dev" : "device, no MIDI";
+    if (grid_msg == UH_MSG_NOMIDI && fm1_usb_line()) return uh.hub[0].addr ? "hub, no MIDI dev" : "device, no MIDI";
     if (grid_msg == UH_MSG_LOST) return "lost, retrying";
     if (!fm1_usb_line()) return "nothing on port";
-    return uh.hub_addr ? "hub, waiting" : "line up, asking";
+    return uh.hub[0].addr ? "hub, waiting" : "line up, asking";
 }
 int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown Novation), 1 Pro MK3, 2 Launchpad X,
                                               * 3 any other MIDI device: a pad controller (M-VAVE SMC-PAD) */
@@ -889,7 +891,9 @@ int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown Novation
 const char *plat_grid_why(void)              /* the failed step, for a report: step, result, class, EP0 size, length */
 {
     static char b[32];
-    if (!host_on || usb_host_connected() || !uh.d_step) return "";
+    if (!host_on || usb_host_connected()) return "";
+    if (!fm1_usb_line()) return "try a powered OTG adapter";
+    if (!uh.d_step) return "";
     g_fmt(b, sizeof b, "step %d r%d c%d m%d l%d", uh.d_step, uh.d_err, uh.d_cls, uh.d_mps0, uh.d_len);
     return b;
 }

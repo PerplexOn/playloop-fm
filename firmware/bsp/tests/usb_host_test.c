@@ -16,7 +16,7 @@
 #pragma GCC diagnostic pop
 
 /* ------------------------------------------------------- the devices --- */
-enum { KBD, HUB, STICK, FTG, CDG, NDEV };   /* (monome) FTDI and CDC grids */
+enum { KBD, HUB, STICK, FTG, CDG, HUB2, HUB3, STICK2, NDEV };   /* (monome) FTDI and CDC grids */
 typedef struct {
     uint8_t addr, cfg, alt, present, in_default;
     uint8_t cls, mps0;
@@ -25,6 +25,7 @@ typedef struct {
     uint8_t ports;                      /* hub: downstream devices by port (1-based), 0 = empty */
     uint8_t port_dev[8], port_pow[8], port_en[8], port_chg[8];
     uint32_t seen_set_cfg, seen_set_if, seen_probe;
+    uint8_t deaf;                       /* answers only after so many resets of its port */
     uint8_t ser;                        /* (monome) a serial grid: its IN / OUT bytes on EP1 */
     uint16_t vid;
 } dev_t_;
@@ -75,6 +76,8 @@ static void devices_init(void)
     dev[KBD] = (dev_t_){.present = 1, .cls = 0, .mps0 = 64, .cfgd = kbd_cfg, .cfglen = kbd_cfg_len};
     dev[HUB] = (dev_t_){.present = 1, .cls = 9, .mps0 = 64, .cfgd = hub_cfg, .cfglen = 25, .ports = 4};
     dev[STICK] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = stick_cfg, .cfglen = 32};
+    dev[HUB2] = dev[HUB3] = dev[HUB];
+    dev[STICK2] = dev[STICK];
     dev[KBD].vid = dev[HUB].vid = dev[STICK].vid = 0x1209;
     {   /* (monome) FT232R: one vendor interface; RP2040: CDC-ACM with an association */
         static const uint8_t ft[] = {9,2,32,0,1,1,0,0x80,45, 9,4,0,0,2,0xFF,0xFF,0xFF,2,
@@ -184,6 +187,7 @@ static int answer(dev_t_ *d, const uint8_t *s)
                 dev[c].addr = 0;
                 dev[c].in_default = 1;
                 dflt = &dev[c];
+                if (dev[c].deaf) { dev[c].deaf--; dflt = 0; }
             }
         }
     } else if (rt == 0x23 && rq == 1 && d->ports) {
@@ -641,12 +645,86 @@ static void test_failed_probe(void)
     host_on(); assert(!enumerate()); uh.msg = 0;
     ep0_timeout = 1;                                  /* configured hub stops answering without line drop */
     for (int k = 0; k < 30; k++) { fm1_ms += 20; usb_host_task(fm1_ms); }
-    assert(!uh.hub_addr && root_resets == 1);
+    assert(!uh.hub[0].addr && root_resets == 1);
     requests = setup_requests;
     idle_hub(600);
     assert(setup_requests == requests);
     usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
     puts("USB host: failed EP0 probe and unresponsive idle hub wait for unplug/replug: OK");
+}
+
+/* Two hub chips in one case: the second on the first's port 4, the keyboard on the second. */
+static void test_two_chip_hub(void)
+{
+    int i, j;
+    connect(HUB);
+    dev[HUB].port_dev[1] = HUB3 + 1;                    /* a second-level hub before it, with a stick: other addresses */
+    dev[HUB3].port_dev[2] = STICK + 1;
+    dev[HUB].port_dev[3] = STICK2 + 1;
+    dev[HUB].port_dev[4] = HUB2 + 1;
+    dev[HUB2].port_dev[2] = KBD + 1;
+    host_on();
+    assert(enumerate() && uh.msg == UH_MSG_MIDI);
+    assert(dev[HUB].addr == 1 && dev[HUB3].addr == 2 && dev[STICK2].addr == 4 && dev[HUB2].addr == 5);
+    assert(dev[STICK].addr == 10 && dev[KBD].addr == 31 && uh.dev == 31 && dev[KBD].cfg == 1);
+    for (i = 0; i < NDEV; i++)
+        for (j = 0; j < i; j++)
+            assert(!dev[i].addr || dev[i].addr != dev[j].addr);
+    push_packet(0x7F3C9009u);
+    poll_n(4);
+    assert(mi_w == mi_r + 1u && midi_in_q[mi_r % MQ] == 0x7F3C9009u);
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+
+    /* the keyboard comes later, on the second hub: its port alone is reset */
+    connect(HUB);
+    dev[HUB].port_dev[1] = dev[HUB].port_dev[3] = 0;
+    dev[HUB].port_dev[4] = HUB2 + 1;
+    host_on();
+    assert(!enumerate() && uh.hub[0].addr == 1 && uh.hub[1].addr == 5 && uh.hub[1].port == 4 && root_resets == 1);
+    j = (int)dev[HUB2].seen_probe;
+    dev[HUB2].port_dev[3] = KBD + 1;
+    dev[HUB2].port_chg[3] = 1;
+    assert(enumerate() && uh.dev == 32 && root_resets == 1 && (int)dev[HUB2].seen_probe == j);
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+
+    /* the second hub is pulled and comes back with the keyboard on it */
+    connect(HUB);
+    dev[HUB].port_dev[1] = dev[HUB].port_dev[3] = 0;
+    dev[HUB].port_dev[4] = HUB2 + 1;
+    host_on();
+    assert(!enumerate() && uh.hub[1].addr == 5);
+    dev[HUB].port_dev[4] = 0;
+    dev[HUB].port_chg[4] = 1;
+    dev[HUB2].addr = 0;
+    enumerate();
+    assert(uh.hub[0].addr == 1 && !uh.hub[1].addr && root_resets == 1);
+    dev[HUB2].port_dev[1] = KBD + 1;
+    dev[HUB].port_dev[4] = HUB2 + 1;
+    dev[HUB].port_chg[4] = 1;
+    assert(enumerate() && uh.dev == 30 && root_resets == 1);
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+    puts("USB host: two hub chips in one case, addresses apart, later plugs, the second hub gone and back: OK");
+}
+
+/* A device behind a hub that answers only after its port's third reset; one that never does. */
+static void test_slow_device(void)
+{
+    connect(HUB);
+    dev[KBD].deaf = 2;
+    host_on();
+    assert(enumerate() && port_resets[3] == 3 && root_resets == 1);
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+    connect(HUB);
+    dev[KBD].deaf = 200;
+    host_on();
+    assert(!enumerate() && port_resets[3] == 3 && root_resets == 1);
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+    puts("USB host: a slow device behind a hub, its port reset up to three times: OK");
 }
 
 static void test_hub_synth_unplug(void)
@@ -898,6 +976,8 @@ int main(void)
     test_idle_hub(1);
     test_failed_probe();
     test_hub_synth_unplug();
+    test_two_chip_hub();
+    test_slow_device();
     test_host_output(0);
     test_host_output(1);
     test_endpoint_selection();
