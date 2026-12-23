@@ -157,6 +157,7 @@
     #manual h3 { font-size: 10.5pt; margin: 8px 0 4px; }
     #manual table { font-size: 9pt; }
     #manual td { padding: 4px 8px 4px 0; }
+    #manual tr { break-inside: avoid; }
     #manual .lead { font-size: 12pt; }
     #manual ol li { padding-bottom: 5px; }
     #manual .cols { grid-template-columns: 1fr 1fr; gap: 4px 26px; }
@@ -415,6 +416,30 @@
           <tr><td><kbd>DRUM</kbd></td><td>A pad controller plays the tracks.</td></tr>
         </table>
         <p>In <kbd>ONLY</kbd> and <kbd>STEMS</kbd>, <kbd>MASTER</kbd> turns only the speaker and headphones: the computer records the full mix whatever the knob says.</p>
+        <h3>Controllers</h3>
+        <p><b>Launchpad</b> Mini MK3, Pro MK3 or X, and <b>monome grid</b> (64 or 128), in <kbd>GRID</kbd>: steps on
+          top, punch-ins below them; track select, mute and the four drum pads (K S over H P, played live, recorded with
+          <kbd>REC</kbd>) beside the steps; the 16 patterns bottom right, in orange against the yellow punch-ins: tap
+          one to play it next (at the bar line, it blinks until then; at once when stopped). Morph in the right column.
+          Hold a track pad and tap a step: the track ends there. Top row: play, REC, the arrows <b>left</b> and
+          <b>right</b> (blue) undo and redo as the FM-1's UNDO, <b>Drums</b> (red) rolls the whole kit wide as holding
+          <kbd>ENV</kbd> on SOUND, <b>Keys</b> (orange) rolls the whole pattern with its kit as holding <kbd>ARP</kbd>
+          on RANDOM. On a monome 128 the right half's first six pads: play, REC, pattern dice, kit dice, undo, redo. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
+          middle pads play K S H P in <kbd>DRUM</kbd>; press both lower corner pads to switch. GRID and DRUM
+          reset at power-on.</p>
+        <p><b>Connecting them.</b> The FM-1 can't power its USB port or negotiate USB-C roles, so some hubs never wake
+          up, even with their own power supply. If Setup says "nothing on port", skip the hub: use a USB-C OTG adapter
+          with a charging input, plug in a charger, and connect the Launchpad with a USB-A cable.</p>
+        <table>
+          <tr><td>OTG adapter</td><td>The simplest way for one controller. It has a USB-C plug, a USB-A socket, and a socket for a charger.</td></tr>
+          <tr><td>With a hub</td><td>Hubs with USB-A sockets probably work better than hubs with only USB-C sockets. The hub needs its own power supply. Even then, some hubs stay off: they wait for power from the computer's cable, and the FM-1 sends none.</td></tr>
+          <tr><td>Hub stays silent</td><td>Put a USB-C power/data splitter between the FM-1 and the hub: power comes from a charger, data from the FM-1. Leave the hub's own charging (PD) socket empty.</td></tr>
+        </table>
+        <p><b>No connection?</b> The line at the bottom of Setup says what the port sees:</p>
+        <table>
+          <tr><td>nothing on port</td><td>No data line reaches the FM-1. Use the OTG adapter without the hub, as above. With a Y cable, the charger's data contacts can also block the line: use another charger or a USB data blocker on the charger's plug.</td></tr>
+          <tr><td>hub, no MIDI dev</td><td>The hub works, but no controller answers on it: try another of its sockets, USB-A first.</td></tr>
+        </table>
       </div>
       <div>
         <h3>Sync</h3>
@@ -425,22 +450,6 @@
           <tr><td><kbd>BT OUT</kbd> <kbd>BT IN</kbd></td><td>Bluetooth build: lead or follow another FM-1.</td></tr>
           <tr><td><kbd>LINK AP</kbd></td><td>Ableton Link (from 2.6.1) over the FM-1's own Wi-Fi. Its name and password show under the knob: join it with the iPad or computer, and the FM-1 is in the Link session (tempo, beat, start and stop).</td></tr>
           <tr><td><kbd>LINK WIFI</kbd></td><td>Ableton Link on your own Wi-Fi. Set it up once on this page: connect, <b>WIFI</b> in the bar, <b>SCAN</b>, pick your network from the list (Other network... for a hidden one), its password, <b>JOIN</b>. The FM-1 keeps it and joins it whenever Sync is LINK WIFI.</td></tr>
-        </table>
-        <h3>Controllers</h3>
-        <p><b>Launchpad</b> Mini MK3, Pro MK3 or X, and <b>monome grid</b> (64 or 128), in <kbd>GRID</kbd>: steps on
-          top, punch-ins below them; track select, mute and the four drum pads (K S over H P, played live, recorded with
-          <kbd>REC</kbd>) beside the steps; the 16 patterns bottom right, in orange against the yellow punch-ins: tap
-          one to play it next (at the bar line, it blinks until then; at once when stopped). Morph in the right column.
-          Hold a track pad and tap a step: the track ends there. Top row: play, REC, the arrows <b>left</b> and
-          <b>right</b> (blue) undo and redo as the FM-1's UNDO, <b>Drums</b> (red) rolls the whole kit wide as holding
-          <kbd>ENV</kbd> on SOUND, <b>Keys</b> (orange) rolls the whole pattern with its kit as holding <kbd>ARP</kbd>
-          on RANDOM. On a monome 128 the right half's first six pads: play, REC, pattern dice, kit dice, undo, redo. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
-          middle pads play K S H P in <kbd>DRUM</kbd>; press both lower corner pads to switch. The FM-1 gives no
-          power: a hub or adapter has to bring it. GRID and DRUM reset at power-on.</p>
-        <p><b>No connection?</b> The line at the bottom of Setup says what the port sees:</p>
-        <table>
-          <tr><td>nothing on port</td><td>No data line reaches the FM-1. Give the hub its power supply first. If the line stays, the hub probably keeps its data side shut: some USB-C hubs expect a computer that asks for its role, which the FM-1 cannot do. Use a powered OTG adapter instead (USB-C plug, USB-A socket, and a socket for a charger), then the controller with a USB-A cable.</td></tr>
-          <tr><td>hub, no MIDI dev</td><td>The hub works, but no controller answers on it: try another of its sockets, USB-A first.</td></tr>
         </table>
         <h3>Notes in</h3>
         <p>A drum pad (Roland SPD, a drum module) on the MIDI IN jack, or a computer over USB, plays K S H P with
