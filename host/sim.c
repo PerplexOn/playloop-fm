@@ -19,7 +19,7 @@
 #define SR 44100
 #define NSEC 24
 static uint8_t flash[NSEC][4096];
-static int palette, invert;
+static uint16_t col_ink, col_paper = 0xFFFF;
 static int erases, rt_writes, play_erases;
 static uint8_t scratch[16384];
 int store_song_encode(uint8_t *buf, int cap);
@@ -52,7 +52,7 @@ int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
 }
 void plat_uboot(void) { printf("[uboot requested]\n"); }
 const char *plat_version(void) { return "PLAYLOOP FM 2.6.1 (SIM)"; }
-void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
+void plat_set_colours(uint16_t i, uint16_t p) { col_ink = i; col_paper = p; }
 void plat_set_leds_level(int lv) { (void)lv; }
 /* the Launchpad (SETUP > USB GRID): connected at once; programmer mode and RGB SysEx land in lp[] (as Tapform FM) */
 static int grid_want, lp_prog_seen, sim_model, sim_cols;
@@ -227,6 +227,7 @@ static void touch(int x, int y)
     uint8_t m[9] = {0x7D, 'F', 'T', 1, 0, (uint8_t)(x & 127), (uint8_t)(x >> 7), (uint8_t)(y & 127), (uint8_t)(y >> 7)};
     if (x < 0) m[3] = 0;
     touch_up += mir_fingers_update(&fingers, m, ui_touch_keys);
+    ui_touch_at(x >= 0, x, y);
 }
 static double audio_acc;
 static float peak;
@@ -303,7 +304,7 @@ static void shot(const char *name)
     char p[512];
     FILE *f;
     int x, y, i;
-    uint16_t ink = PL_PALETTES[palette][invert], paper = PL_PALETTES[palette][!invert];
+    uint16_t ink = col_ink, paper = col_paper;
     snprintf(p, sizeof p, "%s/%s.ppm", outdir, name);
     f = fopen(p, "wb");
     if (!f) { fprintf(stderr, "cannot write %s\n", p); return; }
@@ -312,6 +313,7 @@ static void shot(const char *name)
         for (x = 0; x < 240; x++) {
             int bit = (g_fb[y * GSTRIDE + (x >> 3)] >> (7 - (x & 7))) & 1;
             uint16_t c = bit ? ink : paper;
+            if (pl_wheel) (void)pl_wheel_px(x, y, bit, pl_wheel - 1, &c);
             uint8_t rgb[3] = {(uint8_t)(((c >> 11) & 31) * 255 / 31), (uint8_t)(((c >> 5) & 63) * 255 / 63), (uint8_t)((c & 31) * 255 / 31)};
             fwrite(rgb, 1, 3, f);
         }
@@ -638,6 +640,8 @@ int main(int argc, char **argv)
             for (lb = 0; lb < NBTN; lb++) if (pl_leds[lb] == LED_ON) printf(" %s", BTN[lb]);
             printf("\n");
         }
+        else if (!strcmp(cmd, "colours")) printf("colours pal %d ink %04X paper %04X own %d %d %d / %d %d %d wheel %d\n", SET.palette, col_ink, col_paper,
+            SET.own[0][0], SET.own[0][1], SET.own[0][2], SET.own[1][0], SET.own[1][1], SET.own[1][2], pl_wheel);
         else if (!strcmp(cmd, "held")) printf("held %d\n", tracks_held());   /* the track key held, -1 none */
         else if (!strcmp(cmd, "touchmap")) {   /* the key under each pixel (bit index, -1: none), for a picture of the touch areas */
             int tx, ty; printf("touchmap\n");
@@ -651,7 +655,7 @@ int main(int argc, char **argv)
                    Q.ev_fill, c[0], c[1], c[2], c[3]);
         }
         else if (!strcmp(cmd, "touch")) { if (a[0] == '-' || n < 3) touch(-1, 0); else touch(atoi(a), atoi(b)); }
-        else if (!strcmp(cmd, "pal")) { palette = atoi(a) % PL_NPAL; invert = atoi(b) & 1; }   /* look only (no UI): pal INDEX INVERT */
+        else if (!strcmp(cmd, "pal")) { const uint16_t *p = PL_PALETTES[atoi(a) % PL_NPAL]; col_ink = p[atoi(b) & 1]; col_paper = p[!(atoi(b) & 1)]; }   /* look only (no UI): pal INDEX INVERT */
         else if (!strcmp(cmd, "stems")) { stems_watch = 1; eng_set_stems(atoi(a)); stem_pk[0] = stem_pk[1] = stem_pk[2] = stem_pk[3] = 0; }
         else if (!strcmp(cmd, "stempk")) printf("stems K %.3f S %.3f H %.3f P %.3f\n", (double)stem_pk[0], (double)stem_pk[1], (double)stem_pk[2], (double)stem_pk[3]);
         else if (!strcmp(cmd, "pat")) {           /* the notes of patterns 1 and 2 (K S H P), and what plays */

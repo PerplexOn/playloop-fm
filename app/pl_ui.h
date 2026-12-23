@@ -2,11 +2,12 @@
  * PlayLoop FM: the interface (pl_ui.c input and pages, pl_draw.c pictures). */
 #ifndef PL_UI_H
 #define PL_UI_H
+#include "pl_color.h"
 #include "pl_app.h"
 
 /* pages, in the order OCT- / OCT+ walk them */
 enum { PG_STEP, PG_TRACK, PG_PITCH, PG_GROOVE, PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX, PG_MIX, PG_PATTERN, PG_SONG,
-       PG_LIB, PG_SETUP, PG_LFO, PG_MIDI, NPAGES };   /* (PG_TRACK: the TRACKS overview, HOME again from STEP) */
+       PG_LIB, PG_SETUP, PG_LFO, PG_MIDI, PG_COLOR, NPAGES };   /* (PG_TRACK: the TRACKS overview, HOME again from STEP) */
 
 /* the black keys, left to right: tracks K S H P, sounds 1..4, MUTE, CLEAR, UNDO */
 enum { BK_K, BK_S, BK_H, BK_P, BK_S1, BK_S2, BK_S3, BK_S4, BK_MUTE, BK_CLEAR, BK_UNDO, NBK };
@@ -94,6 +95,7 @@ void ui_spring(float *x, float *v, float target, float omega, float dt);
 void ui_draw(void);
 void ui_leds(void);
 uint32_t ui_touch_keys(int x, int y);       /* the key under a finger on the mirrored screen (bit), or 0 */
+void ui_touch_at(int n, int x, int y);     /* n fingers down, the first at x, y: the colour wheel follows it */
 void ui_touch_bend(int px);                 /* a finger's way up (px): a held punch-in's amount */
 void ui_mark_dirty(void);
 const char *page_name(int p);
@@ -112,7 +114,17 @@ int plat_delete_slot(int slot);
 int plat_slot_info(int slot, int *bpm, int *pats);   /* 1 = the slot holds a song */
 int plat_save_user(void);                /* settings and user sounds */
 const char *plat_version(void);
-void plat_set_palette(int idx, int invert);
+void plat_set_colours(uint16_t ink, uint16_t paper);   /* RGB565 */
+void colours_apply(void);                  /* SET's palette to the screen */
+int own_too_close(void);                   /* the own colours: 1, 2: too close to read, the text is shown black, white */
+int own_sel(void);                         /* the one the COLORS page turns: 0 text, 1 back */
+extern const uint8_t OWN_DEF[2][3];
+int page_cell(int p);
+/* the COLORS page: the wheel left (pl_color.h), the knobs' cards right, the two chips under the wheel */
+#define OWN_CX 146
+#define OWN_CH 46
+#define OWN_CY(r) (18 + (r) * OWN_CH)
+#define OWN_CHIPY 160
 void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash);   /* audio halves late since start; of those after a flash write */
 void plat_set_screen_safe(int safe);    /* 1: the panel at 12 MHz (SAFE), 0: 60 MHz */

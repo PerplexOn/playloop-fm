@@ -53,6 +53,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     SET.leds = 1; SET.sync = 0;
     SET.rnd_style = 0; SET.rnd_density = 4; SET.lib_open = 0; SET.usb_only = 0; SET.screen_safe = 0; SET.notes_ch = 10;
     SET.algo = FX_MORPH;                              /* ALGORITHM: the morph, until FX + ALGORITHM picks an effect */
+    pl_memcpy(SET.own, OWN_DEF, sizeof SET.own);
     song_new();
     PL_DIAG_MARK(6);
     if (!store_boot()) demo_pattern();
@@ -63,7 +64,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     mix_send();
     sync_apply();
     PL_DIAG_MARK(8);
-    plat_set_palette(SET.palette, SET.invert);
+    colours_apply();
     plat_set_leds_level(SET.leds);
     plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only);
     plat_set_screen_safe(SET.screen_safe);

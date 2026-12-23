@@ -33,7 +33,8 @@ void *memmove(void *d, const void *s, unsigned long n)
 
 static uint8_t flash[NSEC][4096];
 static int flash_dirty;
-static int palette, invert, uboot, rt_writes;
+static uint16_t col_ink, col_paper = 0xFFFF;
+static int uboot, rt_writes;
 static pl_input_t in;
 static float out_l[4096], out_r[4096];
 static uint8_t rgba[240 * 240 * 4];
@@ -76,7 +77,7 @@ int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
 }
 void plat_uboot(void) { uboot = 1; }
 const char *plat_version(void) { return "PLAYLOOP FM 2.6.1 (BROWSER)"; }
-void plat_set_palette(int idx, int inv) { palette = idx; invert = inv; }
+void plat_set_colours(uint16_t i, uint16_t p) { col_ink = i; col_paper = p; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
 int plat_out_gain(float g) { (void)g; return 0; }
@@ -132,7 +133,7 @@ EXPORT void emu_audio(int n)
 /* the screen as RGBA with the palette */
 EXPORT uint8_t *emu_screen(void)
 {
-    uint16_t ink = PL_PALETTES[palette][invert ? 1 : 0], paper = PL_PALETTES[palette][invert ? 0 : 1];
+    uint16_t ink = col_ink, paper = col_paper, w;
     int x, y;
     uint8_t c[2][3];
     c[0][0] = (uint8_t)(((paper >> 11) & 31) * 255 / 31); c[0][1] = (uint8_t)(((paper >> 5) & 63) * 255 / 63); c[0][2] = (uint8_t)((paper & 31) * 255 / 31);
@@ -142,6 +143,9 @@ EXPORT uint8_t *emu_screen(void)
             int b = (g_fb[y * GSTRIDE + (x >> 3)] >> (7 - (x & 7))) & 1;
             uint8_t *p = &rgba[(y * 240 + x) * 4];
             p[0] = c[b][0]; p[1] = c[b][1]; p[2] = c[b][2]; p[3] = 255;
+            if (pl_wheel && pl_wheel_px(x, y, b, pl_wheel - 1, &w)) {
+                p[0] = (uint8_t)((w >> 11) * 255 / 31); p[1] = (uint8_t)(((w >> 5) & 63) * 255 / 63); p[2] = (uint8_t)((w & 31) * 255 / 31);
+            }
         }
     return rgba;
 }

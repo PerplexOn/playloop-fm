@@ -448,6 +448,8 @@ int store_user_encode(uint8_t *buf, int cap)
         for (i = 0; i < n; i++) w8(&w, rec[i]);
     }
 #endif
+    w8(&w, 'H'); w8(&w, SET.own[0][0]);            /* 2.6.2: the own colours, after the Wi-Fi's record: 2.6.1 reads that and stops here */
+    for (k = 1; k < 6; k++) w8(&w, SET.own[k / 3][k % 3]);
     return w.bad ? -1 : w.n;
 }
 
@@ -464,7 +466,7 @@ int store_user_decode(const uint8_t *buf, int len)
         int p = r8(&r), inv = r8(&r) & 1;
         if (p & 0x80) p &= 0x7F;
         else { int flip = p < 2; p = OLD[p % 6]; if (flip) inv ^= 1; }
-        SET.palette = (uint8_t)(p % PL_NPAL); SET.invert = (uint8_t)inv;
+        SET.palette = (uint8_t)(p == PL_OWN ? PL_OWN : p % PL_NPAL); SET.invert = (uint8_t)(p == PL_OWN ? 0 : inv);
     }
     SET.leds = (uint8_t)pl_clampi(r8(&r), 0, 2);
     {   /* (the test builds stored 3 and 4 for the upside-down pulses: now the only kind; 2.0's FOLLOW, BT LEAD,
@@ -499,11 +501,17 @@ int store_user_decode(const uint8_t *buf, int len)
     SET.pat_now = 0;
     SET.notes_out = 0;
     SET.map_ch = 0;
+    pl_memcpy(SET.own, OWN_DEF, sizeof SET.own);
     while (!r.bad && r.at + 2 <= len) {             /* tagged bytes after the sounds (2.5.3 on) */
         int tag = buf[r.at++], v = r8(&r);
         if (tag == 'A') SET.algo = (uint8_t)(v % NFX);
         else if (tag == 'P') SET.pat_now = (uint8_t)(v != 0);
         else if (tag == 'O') SET.notes_out = (uint8_t)(v > 2 ? 0 : v);
+        else if (tag == 'H') {
+            if (r.at + 5 > len) break;
+            SET.own[0][0] = (uint8_t)(v % 72);
+            for (k = 1; k < 6; k++) SET.own[k / 3][k % 3] = (uint8_t)pl_clampi(r8(&r), 0, k % 3 ? 20 : 71);
+        }
         else if (tag == 'C') SET.map_ch = (uint8_t)(v > 16 ? 0 : v);
 #ifdef PL_LINK
         else if (tag == 'W' && v == 1) {           /* the Wi-Fi's record (the Link build) */

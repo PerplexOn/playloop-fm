@@ -1,0 +1,3 @@
+flash load colors.bin
+wait 4600
+colours

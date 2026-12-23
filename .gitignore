@@ -8,3 +8,4 @@ host/cmp/bench
 __pycache__/
 host/mirror_test
 host/sim_link
+host/colors.bin

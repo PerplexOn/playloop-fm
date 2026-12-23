@@ -2,6 +2,17 @@
 
 Newest first.
 
+## Next
+
+- **Your own colors:** a page with a color wheel, GLO a fourth time (Mix, Setup, MIDI, Colors). KNOB 1 picks TEXT or
+  BACK, KNOB 2 hue, KNOB 3 strength, KNOB 4 light; the screen changes as you turn. If the two get too close to read,
+  the text is shown black or white. Hold CLEAR: start again. Kept with the settings, OWN in Setup's Colors. On the
+  viewer page the wheel follows a finger.
+- **Fix, BONE looked like NIGHT:** it was NIGHT. The FM-1's screen driver only knew the first six palettes and showed
+  the seventh in black and white; BONE is now what it was meant to be, dark brown on sand.
+- **Setup, Sync:** LINK WIFI sits at the right edge like the other values, and LINK AP no longer touches the line
+  under it.
+
 ## 2.6.1
 
 - **Ableton Link is in the official version:** one file for everybody, `playloop-2.6.1.fwsc`; the separate Link

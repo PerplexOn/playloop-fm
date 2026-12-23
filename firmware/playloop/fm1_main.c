@@ -265,6 +265,7 @@ static uint8_t q_sb;
 
 static int lcd_done(void) { return (FM1_LCD_SPI_CON & 0x8000u) != 0u; }
 
+static uint8_t wheel_lit PL_POOL;            /* pl_wheel of the picture being sent (pl_color.h) */
 static void q_convert(uint32_t k)            /* box k into the free strip */
 {
     uint16_t ink = swap16(pal_ink), paper = swap16(pal_paper), *px = strip[q_sb];
@@ -274,6 +275,12 @@ static void q_convert(uint32_t k)            /* box k into the free strip */
         for (c = q_c0[k]; c <= q_c1[k]; c++) {
             uint8_t v = a[c];
             for (x = 0; x < 8u; x++) *px++ = (v & (0x80u >> x)) ? ink : paper;
+        }
+        if (wheel_lit && y > WHEEL_Y - WHEEL_R && y < WHEEL_Y + WHEEL_R) {   /* the colour wheel's pixels of this row */
+            uint32_t x0 = q_c0[k] * 8u, x1 = q_c1[k] * 8u + 8u;
+            uint16_t col, *row = px - (x1 - x0);
+            for (x = x0; x < x1 && x < WHEEL_X + WHEEL_R; x++)
+                if (pl_wheel_px((int)x, (int)y, (a[x >> 3] >> (7u - (x & 7u))) & 1, wheel_lit - 1, &col)) row[x - x0] = swap16(col);
         }
     }
     q_ready = 1;
@@ -313,6 +320,7 @@ static void lcd_begin(void)                  /* the canvas is a finished frame: 
     uint32_t band;
     lcd_drain();
     q_n = q_at = q_ready = 0;
+    if (wheel_lit != pl_wheel) { wheel_lit = pl_wheel; lcd_full = 1; }
     for (band = 0; band < GH / BAND; band++) {
         uint32_t y0 = band * BAND, y, c0 = GSTRIDE, c1 = 0, c;
         for (y = y0; y < y0 + BAND; y++) {
@@ -350,11 +358,11 @@ void plat_set_screen_safe(int safe)
     lcd_full = 1;
 }
 
-void plat_set_palette(int idx, int invert)
-{
-    idx = idx < 0 || idx > 5 ? 0 : idx;
-    pal_ink = PL_PALETTES[idx][invert ? 1 : 0];
-    pal_paper = PL_PALETTES[idx][invert ? 0 : 1];
+void plat_set_colours(uint16_t ink, uint16_t paper)
+{   /* (2.6.2: the colours, no index: a limit here had shown the seventh palette, BONE, as NIGHT) */
+    if (ink == pal_ink && paper == pal_paper) return;
+    pal_ink = ink;
+    pal_paper = paper;
     lcd_full = 1;
 }
 
@@ -376,6 +384,7 @@ static uint8_t mir_on;
 static uint8_t mir_fast;                     /* the viewer asked for the fast format */
 static uint8_t mir_open;                     /* fast: rows sent since the last mark */
 static uint16_t mir_ink = 1u, mir_paper = 1u;   /* fast: the colours the viewer has (1, 1: none yet) */
+static uint8_t mir_wheel PL_POOL;            /* fast: the colour wheel the viewer shows (wheel_lit; 255: not told yet) */
 static uint8_t mir_s0[GH], mir_s1[GH];       /* fast: the picture on its way, per row the bytes c0..c1 (c0 255: none) */
 static uint8_t mir_sending;                  /* fast: rows of it are left to send */
 static uint32_t mir_seen, mir_next;
@@ -493,6 +502,7 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     if (r == MIR_TOUCH) {                        /* the viewer's fingers: input_read presses the keys under them */
         if (m - touch_at >= MIR_TOUCH_HOLD_MS) fingers.n = 0;      /* (stale: all new) */
         touch_up += mir_fingers_update(&fingers, p, ui_touch_keys);
+        ui_touch_at(p[3], p[5] | p[6] << 7, p[7] | p[8] << 7);   /* (none down: p[3] is 0) */
         touch_at = m;
         ota_frame_done();
         return;
@@ -501,7 +511,7 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
     if (r == MIR_FAST || r == MIR_FAST_ALL) {
         if (!mir_on || !mir_fast) r = MIR_FAST_ALL;
         if (r == MIR_FAST_ALL) {                 /* (a new viewer: the colours too, and a picture from scratch) */
-            mir_ink = mir_paper = 1u;
+            mir_ink = mir_paper = 1u; mir_wheel = 0xFFu;
             mir_sending = 0;
             for (i = 0; i < GH; i++) { mir_s0[i] = 0xFFu; mir_s1[i] = 0u; }
         }
@@ -537,13 +547,18 @@ static void mir_fast_pump(void)
             if (mir_c0[y] != 0xFFu) mir_sending = 1;
             mir_c0[y] = 0xFFu; mir_c1[y] = 0u;   /* (what changes while it goes is the next picture's) */
         }
-        if (mir_ink != pal_ink || mir_paper != pal_paper) mir_sending = 1;
+        if (mir_ink != pal_ink || mir_paper != pal_paper || mir_wheel != wheel_lit) mir_sending = 1;
         if (!mir_sending) return;
     }
     if (mir_ink != pal_ink || mir_paper != pal_paper) {
         if (!mir_put(mir_msg, mir_fast_colours(mir_msg, pal_ink, pal_paper))) return;
         mir_ink = pal_ink;
         mir_paper = pal_paper;
+        mir_open = 1;
+    }
+    if (mir_wheel != wheel_lit) {
+        if (!mir_put(mir_msg, mir_fast_wheel(mir_msg, wheel_lit))) return;
+        mir_wheel = wheel_lit;
         mir_open = 1;
     }
     for (y = 0; mir_sending && y < GH;) {
@@ -570,7 +585,7 @@ static void mir_pump(uint32_t m)             /* a few changed rows per pass */
     if (!mir_on) return;
     if (!usb.config || m - mir_seen > MIR_HOLD_MS) {
         mir_on = 0;
-        mir_ink = mir_paper = 1u;            /* the next viewer is sent the colours */
+        mir_ink = mir_paper = 1u; mir_wheel = 0xFFu;            /* the next viewer is sent the colours */
         return;
     }
     if (mir_fast) { mir_fast_pump(); return; }
@@ -853,6 +868,7 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 }
 static void ota_show(uint32_t step, int32_t code)   /* the steps as a bar; a failure: the whole bar inverted */
 {
+    pl_wheel = 0;
     g_clear(C_INK);
     g_caps("UPDATE", 72, 92, 4, C_PAPER);
     g_rect(20, 130, 200, 16, C_PAPER);

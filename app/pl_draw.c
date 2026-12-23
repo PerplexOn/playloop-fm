@@ -28,6 +28,7 @@ static int shown_bpm(void) { float b = seq_ext_bpm(); return b > 0.0f ? (int)(b 
 static const char TRK[4] = {'K', 'S', 'H', 'P'};
 static const char *const NOTE_NAMES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const PALETTE_SHORT[PL_NPAL] = {"NIGHT", "AMBER", "TEAL", "BLUE", "LILAC", "FLAME", "BONE"};
+uint8_t pl_wheel;                                /* (pl_color.h) */
 
 static void upcase(char *s) { for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s = (char)(*s - 32); }
 
@@ -79,7 +80,7 @@ static void draw_header_h(int hh)
     char b[16];
     int x, ty = (hh - 10) / 2;
     static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID};
+                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID, IC_COL};
     g_fill(0, 0, GW, hh, C_INK);
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", lab_colname(Q.cur, CH[Q.cur].last.snd & 3, U.sub));
@@ -527,8 +528,8 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         /* COLORS: the palettes, each plain then inverted (the screen shows which); USB: BOTH plays on the
          * device and over USB, ONLY silences the device while a computer records, STEMS gives the computer 6
          * channels (K S H P, the master L R; the FM-1 shows up anew) */
-        slot_label(&k[0], "Colors"); pl_strncpy(k[0].value, PALETTE_SHORT[SET.palette % PL_NPAL], 20);
-        k[0].frac = (SET.palette * 2 + SET.invert) / (float)(PL_NPAL * 2 - 1);
+        slot_label(&k[0], "Colors"); pl_strncpy(k[0].value, SET.palette == PL_OWN ? "OWN" : PALETTE_SHORT[SET.palette % PL_NPAL], 20);
+        k[0].frac = (SET.palette * 2 + SET.invert) / (float)(PL_NPAL * 2);
         slot_label(&k[1], "USB out");
         pl_strncpy(k[1].value, SET.usb_only == 4 ? "DRUM" : SET.usb_only == 3 ? "GRID" : SET.usb_only == 2 ? "STEMS" : SET.usb_only ? "ONLY" : "BOTH", 20);
         k[1].frac = SET.usb_only / 4.0f;
@@ -577,6 +578,14 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
             g_fmt(k[3].value, 20, "%c%d", TRK[(notes_last[2] - 1) / 4], (notes_last[2] - 1) % 4 + 1);
             g_fmt(cap, capn, "Note %d, velocity %d", notes_last[0], notes_last[1]);
         } else { pl_strncpy(k[3].value, "-", 20); pl_strncpy(cap, "No note yet", (size_t)capn); }
+        break;
+    }
+    case PG_COLOR: {
+        const uint8_t *o = SET.own[own_sel()];
+        slot_label(&k[0], "Color"); pl_strncpy(k[0].value, own_sel() ? "BACK" : "TEXT", 20); k[0].frac = own_sel() ? 1.0f : 0.0f;
+        slot_label(&k[1], "Hue"); g_itoa(o[0] * 5, k[1].value); k[1].frac = o[0] / 71.0f;
+        slot_label(&k[2], "Strength"); g_fmt(k[2].value, 20, "%d%%", o[1] * 5); k[2].frac = o[1] / 20.0f;
+        slot_label(&k[3], "Light"); g_fmt(k[3].value, 20, "%d%%", o[2] * 5); k[3].frac = o[2] / 20.0f;
         break;
     }
     }
@@ -877,7 +886,7 @@ static void draw_help(void)
         {"KNOB 1-4: values of the page", "SELECT: tempo (HOME held: page)", "ALGORITHM: morph all sounds", "PRESETS: browse the sound",
          "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
         {"HOME steps, again: tracks", "SEL pitch, held: keys", "ENV sound, again: dice", "EDIT synth   ARP random",
-         "FX punch-in   GLO mix, setup, MIDI", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
+         "FX punch-in   GLO mix, setup, MIDI, colors", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC: K S H P drum, C held erase", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
          "Library: hold a key to load", "SAVE twice: save the song", "K S H P held + ARP: humanize"},
         {"PlayLoop by Perplex On", "On the Felucca base (Hugelton)", "Font: Roobert by Panic, CC BY 4.0",
@@ -933,7 +942,7 @@ static void draw_help(void)
 
 
 static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID};
+                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID, IC_COL};
 
 static int g_cw = 44;
 
@@ -979,7 +988,7 @@ uint32_t ui_touch_keys(int x, int y)
         r = (y - GY + GP / 2) / (CHT + GP); if (r > 3) r = 3;
         return 1u << BLACK_KEY[BK_K + r];
     }
-    if (!U.nav && (U.page == PG_SETUP || U.page == PG_MIDI || U.page == PG_SYNTH)) return 0;   /* (knobs only) */
+    if (!U.nav && (U.page == PG_SETUP || U.page == PG_MIDI || U.page == PG_COLOR || U.page == PG_SYNTH)) return 0;   /* (knobs only) */
     if (U.page == PG_LFO && !U.nav) {                  /* LFO (2.5): the rows are keys 1-4, the tabs K S H P */
         if (x >= RAIL_X - GP / 2) {                    /* (ALL: the tab shown tapped again, as on the device) */
             int t = (y - GY + 2) / (33 + 4);
@@ -1000,7 +1009,7 @@ uint32_t ui_touch_keys(int x, int y)
 static void cell_xy(int s, int *x, int *y) { *x = GX + (s % 4) * (CW + GP); *y = GY + (s / 4) * (CHT + GP); }
 static int row_y(int r) { return GY + r * (CHT + GP); }
 
-/* pages that share a button: one pip each, the one you are on filled (LFO, SEQ: two; GLO: three; EDIT: the five
+/* pages that share a button: one pip each, the one you are on filled (LFO, SEQ: two; GLO: four; EDIT: the five
  * synth rows). They sit in the middle of the room between the title and the marks on the right (die, LFO,
  * pattern, tempo, transport), so the marks never run into them. The left edge of that room is the longest title
  * of the pages on this button: switching between them, the pips stay put. A mark coming or going: they glide
@@ -1009,9 +1018,10 @@ static int pip_count(int p, int *at)
 {
     switch (p) {
     case PG_STEP: case PG_PATTERN: case PG_GROOVE: *at = 0; return 2;
-    case PG_MIX: *at = 0; return 3;
-    case PG_SETUP: *at = 1; return 3;
-    case PG_MIDI: *at = 2; return 3;
+    case PG_MIX: *at = 0; return 4;
+    case PG_SETUP: *at = 1; return 4;
+    case PG_MIDI: *at = 2; return 4;
+    case PG_COLOR: *at = 3; return 4;
     case PG_TRACK: case PG_SONG: case PG_LFO: *at = 1; return 2;
     case PG_SYNTH: *at = U.sub; return 5;
     default: *at = 0; return 0;
@@ -1719,7 +1729,11 @@ static void draw_knob_rows(const char *const info[4], int meters)
         g_notch(x, y, w, 8, C_INK);
         g_caps(lab, x + 6, y + 5, 2, C_INK);
         if (info) g_text(r == 3 && ((U.page == PG_SETUP && SET.sync >= 3) || U.page == PG_MIDI) ? cap : info[r], x + 6, y + 17, C_INK);   /* (the clock's state; the last note) */
-        fit_value(k[r].value, x + w - 6 - (g_caps_w(k[r].value, 3) <= 90 ? g_caps_w(k[r].value, 3) : 90), y + 5, y + 3, 90, 3, C_INK);
+        {   /* the value on the right; where it would touch the line under it (Link's state), or is too long: smaller */
+            const char *in = info ? (r == 3 && ((U.page == PG_SETUP && SET.sync >= 3) || U.page == PG_MIDI) ? cap : info[r]) : "";
+            int sc = g_caps_w(k[r].value, 3) > 90 || g_caps_w(k[r].value, 3) + g_text_w(in) > w - 14 ? 2 : 3;
+            g_caps_r(k[r].value, x + w - 6, y + 5, sc, C_INK);
+        }
         g_fill(x + 4, y + h - 5, w - 8, 1, C_INK);    /* the setting, as a bar along the bottom */
         if (k[r].bi) {                                 /* (pan: from the middle) */
             int mid = x + w / 2;
@@ -1739,6 +1753,53 @@ static void draw_knob_rows(const char *const info[4], int meters)
             if (pk > 2) g_fill(x + 4 + pk - 2, y + h - 11, 2, 3, C_INK);
         }
     }
+}
+
+/* ---- COLORS (2.6.2): the wheel (its colours come in where the canvas becomes colours, pl_color.h), a mark for each
+ * of the two, the chips that name the marks, and a card per knob */
+static void own_mark(int i, int x, int y, int c)          /* the text's: a dot; the back's: a ring */
+{
+    if (i) { g_circle(x, y, 6, c); g_circle(x, y, 5, c); }
+    else g_disc(x, y, 4, c);
+}
+static void draw_colours(void)
+{
+    static const char *const NAME[2] = {"TEXT", "BACK"};
+    kslot_t k[4];
+    char cap[48], lab[20];
+    const char *hint;
+    int i, sel = own_sel(), l = SET.own[sel][2];
+    if (l < 12) l = 12;                                /* (a dark wheel would hide its hues: the screen shows the real colour) */
+    knob_slots(k, cap, sizeof cap, &hint);
+    g_disc(WHEEL_X, WHEEL_Y, WHEEL_R + 2, C_INK);      /* its rim; the wheel itself: paper, for the colours to come in */
+    for (i = 1 - WHEEL_R; i < WHEEL_R; i++) {
+        int w = 0;
+        while ((w + 1) * (w + 1) + i * i < WHEEL_R * WHEEL_R) w++;
+        g_fill(WHEEL_X - w, WHEEL_Y + i, 2 * w + 1, 1, C_PAPER);
+    }
+    for (i = 0; i < 2; i++) {
+        const uint8_t *o = SET.own[i];
+        float a = (float)o[0] * (6.2831853f / 72.0f), q = (float)(o[1] * (WHEEL_R - 6)) / 20.0f;
+        int x = WHEEL_X + (int)(pl_sinf(a) * q + 100.5f) - 100, y = WHEEL_Y - ((int)(pl_cosf(a) * q + 100.5f) - 100);
+        own_mark(i, x, y, C_INK);
+        x = 6 + i * 69;                                /* the chip */
+        if (i == sel) g_fill(x, OWN_CHIPY, 64, 38, C_INK); else g_rect(x, OWN_CHIPY, 64, 38, C_INK);
+        g_notch(x, OWN_CHIPY, 64, 8, C_INK);
+        own_mark(i, x + 13, OWN_CHIPY + 19, i == sel ? C_PAPER : C_INK);
+        g_caps(NAME[i], x + 25, OWN_CHIPY + 14, 2, i == sel ? C_PAPER : C_INK);
+    }
+    for (i = 0; i < 4; i++) {
+        int x = OWN_CX, y = OWN_CY(i), w = GW - 4 - OWN_CX, h = OWN_CH - 4, bw = (int)(pl_clampf(k[i].frac, 0, 1) * (w - 8) + 0.5f);
+        g_rect(x, y, w, h, C_INK);
+        g_notch(x, y, w, 8, C_INK);
+        pl_strncpy(lab, k[i].label, sizeof lab);
+        upcase(lab);
+        g_caps(lab, x + 5, y + 5, 2, C_INK);
+        g_caps_r(k[i].value, x + w - 5, y + 18, 3, C_INK);
+        g_fill(x + 4, y + h - 4, w - 8, 1, C_INK);
+        if (bw > 0) g_fill(x + 4, y + h - 6, bw, 4, C_INK);
+    }
+    pl_wheel = (uint8_t)(l + 1);
 }
 
 /* ---- SYNTH: the sound as a picture (two rows), the wave and the filter, then the column's four knobs */
@@ -1960,7 +2021,7 @@ static void draw_knob_legend(int y)
     }
 }
 
-static int nav_slot_of(int p) { int i; if (p == PG_MIDI) p = PG_SETUP; for (i = 0; i < 16; i++) if (NAV_SLOT[i] == p) return i; return 15; }
+static int nav_slot_of(int p) { int i; p = page_cell(p); for (i = 0; i < 16; i++) if (NAV_SLOT[i] == p) return i; return 15; }
 
 static void draw_band_content(int kind, int y)
 {
@@ -2100,6 +2161,10 @@ static void draw_band_content(int kind, int y)
             else pl_strncpy(b, "In: MIDI IN jack or USB", sizeof b);
             g_text(b, BAND_X, y + 2, C_INK);
             g_text(same ? "the map wins, no notes in" : "Out: USB", BAND_X, y + 18, C_INK);
+        } else if (U.page == PG_COLOR) {               /* COLORS at rest */
+            g_text(SET.palette != PL_OWN ? "Turn a knob: your colors" : own_too_close() ? (own_too_close() == 2 ? "Too close: text is white" : "Too close: text is black")
+                   : "Your own two colors", BAND_X, y + 2, C_INK);
+            g_text("hold CLEAR: start again", BAND_X, y + 18, C_INK);
         } else draw_keymap(y);                         /* at rest: the keyboard and what its keys do */
     }
 }
@@ -2132,11 +2197,11 @@ static void draw_band(int kind)
 static void draw_nav(void)
 {
     static const char *const SHORT[NPAGES] = {"STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "FX",
-                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP", "LFO", "MIDI"};
+                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP", "LFO", "MIDI", "COLORS"};
     char b[12];
     int i;
     for (i = 0; i < 16; i++) {
-        int x, y, p = NAV_SLOT[i], here = p == (U.page == PG_MIDI ? PG_SETUP : U.page), fg = here ? C_PAPER : C_INK;
+        int x, y, p = NAV_SLOT[i], here = p == page_cell(U.page), fg = here ? C_PAPER : C_INK;
         cell_xy(i, &x, &y);
         if (p == NAV_EMPTY) continue;
         if (here) g_fill(x, y, CW, CHT, C_INK); else g_rect(x, y, CW, CHT, C_INK);
@@ -2169,6 +2234,7 @@ void ui_draw(void)
     static const char *const MIDI_INFO[4] = {"Drum pads play K S H P", "Each hit over USB", "Remote control", ""};
     char t[24];
     g_noclip();
+    pl_wheel = 0;
     if (U.help) { draw_help(); return; }
     g_clear(C_PAPER);
     zone_on = 1;
@@ -2198,6 +2264,7 @@ void ui_draw(void)
     }
     case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
     case PG_MIDI: draw_knob_rows(MIDI_INFO, 0); break;
+    case PG_COLOR: draw_colours(); break;
     case PG_LFO: draw_lfo(); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;
@@ -2207,6 +2274,7 @@ void ui_draw(void)
     if (rail_page()) draw_rail();
     draw_band(band_kind());
     draw_corner();
-    {   int i, any = 0; for (i = 0; i < NFX; i++) any |= Q.fx_live[i]; if (any) draw_fx_layer(); }
+    {   int i, any = 0; for (i = 0; i < NFX; i++) any |= Q.fx_live[i]; if (any) { draw_fx_layer(); pl_wheel = 0; } }
     draw_overlay();
+    if (hdr_kind() || U.overlay == OV_ASK || U.hold_kind == 1) pl_wheel = 0;   /* (something lies over it) */
 }

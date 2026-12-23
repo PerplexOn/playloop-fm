@@ -147,9 +147,11 @@ typedef struct {                         /* a channel's runtime */
 } chan_t;
 
 #define PL_NPAL 7                        /* colour palettes, each plain and inverted (pl_platform.h has the colours) */
+#define PL_OWN PL_NPAL                   /* SET.palette: the player's own two colours (2.6.2), not inverted */
 
 typedef struct {                         /* settings (saved with the user sounds) */
     uint8_t palette, invert, leds, sync, swing_view, rnd_style, rnd_density, lib_open;
+    uint8_t own[2][3];                   /* the own colours, text and back: hue 0..71, saturation 0..20, light 0..20 */
     uint8_t screen_safe;                 /* 1: the panel at 12 MHz (C held at power-on toggles it) */
     uint8_t usb_only;                    /* 1: the device's own output is silent while a computer records over USB */
     uint8_t map_ch;                      /* the MIDI map's channel (2.6): 0 off, 1..16 */

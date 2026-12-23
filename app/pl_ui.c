@@ -9,6 +9,7 @@
  *   SELECT            tempo         ALGORITHM   morph (the crank)      PRESETS   the sound
  *   OCT- / OCT+       previous / next page; both together: help; both held 5 s: update mode */
 #include "pl_ui.h"
+#include "pl_platform.h"
 #include "pl_gfx.h"
 #include "pl_port.h"
 
@@ -47,7 +48,8 @@ static uint32_t undo_at;
 
 static const char *const PAGE_NAMES[NPAGES] = {
     "STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
-    "LIBRARY", "SETUP", "LFO", "MIDI"};
+    "LIBRARY", "SETUP", "LFO", "MIDI", "COLORS"};
+int page_cell(int p) { return p == PG_MIDI || p == PG_COLOR ? PG_SETUP : p; }   /* its cell in the page map */
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 
 /* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
@@ -71,7 +73,7 @@ const char *nav_info(int slot)
     case PG_FX: return "Hold effects, record";
     case PG_MIX: return "Level, comp, drive, verb; hold K S H P: the track";
     case NAV_TEMPO: return "Tempo and swing";
-    case PG_SETUP: return "Colours, USB, sync, MIDI";
+    case PG_SETUP: return "Colors, USB, sync, MIDI";
     case NAV_HELP: return "How it all works";
     case PG_PATTERN: return "16 patterns, copy";
     case PG_SONG: return "Chain patterns";
@@ -98,6 +100,7 @@ const char *page_button(int p, int *twice)
     case PG_MIX: *twice = 2; return "GLO";
     case PG_SETUP: *twice = 2; return "GLO";
     case PG_MIDI: *twice = 2; return "GLO";
+    case PG_COLOR: *twice = 2; return "GLO";
     case PG_PATTERN: *twice = 2; return "SEQ";
     case PG_SONG: *twice = 2; return "SEQ";
     case PG_LIB: *twice = 1; return "SAVE";
@@ -114,7 +117,8 @@ const char *page_again(int p)
     case PG_RANDOM: return "ARP again: roll";
     case PG_MIX: return "GLO again: Setup";
     case PG_SETUP: return "GLO again: MIDI";
-    case PG_MIDI: return "GLO again: Mix";
+    case PG_MIDI: return "GLO again: Colors";
+    case PG_COLOR: return "GLO again: Mix";
     case PG_PATTERN: return "SEQ again: Song";
     case PG_SONG: return "SEQ again: Patterns, hold: fill";
     case PG_LIB: return "SAVE again: save";
@@ -175,7 +179,7 @@ void ui_mark_dirty(void)
 static int is_step_page(int p)
 {
     return p == PG_STEP || p == PG_PITCH || p == PG_GROOVE || p == PG_TRACK || p == PG_SOUND || p == PG_SYNTH || p == PG_RANDOM ||
-           p == PG_MIX || p == PG_SETUP || p == PG_MIDI;
+           p == PG_MIX || p == PG_SETUP || p == PG_MIDI || p == PG_COLOR;
 }
 
 void ui_init(void)
@@ -301,6 +305,72 @@ void ui_touch_bend(int px)
     if (!fx_any_live() || Q.focus_fx < 0) return;
     fx_bend(Q.focus_fx, (float)px / 120.0f);
     ui_mark_dirty();
+}
+
+/* ---- the colours (2.6.2: the player's own two beside the palettes) */
+const uint8_t OWN_DEF[2][3] = {{54, 16, 5}, {28, 9, 19}};        /* deep violet on mint */
+static uint8_t own_i PL_POOL;            /* what the COLORS page turns: 0 the text, 1 the back */
+static uint8_t own_grab PL_POOL;         /* the viewer's finger: 1 on the wheel, 2..4 on a knob's card, 5 elsewhere, 0 none */
+int own_sel(void) { return own_i; }
+
+static uint16_t own565(int i) { const uint8_t *o = SET.own[i]; return pl_hsv565((float)o[0] / 12.0f, (float)o[1] * 0.05f, (float)o[2] * 0.05f); }
+static float lum565(uint16_t c)          /* how bright a colour looks, 0..1 (WCAG's weights, a square for its curve) */
+{
+    float r = (float)(c >> 11) / 31.0f, g = (float)((c >> 5) & 63) / 63.0f, b = (float)(c & 31) / 31.0f;
+    return 0.2126f * r * r + 0.7152f * g * g + 0.0722f * b * b;
+}
+static int own_pair(uint16_t *ink, uint16_t *paper)
+{
+    float a, b, k;
+    *ink = own565(0); *paper = own565(1);
+    a = lum565(*ink); b = lum565(*paper);
+    k = a > b ? (a + 0.05f) / (b + 0.05f) : (b + 0.05f) / (a + 0.05f);
+    if (k >= 2.5f) return 0;
+    *ink = b > 0.18f ? 0x0000u : 0xFFFFu;   /* too close to read (nobody could turn it back): black or white instead */
+    return *ink ? 2 : 1;
+}
+int own_too_close(void) { uint16_t a, b; return own_pair(&a, &b); }
+void colours_apply(void)
+{
+    uint16_t ink, paper;
+    if (SET.palette == PL_OWN) (void)own_pair(&ink, &paper);
+    else {
+        const uint16_t *p = PL_PALETTES[SET.palette % PL_NPAL];
+        ink = p[SET.invert ? 1 : 0]; paper = p[SET.invert ? 0 : 1];
+    }
+    plat_set_colours(ink, paper);
+}
+static void own_changed(void)
+{
+    SET.palette = PL_OWN; SET.invert = 0;
+    colours_apply();
+    set_unsaved = 1;
+    U.full_redraw = 1;
+}
+/* the viewer's finger on the COLORS page: the wheel (hue and saturation, it follows), the two chips under it, the
+ * knobs' cards (a slide sets the value) */
+void ui_touch_at(int n, int x, int y)
+{
+    int dx = x - WHEEL_X, dy = y - WHEEL_Y, d2 = dx * dx + dy * dy, i;
+    uint8_t *o = SET.own[own_i];
+    if (!n || U.page != PG_COLOR || U.nav || U.help) { own_grab = 0; return; }
+    if (!own_grab) {
+        own_grab = 5;
+        if (d2 < WHEEL_R * WHEEL_R) own_grab = 1;
+        else if (x >= OWN_CX && y >= OWN_CY(0) && y < OWN_CY(4)) {
+            own_grab = (uint8_t)(1 + (y - OWN_CY(0)) / OWN_CH);
+            if (own_grab == 1) { own_grab = 5; own_i ^= 1; own_changed(); return; }
+        } else if (y >= OWN_CHIPY && y < OWN_CHIPY + 40 && x < OWN_CX) { own_i = x >= WHEEL_X; own_changed(); return; }
+    }
+    if (own_grab == 1) {
+        i = (int)(pl_wheel_len(dx, dy) * 20.0f / (float)(WHEEL_R - 6) + 0.5f);
+        if (i > 0) o[0] = (uint8_t)((int)(pl_wheel_hue(dx, dy) * 12.0f + 0.5f) % 72);
+        o[1] = (uint8_t)pl_clampi(i, 0, 20);
+    } else if (own_grab >= 2 && own_grab <= 4) {
+        int top = own_grab == 2 ? 71 : 20;
+        o[own_grab - 2] = (uint8_t)pl_clampi(((x - OWN_CX - 4) * top + 41) / 82, 0, top);
+    } else return;
+    own_changed();
 }
 
 static void knob(int k, int d)
@@ -437,9 +507,9 @@ static void knob(int k, int d)
         break;
     case PG_SETUP:
         if (k == 0) {                    /* the palettes, each plain and inverted: twice as many looks */
-            int c = (SET.palette * 2 + SET.invert + (d > 0 ? 1 : PL_NPAL * 2 - 1)) % (PL_NPAL * 2);
+            int c = (SET.palette * 2 + SET.invert + (d > 0 ? 1 : PL_NPAL * 2)) % (PL_NPAL * 2 + 1);   /* (the last: OWN) */
             SET.palette = (uint8_t)(c / 2); SET.invert = (uint8_t)(c & 1);
-            plat_set_palette(SET.palette, SET.invert);
+            colours_apply();
         }
         else if (k == 1) { SET.usb_only = (uint8_t)pl_clampi(SET.usb_only + d, 0, 4); plat_set_usb_only(SET.usb_only > 3 ? 3 : SET.usb_only); }
         else if (k == 2) { SET.leds = (uint8_t)pl_clampi(SET.leds + d, 0, 2); plat_set_leds_level(SET.leds); }
@@ -455,6 +525,14 @@ static void knob(int k, int d)
         set_unsaved = 1;
         U.full_redraw = 1;
         break;
+    case PG_COLOR: {                     /* the own colours: text or back, then its hue, saturation, light */
+        uint8_t *o = SET.own[own_i];
+        if (k == 0) own_i = d > 0;
+        else if (k == 1) o[0] = (uint8_t)((o[0] + d % 72 + 72) % 72);
+        else o[k - 1] = (uint8_t)pl_clampi(o[k - 1] + d, 0, 20);
+        own_changed();
+        break;
+    }
     default:
         break;
     }
@@ -681,6 +759,11 @@ static void clear_action(void)                    /* CLEAR held: what it clears 
         toast(msg);
         break;
     }
+    case PG_COLOR:                                    /* the own colours as they came (the song is not touched) */
+        pl_memcpy(SET.own, OWN_DEF, sizeof SET.own);
+        own_changed();
+        toast("colours reset");
+        return;
     case PG_SOUND: case PG_SYNTH:
         undo_touch(U_SOUND, Q.cur, snd_cur());
         KIT(Q.cur, snd_cur()) = lab_factory(lab_first(Q.cur) + snd_cur());
@@ -1308,7 +1391,7 @@ static void button_down(int b)
         if (U.page == PG_SYNTH) { U.sub = (U.sub + 1) % 5; U.full_redraw = 1; }
         else go_page(PG_SYNTH);
         break;
-    case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : U.page == PG_SETUP ? PG_MIDI : PG_MIX); break;
+    case B_GLO: go_page(U.page == PG_MIX ? PG_SETUP : U.page == PG_SETUP ? PG_MIDI : U.page == PG_MIDI ? PG_COLOR : PG_MIX); break;
     case B_SEQ: if (U.page != PG_SONG) { go_page(U.page == PG_PATTERN ? PG_SONG : PG_PATTERN); btn_used[B_SEQ] = 1; } break;   /* (on SONG: on release, a hold fills) */
     case B_SAVE: break;                           /* (on release: a hold keeps the evolve variation) */
     case B_ARP: {
@@ -1517,7 +1600,7 @@ void ui_xfer_done(void)
     xf_armed = 0;
     if (xf_last && plat_load_slot(xf_last) == 0) { store_autosave_is(xf_last); xf_loaded(xf_last); }
     else { song_new(); xf_loaded(0); }
-    plat_set_palette(SET.palette, SET.invert);
+    colours_apply();
     g_fmt(msg, sizeof msg, "backup restored");
     toast(msg);
 }
@@ -1571,13 +1654,14 @@ static void button_up(int b, uint32_t held)
     else if ((b == B_OCTDN || b == B_OCTUP) && !btn_used[b]) {
         /* (2.5.4, #13: in the page map's order, it went by the internal list: LFO last, LIB before SETUP) */
         int i, at = 0, dir = b == B_OCTUP ? 1 : -1;
-        /* (MIDI has no cell of its own in the map: it comes after SETUP) */
-        int here = U.page == PG_MIDI ? PG_SETUP : U.page;
+        /* (MIDI and COLORS have no cell of their own in the map: they come after SETUP) */
+        int here = page_cell(U.page);
         for (i = 0; i < 16; i++) if (NAV_SLOT[i] == here) at = i;
         if (U.page == PG_SETUP && dir > 0) { go_page(PG_MIDI); return; }
-        if (U.page == PG_MIDI && dir < 0) { go_page(PG_SETUP); return; }
+        if (U.page == PG_MIDI) { go_page(dir < 0 ? PG_SETUP : PG_COLOR); return; }
+        if (U.page == PG_COLOR && dir < 0) { go_page(PG_MIDI); return; }
         do at = (at + dir + 16) % 16; while (NAV_SLOT[at] < 0);
-        go_page(dir < 0 && NAV_SLOT[at] == PG_SETUP ? PG_MIDI : NAV_SLOT[at]);
+        go_page(dir < 0 && NAV_SLOT[at] == PG_SETUP ? PG_COLOR : NAV_SLOT[at]);
     }
 }
 
@@ -1695,7 +1779,7 @@ void ui_frame(const pl_input_t *in)
         btn_used[B_HOME] = 1;
         U.nav = 1;
         U.nav_sel = 0;
-        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == (U.page == PG_MIDI ? PG_SETUP : U.page)) U.nav_sel = i;
+        for (i = 0; i < 16; i++) if (NAV_SLOT[i] == page_cell(U.page)) U.nav_sel = i;
         U.full_redraw = 1;
     }
     /* SAVE held with an evolve variation running: it becomes a new pattern, in the next empty slot */
@@ -1894,7 +1978,7 @@ static int playhead_step(int ch)
 void ui_leds(void)
 {
     static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ,
-                                              B_SAVE, B_GLO, B_LFO, B_GLO};
+                                              B_SAVE, B_GLO, B_LFO, B_GLO, B_GLO};
     int i, w, beat;
     uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();
     uint8_t back = SET.leds ? LED_MID : LED_OFF;        /* the buttons' backlight: the printing reads on the black case (the glow is too faint) */

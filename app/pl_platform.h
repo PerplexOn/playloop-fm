@@ -31,6 +31,7 @@ void plat_diag(int stage);
 #define PL_DIAG_MARK(n) ((void)0)
 #endif
 
+/* (only app/pl_ui.c colours_apply reads them: the platforms are given two colours, never an index they might not know) */
 /* the two-colour palettes (RGB565): ink, paper. NIGHT is the classic (white on black, inverted black on white);
  * AMBER the old amber; the other five answer the FM-1's own case colours: a screen that looks like it was cast
  * from the same material as the keys. Every pair keeps at least 6.8 : 1 (WCAG contrast), plain and inverted.

@@ -73,7 +73,9 @@ static uint32_t mir_fingers_keys(const mir_fingers_t *f)
  *                        rows y.. (1..8) with the canvas bytes c0..c1 of each (bit 7 the left pixel, set = ink),
  *                        packed as MIDI does: per 7 bytes one byte of their top bits (bit i: byte i), then the 7
  *                    F0 7D 'F' 'S' 13 F7      the picture is whole: show it
- *                    F0 7D 'F' 'S' 14 ink paper F7   the two colours, RGB565 as 7 + 7 + 2 bits each */
+ *                    F0 7D 'F' 'S' 14 ink paper F7   the two colours, RGB565 as 7 + 7 + 2 bits each
+ *                    F0 7D 'F' 'S' 15 l F7    2.6.2: the colour wheel is on the screen, l its light + 1 (0: it is not);
+ *                        the viewer colours those pixels itself (app/pl_color.h) */
 #define MIR_FAST_ROWS 8u
 #define MIR_FAST_MAX (12u + (MIR_FAST_ROWS * MIR_W / 8u) * 8u / 7u + 8u)
 
@@ -264,6 +266,12 @@ static uint32_t mir_fast_end(uint8_t *m)
 {
     m[0] = 0xF0u; m[1] = 0x7Du; m[2] = 'F'; m[3] = 'S'; m[4] = 0x13u; m[5] = 0xF7u;
     return 6u;
+}
+
+static uint32_t mir_fast_wheel(uint8_t *m, uint32_t l)
+{
+    m[0] = 0xF0u; m[1] = 0x7Du; m[2] = 'F'; m[3] = 'S'; m[4] = 0x15u; m[5] = (uint8_t)l; m[6] = 0xF7u;
+    return 7u;
 }
 
 static uint32_t mir_fast_colours(uint8_t *m, uint16_t ink, uint16_t paper)

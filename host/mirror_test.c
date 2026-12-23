@@ -98,6 +98,8 @@ int main(int argc, char **argv)
             CHECK(k == n - 1u);
             for (j = 0; j < rows; j++) CHECK(!memcmp(&got[(yy + j) * 30u + c0], &canvas[(yy + j) * 30u + c0], c1 - c0 + 1u));
         }
+        n = mir_fast_wheel(fm, 13);                    /* 2.6.2: the colour wheel, its light + 1 */
+        if (n != 7 || fm[4] != 0x15 || fm[5] != 13 || fm[6] != 0xF7) { printf("wheel message FAIL\n"); return 1; }
         n = mir_fast_colours(fm, 0xF81F, 0x07E0);
         CHECK(n == 12u && (fm[5] | fm[6] << 7 | fm[7] << 14) == 0xF81Fu + 0 * n && (fm[8] | fm[9] << 7 | fm[10] << 14) == 0x07E0);
         CHECK(mir_fast_end(fm) == 6u && fm[4] == 0x13u && fm[5] == 0xF7u);

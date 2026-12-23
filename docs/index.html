@@ -256,7 +256,8 @@
       <tr><td><kbd>FX</kbd></td><td>Punch-in</td><td>The knobs bend the effects. <kbd>KNOB 4</kbd>: amount of the held effect.</td></tr>
       <tr><td><kbd>GLO</kbd></td><td>Mix</td><td>Level · Compressor · Drive · Reverb for the sum, the track rail beside it. Reverb turns both ways from OFF in the middle: to the right ROOM (the stereo room), to the left SPACE (a big, dark hall up to 25 seconds for pads and synths, no bass in it; turned up, the dry sound steps back and the notes sink into the wash). The reverb comes after Compressor and Drive. Hold <kbd>K</kbd> <kbd>S</kbd> <kbd>H</kbd> <kbd>P</kbd>: the knobs set that track’s Level · Pan · Drive · Reverb send (saved with the song).</td></tr>
       <tr><td><kbd>GLO</kbd> again</td><td>Setup</td><td>Colors · USB out · LEDs · Sync (see Connect)</td></tr>
-      <tr><td><kbd>GLO</kbd> a third time</td><td>MIDI</td><td>Notes in · Notes out · MIDI map (see Connect). The last row shows the last note that came in and where it went. Once more: back to Mix.</td></tr>
+      <tr><td><kbd>GLO</kbd> a third time</td><td>MIDI</td><td>Notes in · Notes out · MIDI map (see Connect). The last row shows the last note that came in and where it went.</td></tr>
+      <tr><td><kbd>GLO</kbd> a fourth time</td><td>Colors</td><td>(From 2.6.2.) Your own two colors on a color wheel. KNOB 1 picks which one: <kbd>TEXT</kbd> or <kbd>BACK</kbd>. KNOB 2 Hue (around the wheel) · KNOB 3 Strength (from the middle out) · KNOB 4 Light. The screen changes as you turn. Too close to read: the text turns black or white until they are apart again. Hold <kbd>CLEAR</kbd>: start again. In Setup they are <kbd>OWN</kbd>, after the seven palettes. On the viewer page, slide a finger on the wheel. Once more: back to Mix.</td></tr>
       <tr><td><kbd>SEQ</kbd></td><td>Pattern</td><td>16 patterns on the white keys. A tap picks one (playing: it comes in at the next bar) and ends song mode: the song’s pattern plays out, then yours; on SONG its start slot twice brings the song back. Hold one and tap another: copy. Hold one and press <kbd>ENV</kbd>, then <kbd>ENV</kbd> again: its kit goes to all 16 patterns (notes kept).</td></tr>
       <tr><td><kbd>SEQ</kbd> again</td><td>Song</td><td>Pattern · Repeats per position. Hold <kbd>SEQ</kbd>: fill the song with every pattern that has notes.</td></tr>
       <tr><td><kbd>SAVE</kbd></td><td>Library</td><td>16 songs. <kbd>SAVE</kbd> again: save. Hold a white key: load.</td></tr>
@@ -604,7 +605,21 @@ function apply(px, m) {
 // --- the fast format (PlayLoop FM built with --fast): 1-bit rows packed 7 in 8, a mark per whole picture
 const FAST_HELLO = [0xF0, 0x7D, 0x46, 0x53, 0x10, 0xF7];
 const FAST_HELLO_ALL = [0xF0, 0x7D, 0x46, 0x53, 0x11, 0xF7];
-// st: { bits: Uint8Array(30*240), px, ink, paper }; returns "rows", "frame", "colours" or null
+// the colour wheel on the COLORS page: the FM-1 sends its two marks, the page puts the colours in (app/pl_color.h:
+// middle 72, 88, radius 62; hue clockwise from the top, saturation outwards)
+function paintWheel(st) {
+  if (!st.wheel) return;
+  const X = 72, Y = 88, R = 62, v = (st.wheel - 1) / 20, mark = st.wheel - 1 >= 11 ? 0xFF000000 : 0xFFFFFFFF;
+  for (let y = Y - R + 1; y < Y + R; y++) for (let x = X - R + 1; x < X + R; x++) {
+    const dx = x - X, dy = y - Y, d = dx * dx + dy * dy;
+    if (d >= R * R) continue;
+    if ((st.bits[y * 30 + (x >> 3)] >> (7 - (x & 7))) & 1) { st.px[y * SIZE + x] = mark; continue; }
+    const s = Math.min(1, Math.sqrt(d) / (R - 1)), h = (Math.atan2(dx, -dy) * 3 / Math.PI + 6) % 6;
+    const ch = (o) => { let k = Math.abs(h - o); if (k > 3) k = 6 - k; return Math.round(255 * v * (1 - s + s * Math.max(0, Math.min(1, 2 - k)))); };
+    st.px[y * SIZE + x] = (0xFF000000 | ch(4) << 16 | ch(2) << 8 | ch(0)) >>> 0;
+  }
+}
+// st: { bits: Uint8Array(30*240), px, ink, paper, wheel }; returns "rows", "frame", "colours" or null
 function applyFast(st, m) {
   const n = m.length;
   if (n < 6 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x53 || m[n - 1] !== 0xF7) return null;
@@ -613,6 +628,11 @@ function applyFast(st, m) {
     st.ink = rgba(m[5] | m[6] << 7 | m[7] << 14);
     st.paper = rgba(m[8] | m[9] << 7 | m[10] << 14);
     for (let i = 0; i < SIZE * SIZE; i++) st.px[i] = (st.bits[(i / SIZE | 0) * 30 + ((i % SIZE) >> 3)] >> (7 - (i & 7))) & 1 ? st.ink : st.paper;
+    return "colours";
+  }
+  if (m[4] === 0x15 && n === 7) {        // the colour wheel (2.6.2): on the screen with this light + 1, or 0 gone
+    st.wheel = m[5];
+    if (!st.wheel) for (let i = 0; i < SIZE * SIZE; i++) st.px[i] = (st.bits[(i / SIZE | 0) * 30 + ((i % SIZE) >> 3)] >> (7 - (i & 7))) & 1 ? st.ink : st.paper;
     return "colours";
   }
   if (m[4] !== 0x12 || n < 11) return null;
@@ -907,7 +927,7 @@ if (typeof document !== "undefined") {
 
   let midi = null, outs = [], ins = [], dirty = false, rows = 0, lastRow = 0, fps = 0, frames = 0;
   let inMsgs = 0, firmware = "", helloTimer = 0, wantAll = true, lastPortNames = "";
-  const st = { bits: new Uint8Array(30 * SIZE), px, ink: 0xFF000000, paper: 0xFFFFFFFF };
+  const st = { bits: new Uint8Array(30 * SIZE), px, ink: 0xFF000000, paper: 0xFFFFFFFF, wheel: 0 };
   const cs = new Uint16Array(256);
   let mode = "auto", seenAt = 0, connectedAt = 0, slowTries = 0;   // auto: both fast hellos until one answers; cells, fast, slow
   const FM1 = /playloop|tapform|fm-?1|felucca|frasil|m-?vave|sloop|skiff|jiant|melodee|choral/i;
@@ -966,7 +986,7 @@ if (typeof document !== "undefined") {
         if (mode !== "fast") { mode = "fast"; status(); }
         seenAt = performance.now(); lastRow = seenAt; rows++;
         if (f === "colours") paperBg();                         // the page behind the picture takes the FM-1's paper colour
-        if (f === "frame" || f === "colours") dirty = true;   // a whole picture: show it
+        if (f === "frame" || f === "colours") { paintWheel(st); dirty = true; }   // a whole picture: show it
         return;
       }
     }

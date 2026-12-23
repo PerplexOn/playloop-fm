@@ -42,6 +42,9 @@ wait 200
 lit
 tap OCT+
 wait 200
+lit
+tap OCT+
+wait 200
 tap HOME
 wait 200
 tap FX

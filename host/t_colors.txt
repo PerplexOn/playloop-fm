@@ -1,0 +1,95 @@
+# The own colours (2.6.2): BONE is not NIGHT, GLO a fourth time, the knobs, the rescue, CLEAR, the viewer's finger, kept with the settings
+wait 4600
+tap GLO
+wait 300
+tap GLO
+wait 300
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+wait 200
+shot bone
+colours
+turn K1 1
+wait 200
+turn K1 1
+wait 200
+shot setown
+colours
+tap GLO
+wait 300
+tap GLO
+wait 400
+page
+shot own
+echo --- the text: hue +6, strength -4, light +2
+turn K2 6
+turn K3 -4
+turn K4 2
+wait 200
+colours
+echo --- the back
+turn K1 1
+turn K2 -30
+wait 200
+colours
+shot own2
+echo --- dark back on dark text: the text turns white
+turn K4 -20
+wait 9000
+colours
+shot rescue
+echo --- a finger on the wheel: right (hue 90), half way, then out to the top left; then the LIGHT card, the TEXT chip
+touch 100 88
+wait 60
+colours
+touch 30 46
+wait 60
+touch -
+wait 60
+colours
+touch 230 170
+wait 60
+touch -
+wait 60
+colours
+touch 30 170
+wait 60
+touch -
+wait 60
+turn K2 1
+wait 60
+colours
+echo --- kept
+wait 4000
+flash save colors.bin
+echo --- CLEAR held: as they came
+down CLEAR
+wait 900
+up CLEAR
+wait 200
+colours
+echo --- the tempo card over the wheel: no colours in it
+turn SELECT 1
+wait 200
+colours
+shot over
