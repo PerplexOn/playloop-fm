@@ -272,6 +272,8 @@ int store_song_encode(uint8_t *buf, int cap)
     for (i = 0; i < NLFOG; i++) for (n = 1; n < NLFOS; n++) put_lfo(&w, &S.lfo[LFO_N(i, n)]);
     w8(&w, 'W');                                   /* 2.5.4: each pattern's punch-in lane length and clock */
     for (n = 0; n < SLOTS; n++) { w8(&w, S.pat[n].fx_len); w8(&w, S.pat[n].fx_div); }
+    w8(&w, 'V');                                   /* 2.7: the reverb's page */
+    w8(&w, S.mix.pre); w8(&w, (uint8_t)S.mix.cut); w8(&w, (uint8_t)S.mix.tone);
     return w.bad ? -1 : w.n;
 }
 
@@ -413,6 +415,12 @@ int store_song_decode(const uint8_t *buf, int len)
                     int l = r8(&r), d = r8(&r);
                     S.pat[n].fx_len = (uint8_t)(l > STEPS ? 0 : l);
                     S.pat[n].fx_div = (uint8_t)(d & 3);
+                }
+                if (!r.bad && r.at + 4 <= len && buf[r.at] == 'V') {   /* 2.7: the reverb's page (else as before) */
+                    r.at++;
+                    S.mix.pre = (uint8_t)pl_clampi(r8(&r), 0, 100);
+                    S.mix.cut = (int8_t)pl_clampi((int8_t)r8(&r), -10, 10);
+                    S.mix.tone = (int8_t)pl_clampi((int8_t)r8(&r), -10, 10);
                 }
             }
         }

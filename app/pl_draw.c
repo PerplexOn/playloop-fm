@@ -80,7 +80,7 @@ static void draw_header_h(int hh)
     char b[16];
     int x, ty = (hh - 10) / 2;
     static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID, IC_COL};
+                                                     IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID, IC_COL, IC_VRB};
     g_fill(0, 0, GW, hh, C_INK);
     g_icon(ICONS[U.page], 12, 3, ty - 1, 1, C_PAPER);
     if (U.page == PG_SYNTH) g_fmt(b, sizeof b, "SYNTH %s", lab_colname(Q.cur, CH[Q.cur].last.snd & 3, U.sub));
@@ -495,6 +495,20 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         *hint = "GLO: setup";
         break;
     }
+    case PG_VERB: {                                   /* the reverb's own page (2.7) */
+        int sv = mix_verb();
+        slot_label(&k[0], sv < 0 ? "Space" : sv ? "Room" : "Reverb");
+        if (!sv) pl_strncpy(k[0].value, "OFF", 20); else g_fmt(k[0].value, 20, "%d%%", sv < 0 ? -sv : sv);
+        k[0].frac = (float)sv / 100.0f; k[0].bi = 1;
+        slot_label(&k[1], "Pre-delay"); g_fmt(k[1].value, 20, "%d MS", verb_pre_ms()); k[1].frac = S.mix.pre / 100.0f;
+        slot_label(&k[2], "Low cut"); g_fmt(k[2].value, 20, "%d HZ", verb_cut_hz()); k[2].frac = S.mix.cut / 10.0f; k[2].bi = 1;
+        slot_label(&k[3], "Tone");
+        if (!S.mix.tone) pl_strncpy(k[3].value, "0", 20); else g_fmt(k[3].value, 20, "%+d", S.mix.tone);
+        k[3].frac = S.mix.tone / 10.0f; k[3].bi = 1;
+        pl_strncpy(cap, "Reverb", (size_t)capn);
+        *hint = "FX: punch-in";
+        break;
+    }
     case PG_PATTERN:
         slot_label(&k[0], "Tempo"); g_itoa(S.bpm, k[0].value); k[0].frac = (S.bpm - 40) / 200.0f;
         slot_label(&k[1], "Switch"); pl_strncpy(k[1].value, SET.pat_now ? "AT ONCE" : "AT BAR", 20);
@@ -886,7 +900,7 @@ static void draw_help(void)
         {"KNOB 1-4: values of the page", "SELECT: tempo (HOME held: page)", "ALGORITHM: morph all sounds", "PRESETS: browse the sound",
          "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
         {"HOME steps, again: tracks", "SEL pitch, held: keys", "ENV sound, again: dice", "EDIT synth   ARP random",
-         "FX punch-in   GLO mix, setup, MIDI, colors", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
+         "FX punch-in, reverb   GLO mix, setup, MIDI, colors", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC: K S H P drum, C held erase", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
          "Library: hold a key to load", "SAVE twice: save the song", "K S H P held + ARP: humanize"},
         {"PlayLoop by Perplex On", "On the Felucca base (Hugelton)", "Font: Roobert by Panic, CC BY 4.0",
@@ -942,7 +956,7 @@ static void draw_help(void)
 
 
 static const char *const *const ICONS[NPAGES] = {IC_VOL, IC_CHN, IC_PIT, IC_PAN, IC_SND, IC_SYN, IC_RND, IC_FX, IC_MIX,
-                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID, IC_COL};
+                                                 IC_PAT, IC_SNG, IC_LIB, IC_CHN, IC_LFO, IC_MID, IC_COL, IC_VRB};
 
 static int g_cw = 44;
 
@@ -988,7 +1002,7 @@ uint32_t ui_touch_keys(int x, int y)
         r = (y - GY + GP / 2) / (CHT + GP); if (r > 3) r = 3;
         return 1u << BLACK_KEY[BK_K + r];
     }
-    if (!U.nav && (U.page == PG_SETUP || U.page == PG_MIDI || U.page == PG_COLOR || U.page == PG_SYNTH)) return 0;   /* (knobs only) */
+    if (!U.nav && (U.page == PG_SETUP || U.page == PG_MIDI || U.page == PG_COLOR || U.page == PG_VERB || U.page == PG_SYNTH)) return 0;   /* (knobs only) */
     if (U.page == PG_LFO && !U.nav) {                  /* LFO (2.5): the rows are keys 1-4, the tabs K S H P */
         if (x >= RAIL_X - GP / 2) {                    /* (ALL: the tab shown tapped again, as on the device) */
             int t = (y - GY + 2) / (33 + 4);
@@ -1022,6 +1036,8 @@ static int pip_count(int p, int *at)
     case PG_SETUP: *at = 1; return 4;
     case PG_MIDI: *at = 2; return 4;
     case PG_COLOR: *at = 3; return 4;
+    case PG_FX: *at = 0; return 2;
+    case PG_VERB: *at = 1; return 2;
     case PG_TRACK: case PG_SONG: case PG_LFO: *at = 1; return 2;
     case PG_SYNTH: *at = U.sub; return 5;
     default: *at = 0; return 0;
@@ -1848,10 +1864,16 @@ static void draw_synth(void)
     {   /* the wave (two cells) */
         int bx = GX, by = row_y(2), bw = 2 * CW + GP, bh = CHT, w = (int)(p[0] + 0.5f), lastx = 0, lasty = 0;
         int syn = lab_synth(p), sw = (int)(p[4] + 0.5f);
-        static const char *const WN[3] = {"SINE", "TRI", "SAW"}, *const SWN[4] = {"DUAL", "PULSE", "TONE", "BITS"};
+        static const char *const WN[3] = {"SINE", "TRI", "SAW"}, *const SWN[5] = {"DUAL", "PULSE", "TONE", "BITS", "CHORD"};
         float c = p[5];
         g_rect(bx, by, bw, bh, C_INK);
-        for (x = 0; x < bw - 8; x++) {
+        if (lab_chord(p)) {                            /* a chord: its notes, over the octaves (a line each C) */
+            int8_t no[6];
+            int cn = eng_chord(p[5], p[6], no), j;
+            for (j = -12; j <= 36; j += 12) g_fill(bx + 4 + (j + 12) * (bw - 11) / 48, by + 22, 1, 5, C_INK);
+            g_fill(bx + 4, by + 24, bw - 8, 1, C_INK);
+            for (j = 0; j < cn; j++) g_fill(bx + 4 + (no[j] + 12) * (bw - 11) / 48, by + 8, 3, 15, C_INK);
+        } else for (x = 0; x < bw - 8; x++) {
             float ph = (float)x / (float)(bw - 8) * 1.5f, v;
             ph -= pl_floorf(ph);
             if (!syn) {
@@ -1879,7 +1901,7 @@ static void draw_synth(void)
                 lastx = x; lasty = yy;
             }
         }
-        g_caps(syn ? SWN[pl_clampi(sw, 0, 3)] : WN[pl_clampi(w, 0, 2)], bx + 4, by + bh - 9, 1, C_INK);
+        g_caps(syn ? SWN[pl_clampi(sw, 0, 4)] : WN[pl_clampi(w, 0, 2)], bx + 4, by + bh - 9, 1, C_INK);
     }
     {   /* the noise filter (two cells) */
         int bx = GX + 2 * (CW + GP), by = row_y(2), bw = 2 * CW + GP, bh = CHT, ft = (int)(p[7] + 0.5f), lastx = 0, lasty = 0;
@@ -2161,6 +2183,9 @@ static void draw_band_content(int kind, int y)
             else pl_strncpy(b, "In: MIDI IN jack or USB", sizeof b);
             g_text(b, BAND_X, y + 2, C_INK);
             g_text(same ? "the map wins, no notes in" : "Out: USB", BAND_X, y + 18, C_INK);
+        } else if (U.page == PG_VERB) {                /* REVERB at rest */
+            g_text(mix_verb() ? "Per track: Mix, K S H P held" : "KNOB 1: room or space", BAND_X, y + 2, C_INK);
+            g_text("hold CLEAR: as built in", BAND_X, y + 18, C_INK);
         } else if (U.page == PG_COLOR) {               /* COLORS at rest */
             g_text(SET.palette != PL_OWN ? "Turn a knob: your colors" : own_too_close() ? (own_too_close() == 2 ? "Too close: text is white" : "Too close: text is black")
                    : "Your own two colors", BAND_X, y + 2, C_INK);
@@ -2197,7 +2222,7 @@ static void draw_band(int kind)
 static void draw_nav(void)
 {
     static const char *const SHORT[NPAGES] = {"STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "FX",
-                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP", "LFO", "MIDI", "COLORS"};
+                                              "MIX", "PATTERN", "SONG", "LIBRARY", "SETUP", "LFO", "MIDI", "COLORS", "REVERB"};
     char b[12];
     int i;
     for (i = 0; i < 16; i++) {
@@ -2265,6 +2290,11 @@ void ui_draw(void)
     case PG_SETUP: draw_knob_rows(SETUP_INFO, 0); break;
     case PG_MIDI: draw_knob_rows(MIDI_INFO, 0); break;
     case PG_COLOR: draw_colours(); break;
+    case PG_VERB: {
+        static const char *const VERB_INFO[4] = {"Right room, left space", "Until the wash begins", "Keeps the bass out", "Left dark, right bright"};
+        draw_knob_rows(VERB_INFO, 0);
+        break;
+    }
     case PG_LFO: draw_lfo(); break;
     case PG_SYNTH: draw_synth(); break;
     case PG_PATTERN: case PG_SONG: case PG_LIB: draw_slots(); break;

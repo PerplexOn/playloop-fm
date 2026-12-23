@@ -52,7 +52,7 @@ int main(void)
         static const int NOTE[4] = {-12, 0, 7, 12};
         const float *p = LAB_F[f].p;
         int j;
-        if (LAB_F[f].fam != 'T') continue;
+        if (LAB_F[f].fam != 'T' || p[4] == 4) continue;           /* (chords: chord_test.c) */
         ntone++;
         memcpy(kit[0][3][0], p, sizeof kit[0][3][0]);
         kit[0][3][0][11] = 0.0f;                                  /* the pitch without the glide (see below) */
@@ -106,7 +106,7 @@ int main(void)
         t0 = clock();
         for (rep = 0; rep < 20; rep++) { for (c = 0; c < 4; c++) eng_trigger(c, 0, eng_now() + 8, 1, 0, 8, 1, 1, 0, 0, 0, 0, 0, 0); render(SRATE / 2); }
         t1 = clock();
-        for (c = 0; c < 4; c++) memcpy(kit[0][c][0], LAB_F[LAB_NF - 13 + c * 2].p, sizeof kit[0][c][0]);
+        for (c = 0; c < 4; c++) memcpy(kit[0][c][0], LAB_F[LAB_NF - 15 + c * 4].p, sizeof kit[0][c][0]);
         for (rep = 0; rep < 20; rep++) { for (c = 0; c < 4; c++) eng_trigger(c, 0, eng_now() + 8, 1, 0, 8, 1, 1, 0, 0, 0, 0, 0, 0); render(SRATE / 2); }
         t2 = clock();
         printf("cost: 4 synths / 4 drums (long notes, with the bus) = %.2f\n", (double)(t2 - t1) / (double)(t1 - t0));

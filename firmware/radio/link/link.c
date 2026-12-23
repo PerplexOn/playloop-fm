@@ -644,8 +644,10 @@ static void saw_session(struct lk_node *k, const struct lk_peer *p, int64_t now)
     }
     o = other_find(k, p->sess);
     if (o) {
-        if (p->tl.ub0 > o->tl.ub0)
+        if (p->tl.ub0 > o->tl.ub0) {
             o->tl = p->tl;
+            o->tl.mpb = clamp_mpb(o->tl.mpb);      /* (PlayLoop FM: as above; it comes in through join) */
+        }
         return;
     }
     for (i = 0; i < LK_OTHERS; i++)

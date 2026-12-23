@@ -51,7 +51,7 @@ int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
     return plat_flash_prog(s, off, src, n);
 }
 void plat_uboot(void) { printf("[uboot requested]\n"); }
-const char *plat_version(void) { return "PLAYLOOP FM 2.6.2 (SIM)"; }
+const char *plat_version(void) { return "PLAYLOOP FM 2.7.0 (SIM)"; }
 void plat_set_colours(uint16_t i, uint16_t p) { col_ink = i; col_paper = p; }
 void plat_set_leds_level(int lv) { (void)lv; }
 /* the Launchpad (SETUP > USB GRID): connected at once; programmer mode and RGB SysEx land in lp[] (as Tapform FM) */
@@ -544,6 +544,13 @@ int main(int argc, char **argv)
                 printf("snd %d %d %.1f %.3f %.0f %.2f %.0f %d %d %d\n", t, k, (double)v->p[1], (double)v->p[3], (double)v->p[4], (double)v->p[13], (double)v->p[8], h->tune, h->dec, h->tone);
             }
         }
+        else if (!strcmp(cmd, "psnd")) {     /* a sound's 18 values as the lab shows them: psnd TRACK SOUND */
+            int t = atoi(a) & 3, k = atoi(b) & 3, i; char v[24];
+            printf("psnd %s:", KIT(t, k).name);
+            for (i = 0; i < ENG_NPARAM; i++) { lab_text(t, k, i, v, sizeof v); printf(" %s=%s", lab_rowname(t, k, i), v); }
+            printf("\n");
+        }
+        else if (!strcmp(cmd, "verb")) printf("verb %+d pre %d (%d ms) cut %+d (%d hz) tone %+d\n", mix_verb(), S.mix.pre, verb_pre_ms(), S.mix.cut, verb_cut_hz(), S.mix.tone);
         else if (!strcmp(cmd, "kits")) {     /* each pattern's kit: a checksum, and whether it has its own */
             int nn; printf("kits");
             for (nn = 0; nn < SLOTS; nn++) {

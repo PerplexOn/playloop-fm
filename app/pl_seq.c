@@ -420,11 +420,21 @@ void kit_default(void)                   /* the factory kit in every pattern; on
 
 int mix_verb(void) { return S.mix.verb <= 100 ? S.mix.verb : -(pl_clampi(S.mix.verb, 101, 200) - 100); }
 
+void verb_default(void) { S.mix.pre = 100; S.mix.cut = 0; S.mix.tone = 0; }
+int verb_pre_ms(void) { return (S.mix.pre * (mix_verb() < 0 ? 94 : 47) + 50) / 100; }   /* (the shortest line, pl_engine.c) */
+static float verb_cut_oct(void) { return (float)S.mix.cut * (S.mix.cut > 0 ? 0.15f : 0.25f); }
+int verb_cut_hz(void)
+{
+    float f = (mix_verb() < 0 ? 400.0f : 90.0f) * pl_exp2f(verb_cut_oct());
+    int r = f < 200.0f ? 5 : f < 1000.0f ? 10 : 50;
+    return (int)(f / (float)r + 0.5f) * r;
+}
 void mix_send(void)
 {
     float v = (float)S.mix.vol / 80.0f;
     int c;
     eng_set_mix(v > 0.0f ? pl_powf(v, 1.6f) : 0.0f, S.mix.comp / 100.0f, S.mix.drive / 100.0f, mix_verb() / 100.0f);
+    eng_set_verb(S.mix.pre / 100.0f, verb_cut_oct(), (float)S.mix.tone * 0.1f);
     for (c = 0; c < NTRK; c++) {
         const tmix_t *t = &S.tmix[c];
         float g = (float)t->lev / 100.0f;
@@ -655,6 +665,8 @@ void song_new(void)
     S.bpm = 120;
     for (k = 0; k < NFX; k++) S.fxamt[k] = fx_default_amt(k);
     S.mix.vol = 80; S.mix.comp = 0; S.mix.drive = 0; S.mix.verb = 0;
+    verb_default();
+    lab_stash_drop();
     tmix_default();
     lfo_default();
     S.morph = 0.0f;

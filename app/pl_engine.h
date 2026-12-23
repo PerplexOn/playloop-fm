@@ -51,6 +51,11 @@ void eng_set_tempo(float bpm);
 void eng_set_capture(int on);
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
                        float spew_fb01, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th);
+void eng_set_verb(float pre01, float cut_oct, float tone11);   /* the reverb's page: pre-delay 1 (as built in) .. 0, its low cut
+                                                   up or down in octaves, dark -1 .. 1 bright; 1, 0, 0: as before 2.7 */
+#define ENG_NCHORD 21
+#define ENG_NVOICING 7
+int eng_chord(float color, float sub, int8_t *o);  /* the CHORD machine's notes (up to 6, semitones), how many */
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01);
 void eng_set_track(int ch, float gain, float pan, float drive01, float send01);   /* the track mixer: level as a
                                                    gain, pan -1..1, its own drive, its reverb send */

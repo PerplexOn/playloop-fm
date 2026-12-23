@@ -1,0 +1,43 @@
+# the reverb's own page (2.7): FX a second time
+wait 4600
+tap FX
+wait 200
+page
+shot verb_fx
+tap FX
+wait 200
+page
+lit
+verb
+turn K1 -30
+turn K2 -8
+turn K3 3
+turn K4 -4
+verb
+wait 1600
+shot verb
+wait 3500
+shot verb_rest
+songtrip
+verb
+echo --- OCT: PUNCH-IN, REVERB, MIX and back
+tap OCT-
+wait 100
+page
+tap OCT+
+wait 100
+page
+tap OCT+
+wait 100
+page
+tap OCT-
+wait 100
+page
+down CLEAR
+wait 900
+up CLEAR
+verb
+steps
+tap FX
+wait 100
+page

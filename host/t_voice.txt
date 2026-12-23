@@ -1,0 +1,33 @@
+# VOICE between a drum and a synth (2.7, #9): turning back brings the sound back with its edits, and what both kinds
+# have (attack, decay, drive, eq, level) goes along
+wait 4600
+tap S
+tap EDIT
+wait 100
+psnd 1 0
+echo --- edits: pitch, decay
+turn K2 5
+turn K4 4
+psnd 1 0
+echo --- to SYNTH, its colour turned
+turn K1 1
+turn K1 3
+psnd 1 0
+turn K3 1
+psnd 1 0
+echo --- back to a drum: as edited
+turn K1 -1
+psnd 1 0
+echo --- and to the synth again: machine kept
+turn K1 1
+psnd 1 0
+echo --- its decay turned (ENV column), then the drum: the new decay, the rest as edited
+tap EDIT
+tap EDIT
+tap EDIT
+turn K2 -6
+psnd 1 0
+tap EDIT
+tap EDIT
+turn K1 -1
+psnd 1 0

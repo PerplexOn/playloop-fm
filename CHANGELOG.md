@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2.7.0
+
+- **Chords (#12):** a fifth synth machine, CHORD: one note plays a whole chord, up to six saws through one filter.
+  COLOR becomes CHORD (21, from a plain fifth over 7ths, 9ths and 11ths to 13ths), SUB becomes VOICING (close, three
+  inversions, open, wide, root an octave lower). A step's note moves the chord, an LFO on COLOR changes it with each
+  note. Three sounds to start from: T13 dub chord, T14 jazz keys, T15 warm pad. Older firmware plays them as BITS.
+- **Reverb page (#11):** FX a second time (or OCT+ after PUNCH-IN). KNOB 1 the reverb as on MIX, KNOB 2 the pre-delay
+  (SPACE 0 to 94 ms, ROOM 0 to 47; the top is what it always was), KNOB 3 the low cut, KNOB 4 the tone, dark to bright.
+  Saved with the song; hold CLEAR for the old sound. Songs from before sound the same.
+- **Fix, VOICE keeps your edits (#9):** turning VOICE from a drum's wave to SYNTH and back brought a factory sound and
+  lost the edits. Now each comes back as it was, for the last two sounds switched; attack, decay, drive, EQ and level go along.
+- **Ableton Link:** a broken message could bring in a tempo that makes no sense; it is kept to 20 to 999 BPM now.
+
 ## 2.6.2
 
 - **Your own colors:** a page with a color wheel, GLO a fourth time (Mix, Setup, MIDI, Colors). KNOB 1 picks TEXT or

@@ -54,7 +54,7 @@ const factory_t LAB_F[] = {
     {'P', "timbale", {1, 420, 0, 0.4f, 0, 0.05f, 5, 1, 3000, 1, 0, 0, 0.05f, 0.25f, 0.2f, 0, 0, 0.8f}},
     {'P', "rise", {0, 180, 0, 0.5f, 0, 0.4f, -24, 0, 2000, 0.7f, 0, 0, 0.01f, 0, 0.2f, 0, 0, 0.8f}},
     {'P', "glitch", {2, 2000, 0, 0.05f, 2, 6000, 1.5f, 1, 3000, 4, 0, 0, 0.04f, 0.5f, 0.8f, 0, 0, 0.6f}},
-    /* 2.2: synth voices (VOICE synth). wave 3, freq (a C), attack, decay, MACHINE (dual pulse tone bits), colour, sub,
+    /* 2.2: synth voices (VOICE synth). wave 3, freq (a C), attack, decay, MACHINE (dual pulse tone bits chord), colour, sub,
      * filter, cutoff, reso, envelope (octaves), glide, filter decay, noise, drive, eq hz, eq db, level */
     {'T', "rubber", {3, 65.41f, 0, 0.55f, 0, 0.32f, 0.45f, 0, 280, 2.4f, 3.2f, 0, 0.16f, 0, 0.35f, 90, 3, 0.85f}},
     {'T', "acid", {3, 65.41f, 0, 0.4f, 0, 0.12f, 0, 0, 230, 7.5f, 4.5f, 0.06f, 0.2f, 0, 0.55f, 0, 0, 0.8f}},
@@ -68,12 +68,20 @@ const factory_t LAB_F[] = {
     {'T', "stab", {3, 130.81f, 0, 0.4f, 1, 0.55f, 0.2f, 0, 1500, 3.2f, 2.6f, 0, 0.16f, 0, 0.35f, 0, 0, 0.85f}},
     {'T', "chip", {3, 523.25f, 0, 0.3f, 3, 0.68f, 0.3f, 0, 12000, 0.7f, 0, 0, 0.2f, 0, 0, 0, 0, 0.7f}},
     {'T', "grit", {3, 65.41f, 0, 0.5f, 3, 0.95f, 0.5f, 0, 1900, 3, 2.2f, 0, 0.2f, 0, 0.6f, 0, 0, 0.85f}},
+    /* 2.7: the CHORD machine (4): colour the chord (n / 20: CHORDS), sub its voicing (n / 6) */
+    {'T', "dub chord", {3, 130.81f, 0, 0.5f, 4, 0.6f, 0, 0, 520, 2.6f, 2.4f, 0, 0.18f, 0, 0.3f, 0, 0, 0.9f}},
+    {'T', "jazz keys", {3, 130.81f, 0.003f, 1.4f, 4, 0.55f, 0.6666667f, 0, 1300, 0.8f, 1.3f, 0, 0.6f, 0, 0.1f, 0, 0, 0.9f}},
+    {'T', "warm pad", {3, 130.81f, 0.6f, 4, 4, 0.75f, 0.8333333f, 0, 800, 1, 1, 0, 2.5f, 0.02f, 0.1f, 0, 0, 0.95f}},
 };
 const int LAB_NF = (int)(sizeof LAB_F / sizeof LAB_F[0]);
 
 /* ------------------------------------------------------------ the sound lab's values */
 static const char *const L_WAVE[] = {"sine", "tri", "saw", "synth"};   /* synth (2.2): the voice of PL_SYNTH */
-static const char *const L_SWAVE[] = {"dual", "pulse", "tone", "bits"};
+static const char *const L_SWAVE[] = {"dual", "pulse", "tone", "bits", "chord"};
+/* the CHORD machine (2.7): the names of pl_engine.c's CHORDS and voicings */
+const char *const CHORD_NAME[ENG_NCHORD] = {"5", "maj", "min", "sus2", "sus4", "6", "min6", "7", "maj7", "min7", "9", "maj9",
+    "min9", "add9", "maj7#11", "min11", "13", "maj13", "min13", "dim7", "4ths"};
+const char *const VOICING_NAME[ENG_NVOICING] = {"close", "inv 1", "inv 2", "inv 3", "open", "wide", "bass"};
 static const char *const L_MOD[] = {"sweep", "fm", "noise"};
 static const char *const L_FILT[] = {"low", "band", "high"};
 static const char *const L_SHAPE[] = {"exp", "linear", "clap"};
@@ -122,7 +130,7 @@ const labp_t LABP_S[ENG_NPARAM] = {
     {1, "NOTE", "the note it plays", 0, 0, 16, 4200, ST12, 0, 0, 7, 0},
     {2, "ATTACK", "fade in", 0, 0, 0.001f, 2, 1.25f, 0, 1, 1, 0},
     {3, "DECAY", "length of the note", 0, 0, 0.02f, 8, 1.12f, 0, 0, 1, 0},
-    {4, "MACHINE", "dual saws, pulses, fm tone or bits", L_SWAVE, 4, 0, 3, 0, 0, 0, 6, 0},
+    {4, "MACHINE", "saws, pulses, fm tone, bits, chord", L_SWAVE, 5, 0, 4, 0, 0, 0, 6, 0},
     {5, "COLOR", "detune then sync, width, fm or crush", 0, 0, 0, 1, 0, 0.05f, 0, 2, 0},
     {6, "SUB", "an octave below", 0, 0, 0, 1, 0, 0.05f, 0, 2, 0},
     {7, "FILTER", "low, band or high pass", L_FILT, 3, 0, 2, 0, 0, 0, 6, 0},
@@ -136,6 +144,10 @@ const labp_t LABP_S[ENG_NPARAM] = {
     {15, "EQ HZ", "eq band in hz", 0, 0, 40, 12000, ST6, 0, 0, 0, 0},
     {16, "EQ DB", "eq boost or cut", 0, 0, -12, 12, 0, 1, 0, 4, 0},
     {17, "LEVEL", "volume of the sound", 0, 0, 0, 1.5f, 0, 0.05f, 0, 2, 0},
+};
+const labp_t LABP_C[2] = {
+    {5, "CHORD", "which chord, on the note", 0, 0, 0, 1, 0, 0.05f, 0, 9, 0},
+    {6, "VOICING", "how its notes are laid out", 0, 0, 0, 1, 0, 0.16666667f, 0, 10, 0},
 };
 const uint8_t LAB_COLS_S[5][4] = {
     {0, 1, 4, 5}, {6, 13, 11, 255}, {7, 8, 9, 10}, {2, 3, 12, 255}, {15, 16, 14, 17},

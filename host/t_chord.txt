@@ -1,0 +1,20 @@
+# the CHORD machine (2.7): its names, its picture, saved with the song
+wait 4600
+tap P
+tap EDIT
+turn K1 3
+turn K3 4
+psnd 3 0
+turn K4 20
+turn K4 -8
+psnd 3 0
+wait 1600
+shot chord
+tap EDIT
+turn K1 -20
+turn K1 4
+psnd 3 0
+wait 1600
+shot chord2
+songtrip
+psnd 3 0

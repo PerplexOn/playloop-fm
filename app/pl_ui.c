@@ -48,8 +48,8 @@ static uint32_t undo_at;
 
 static const char *const PAGE_NAMES[NPAGES] = {
     "STEP", "TRACKS", "PITCH", "GROOVE", "SOUND", "SYNTH", "RANDOM", "PUNCH-IN", "MIX", "PATTERNS", "SONG",
-    "LIBRARY", "SETUP", "LFO", "MIDI", "COLORS"};
-int page_cell(int p) { return p == PG_MIDI || p == PG_COLOR ? PG_SETUP : p; }   /* its cell in the page map */
+    "LIBRARY", "SETUP", "LFO", "MIDI", "COLORS", "REVERB"};
+int page_cell(int p) { return p == PG_VERB ? PG_FX : p == PG_MIDI || p == PG_COLOR ? PG_SETUP : p; }   /* its cell in the page map */
 const char *page_name(int p) { return PAGE_NAMES[pl_clampi(p, 0, NPAGES - 1)]; }
 
 /* the page map, as on the Playdate: rows of step pages, sound pages, the mix and setup, the arrangement */
@@ -70,7 +70,7 @@ const char *nav_info(int slot)
     case PG_SOUND: return "Pick and roll sounds";
     case PG_SYNTH: return "Shape the sounds";
     case PG_RANDOM: return "Roll grooves and kits";
-    case PG_FX: return "Hold effects, record";
+    case PG_FX: return "Hold effects; reverb";
     case PG_MIX: return "Level, comp, drive, verb; hold K S H P: the track";
     case NAV_TEMPO: return "Tempo and swing";
     case PG_SETUP: return "Colors, USB, sync, MIDI";
@@ -96,7 +96,7 @@ const char *page_button(int p, int *twice)
     case PG_SOUND: *twice = 1; return "ENV";
     case PG_SYNTH: *twice = 1; return "EDIT";
     case PG_RANDOM: *twice = 1; return "ARP";
-    case PG_FX: return "FX";
+    case PG_FX: case PG_VERB: *twice = 2; return "FX";
     case PG_MIX: *twice = 2; return "GLO";
     case PG_SETUP: *twice = 2; return "GLO";
     case PG_MIDI: *twice = 2; return "GLO";
@@ -115,6 +115,8 @@ const char *page_again(int p)
     case PG_SOUND: return "ENV: dice, hold: kit";
     case PG_SYNTH: return "EDIT again: next row";
     case PG_RANDOM: return "ARP again: roll";
+    case PG_FX: return "FX again: Reverb";
+    case PG_VERB: return "FX again: Punch-in";
     case PG_MIX: return "GLO again: Setup";
     case PG_SETUP: return "GLO again: MIDI";
     case PG_MIDI: return "GLO again: Colors";
@@ -179,7 +181,7 @@ void ui_mark_dirty(void)
 static int is_step_page(int p)
 {
     return p == PG_STEP || p == PG_PITCH || p == PG_GROOVE || p == PG_TRACK || p == PG_SOUND || p == PG_SYNTH || p == PG_RANDOM ||
-           p == PG_MIX || p == PG_SETUP || p == PG_MIDI || p == PG_COLOR;
+           p == PG_MIX || p == PG_SETUP || p == PG_MIDI || p == PG_COLOR || p == PG_VERB;
 }
 
 void ui_init(void)
@@ -492,6 +494,16 @@ static void knob(int k, int d)
         ui_mark_dirty();
         break;
     }
+    case PG_VERB:                                    /* the reverb's own page (2.7): how much, pre-delay, low cut, tone */
+        if (k == 0) {
+            int sv = pl_clampi(mix_verb() + ((d > 1 || d < -1) ? d * 4 : d * 2), -100, 100);
+            S.mix.verb = (uint8_t)(sv >= 0 ? sv : 100 - sv);
+        } else if (k == 1) S.mix.pre = (uint8_t)pl_clampi(S.mix.pre + d * 5, 0, 100);
+        else { int8_t *v = k == 2 ? &S.mix.cut : &S.mix.tone; *v = (int8_t)pl_clampi(*v + d, -10, 10); }
+        mix_send();
+        ui_mark_dirty();
+        U.full_redraw = 1;
+        break;
     case PG_PATTERN:
         if (k == 0) { S.bpm = (uint8_t)pl_clampi(S.bpm + d, 40, 240); ui_mark_dirty(); }
         else if (k == 1) { SET.pat_now = d > 0; set_unsaved = 1; U.full_redraw = 1; }   /* at the bar / at once (2.5.4) */
@@ -759,6 +771,11 @@ static void clear_action(void)                    /* CLEAR held: what it clears 
         toast(msg);
         break;
     }
+    case PG_VERB:                                     /* its three back (the amount stays) */
+        verb_default();
+        mix_send();
+        toast("reverb reset");
+        break;
     case PG_COLOR:                                    /* the own colours as they came (the song is not touched) */
         pl_memcpy(SET.own, OWN_DEF, sizeof SET.own);
         own_changed();
@@ -1646,7 +1663,7 @@ static void button_up(int b, uint32_t held)
     if (b == B_SAVE && !btn_used[B_SAVE]) save_press();
     if (b == B_SEQ && U.page == PG_SONG && !btn_used[B_SEQ]) go_page(PG_PATTERN);
     if (b == B_HOME && !btn_used[B_HOME] && held < NAV_HOLD_MS) go_page(U.page == PG_STEP ? PG_TRACK : PG_STEP);   /* again: TRACKS */
-    if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(PG_FX);
+    if (b == B_FX && !btn_used[B_FX] && held < TAP_MS) go_page(U.page == PG_FX ? PG_VERB : PG_FX);   /* again: REVERB (2.7) */
     if (b == B_ARP && U.page == PG_RANDOM && !btn_used[B_ARP]) roll(0);
     if (b == B_SCL && scl_was && U.page == PG_PITCH && !btn_used[B_SCL]) keys_toggle_to(!ui_keys());
     if (b == B_ENV && U.page == PG_SOUND && !btn_used[B_ENV]) dice();
@@ -1660,8 +1677,10 @@ static void button_up(int b, uint32_t held)
         if (U.page == PG_SETUP && dir > 0) { go_page(PG_MIDI); return; }
         if (U.page == PG_MIDI) { go_page(dir < 0 ? PG_SETUP : PG_COLOR); return; }
         if (U.page == PG_COLOR && dir < 0) { go_page(PG_MIDI); return; }
+        if (U.page == PG_FX && dir > 0) { go_page(PG_VERB); return; }   /* (REVERB neither: it comes after PUNCH-IN) */
+        if (U.page == PG_VERB && dir < 0) { go_page(PG_FX); return; }
         do at = (at + dir + 16) % 16; while (NAV_SLOT[at] < 0);
-        go_page(dir < 0 && NAV_SLOT[at] == PG_SETUP ? PG_COLOR : NAV_SLOT[at]);
+        go_page(dir < 0 && NAV_SLOT[at] == PG_SETUP ? PG_COLOR : dir < 0 && NAV_SLOT[at] == PG_FX ? PG_VERB : NAV_SLOT[at]);
     }
 }
 
@@ -1978,7 +1997,7 @@ static int playhead_step(int ch)
 void ui_leds(void)
 {
     static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_HOME, B_SCL, B_LFO, B_ENV, B_EDIT, B_ARP, B_FX, B_GLO, B_SEQ, B_SEQ,
-                                              B_SAVE, B_GLO, B_LFO, B_GLO, B_GLO};
+                                              B_SAVE, B_GLO, B_LFO, B_GLO, B_GLO, B_FX};
     int i, w, beat;
     uint32_t sp = pl_f2u(seq_step_samples()), now = eng_now();
     uint8_t back = SET.leds ? LED_MID : LED_OFF;        /* the buttons' backlight: the printing reads on the black case (the glow is too faint) */
@@ -1995,7 +2014,7 @@ void ui_leds(void)
     }
     /* FX: lit on its page and while an effect is held; breathing where the lane plays one; else the backlight
      * (before 2.5.3 this went over the page light: on the FX page reached by OCT or HOME it stayed dark) */
-    pl_leds[B_FX] = (Q.live_bits || U.page == PG_FX) ? LED_ON : (Q.shown_bits ? LED_BREATH : back);
+    pl_leds[B_FX] = (Q.live_bits || U.page == PG_FX || U.page == PG_VERB) ? LED_ON : (Q.shown_bits ? LED_BREATH : back);
 
     /* white keys */
     for (w = 0; w < 16; w++) {

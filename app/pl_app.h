@@ -109,6 +109,8 @@ typedef struct { uint8_t shape, rate, tgt; int8_t dep; } lfo_t;   /* tgt LT_*; d
 /* ------------------------------------------------------------ the song state (saved) */
 typedef struct {
     uint8_t vol, comp, drive, verb;      /* 0..100; verb 101..200: SPACE 1..100 (2.2; older firmware: ROOM 100) */
+    uint8_t pre;                         /* the reverb's own page (2.7): pre-delay 0..100, 100 as built in */
+    int8_t cut, tone;                    /* its low cut -10..10 (2.5 octaves down, 1.5 up); dark -10 .. 10 bright; 0 as before */
 } mix_t;
 
 typedef struct {                         /* 1.3: a track's place in the mix (song-wide) */
@@ -288,6 +290,9 @@ void cond_set(step_t *st, int c);
 extern const int8_t COND[7][2];
 
 /* sounds */
+void verb_default(void);                 /* the reverb page's three as before 2.7 */
+int verb_pre_ms(void);                  /* what they come to, for the reverb in use (OFF: ROOM's) */
+int verb_cut_hz(void);
 int mix_verb(void);                     /* the reverb, -100 (SPACE) .. 100 (ROOM) */
 void kit_send(int ch, int snd);          /* a sound of the pattern in use to the engine */
 void kit_send_slot(int n);               /* pattern n's kit */
@@ -301,6 +306,7 @@ void lab_changed(int ch, int snd);       /* a value moved: mark, send, audition 
 void lab_dice(int ch, int snd, int strength);   /* 1 nudge, 2 mix, 3 wild */
 void lab_roll(int ch, int snd);                  /* the kit dice: one slot, wide */
 void lab_revert(int ch, int snd);
+void lab_stash_drop(void);                       /* another song: what VOICE kept aside is not its */
 int lab_store_user(int ch, int snd, int slot);  /* -1: no free slot */
 int lab_browse(int ch, int snd, int dir);       /* PRESETS: next / previous sound; returns the list index */
 void lab_browse_name(int ch, int snd, char *buf, int cap);
@@ -313,10 +319,13 @@ typedef struct {
     const char *const *list; uint8_t nlist;
     float lo, hi, mul, add; uint8_t zero;
     uint8_t fmt;                         /* 0 hz, 1 ms, 2 pct, 3 semitones, 4 db, 5 one decimal, 6 list, 7 note,
-                                            8 signed, one decimal */
+                                            8 signed, one decimal, 9 a chord, 10 its voicing */
     const void *alt;                     /* per mod mode (rate, amount) */
 } labp_t;
 extern const labp_t LABP[ENG_NPARAM], LABP_S[ENG_NPARAM];   /* a drum's, a synth's (2.2) */
+extern const labp_t LABP_C[2];           /* the CHORD machine's COLOR and SUB (2.7) */
+extern const char *const CHORD_NAME[], *const VOICING_NAME[];
+static inline int lab_chord(const float *p) { return p[0] > 2.5f && p[4] > 3.5f; }
 extern const uint8_t LAB_COLS[5][4], LAB_COLS_S[5][4];       /* the edit grid: 255 = empty */
 extern const char *const LAB_COLNAME[5], *const LAB_COLNAME_S[5];
 static inline int lab_synth(const float *p) { return p[0] > 2.5f; }   /* a synth voice (2.2) */

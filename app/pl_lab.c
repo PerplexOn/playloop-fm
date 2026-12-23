@@ -42,6 +42,7 @@ void shape_text(int ch, int snd, int row, char *buf, int cap)
 
 static const labp_t *spec(const labp_t *row, const float *p)   /* rate and amount follow the mod mode */
 {
+    if ((row->k == 5 || row->k == 6) && lab_chord(p)) return &LABP_C[row->k - 5];
     if (row->alt) return &((const labp_t *)row->alt)[pl_clampi((int)p[4], 0, 2)];
     return row;
 }
@@ -56,7 +57,7 @@ const char *lab_colname(int ch, int snd, int col)
 {
     return (lab_synth(KIT(ch, snd).p) ? LAB_COLNAME_S : LAB_COLNAME)[pl_clampi(col, 0, 4)];
 }
-const char *lab_rowname(int ch, int snd, int k) { return lab_rows(KIT(ch, snd).p)[k].name; }
+const char *lab_rowname(int ch, int snd, int k) { return spec(&lab_rows(KIT(ch, snd).p)[k], KIT(ch, snd).p)->name; }
 
 static float step_val(const labp_t *sp, float x, int d)
 {
@@ -84,6 +85,44 @@ void lab_changed(int ch, int snd)
 static const float MODE_RA[3][2] = {{0.1f, 24}, {0, 0.4f}, {3000, 0.4f}};   /* rate, amount on a mode change */
 
 static void morph_fit(int ch, int snd);
+static int strip_eq(const char *a, const char *b);
+
+/* VOICE between a drum and a synth (2.7, #9): the sound it leaves is kept aside, so turning back brings it back with
+ * all its edits; what both kinds have (attack, decay, drive, eq, level) goes along each way. Two sounds, the last two. */
+static struct { sound_t v; const sound_t *of; } stash[2] PL_POOL;
+static uint8_t stash_i PL_POOL;
+void lab_stash_drop(void) { stash[0].of = stash[1].of = 0; }
+
+static const uint8_t BOTH[6] = {2, 3, 14, 15, 16, 17};
+static float both_fit(float x, int k, int synth)   /* inside what the other kind takes */
+{
+    const labp_t *r = &(synth ? LABP_S : LABP)[k];
+    if (r->zero && x < r->lo) return 0.0f;
+    if (k == 15 && x <= 0.0f) return x;
+    return pl_clampf(x, r->lo, r->hi);
+}
+static void voice_swap(int ch, int snd, int to)
+{
+    sound_t *v = &KIT(ch, snd), old = *v;
+    int synth = to == 3, j, i;
+    for (i = 0; i < 2; i++)
+        if (stash[i].of == v && lab_synth(stash[i].v.p) == synth && strip_eq(stash[i].v.name, v->name)) break;
+    if (i < 2) {                                   /* it was that kind before: as it was, with what was turned since */
+        sound_t was = stash[i].v;
+        pl_memcpy(v->p, was.p, sizeof v->p);
+        for (j = 0; j < 6; j++)
+            if (old.p[BOTH[j]] != both_fit(was.p[BOTH[j]], BOTH[j], !synth)) v->p[BOTH[j]] = both_fit(old.p[BOTH[j]], BOTH[j], synth);
+    } else {                                       /* new to it: its first sound for the rest */
+        sound_t f = lab_factory(synth ? lab_first(LAB_TONE) : lab_first(ch) + snd);
+        pl_memcpy(v->p, f.p, sizeof v->p);
+        for (j = 0; j < 6; j++) v->p[BOTH[j]] = both_fit(old.p[BOTH[j]], BOTH[j], synth);
+        for (i = 0; i < 2; i++) if (stash[i].of == v) break;
+        if (i == 2) { i = stash_i; stash_i ^= 1; }
+    }
+    stash[i].v = old;
+    stash[i].of = v;
+    if (!synth) v->p[0] = (float)to;
+}
 void lab_set(int ch, int snd, int k, int d)
 {
     float *p = KIT(ch, snd).p;
@@ -91,13 +130,8 @@ void lab_set(int ch, int snd, int k, int d)
     float before = p[k];
     if (k == 0) {                                  /* the voice: a drum's wave, or a synth (2.2) */
         int to = pl_clampi((int)(p[0] + 0.5f) + d, 0, 3), was = lab_synth(p);
-        if ((to == 3) != was) {                    /* the other kind: its first sound, this one's level */
-            float lev = p[17];
-            sound_t v = lab_factory(to == 3 ? lab_first(LAB_TONE) : lab_first(ch) + snd);
-            pl_memcpy(p, v.p, sizeof v.p);
-            p[17] = lev;
-            if (to != 3) p[0] = (float)to;
-        } else {
+        if ((to == 3) != was) voice_swap(ch, snd, to);   /* the other kind */
+        else {
             p[0] = (float)to;
         }
         if (p[0] != before) { morph_fit(ch, snd); lab_changed(ch, snd); }
@@ -164,6 +198,8 @@ void lab_text(int ch, int snd, int k, char *buf, int cap)
         else g_fmt(buf, cap, "%s%d", NN[(n % 12 + 12) % 12], n / 12 - 1);
         break;
     }
+    case 9: pl_strncpy(buf, CHORD_NAME[pl_clampi((int)(x * (float)(ENG_NCHORD - 1) + 0.5f), 0, ENG_NCHORD - 1)], (size_t)cap); break;
+    case 10: pl_strncpy(buf, VOICING_NAME[pl_clampi((int)(x * (float)(ENG_NVOICING - 1) + 0.5f), 0, ENG_NVOICING - 1)], (size_t)cap); break;
     case 8: {                                      /* signed, one decimal: +2.5 */
         int t = (int)pl_floorf(x * 10.0f + 0.5f), a = t < 0 ? -t : t;
         if (t == 0) pl_strncpy(buf, "0", (size_t)cap);

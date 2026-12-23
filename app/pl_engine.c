@@ -29,7 +29,7 @@ typedef struct {
     float ngain;                     /* noise level match to the Playdate build (see put_patch) */
     float fenv;                      /* a synth voice: the filter envelope, octaves */
 } patch_t;
-/* A synth voice (2.2, wave 3, PL_SYNTH) reads the same 18 values another way: mmode its machine (DUAL two
+/* A synth voice (2.2, wave 3, PL_SYNTH) reads the same 18 values another way: mmode its machine (CHORD: see CHORDS; DUAL two
  * saws that turn into a sync sweep, PULSE two drifting pulses, TONE phase-modulated sines, BITS a chip that
  * crumbles), mrate the colour (what moves within the machine), mamt the sub, nfreq / nq / fmode the filter,
  * fenv its envelope, natk the glide, ndec the filter decay, mix the noise. */
@@ -127,7 +127,7 @@ typedef struct {
             int clapn, clapctr, claplen;
         };
         struct {
-            int sw;                  /* the machine: dual, pulse, tone, bits */
+            int sw;                  /* the machine: dual, pulse, tone, bits, chord */
             float ph2, ph3, det, subph, color, sub, nmix;
             float fenv, fcoef, famt, fbase;   /* filter: envelope 1 -> 0 (per 8 samples), octaves, cutoff / SR */
             float tgt, gcoef;        /* glide: the increment it goes to, per sample */
@@ -277,7 +277,10 @@ static void synth_trigger(voice_t *v, const patch_t *p, const eng_event_t *e)
         v->ph2 = 0.5f + 0.5f * white();
         v->lfo = 0.5f + 0.5f * white();
         v->drift = white() * 0.0015f;
-    }
+        if (p->mmode == 4) {                       /* a chord: every note starts somewhere else (together they would click) */
+            v->ph3 = 0.5f + 0.5f * white(); v->subph = 0.5f + 0.5f * white(); v->mfb = 0.5f + 0.5f * white();
+        }
+    } else if (p->mmode == 4) v->mfb = pl_wrap01(v->mfb + 1.0f);   /* (a glide out of TONE: its feedback was signed) */
     v->color = p->mrate;
     v->det = p->mmode == 0 ? pl_exp2f((p->mrate < 0.5f ? p->mrate * 2.0f : 1.0f) * (0.3f / 12.0f))  /* up to 30 cents */
            : pl_exp2f(0.07f / 12.0f);                                                             /* pulses: 7 cents */
@@ -419,7 +422,35 @@ void noise_pass(voice_t *v, float *out, int n, const int fmode, const int add)
     v->natt = natt; v->clapn = clapn; v->clapctr = clapctr;
 }
 
-/* The four machines. Each runs into the same saturated filter and amp; the filter envelope (F.DECAY) also
+/* ---- CHORD (2.7): the machine that plays up to six saws at once, a chord on the note: which one is the colour's
+ * value (21 steps), how it is laid out the sub's (7 steps). One filter, one amp for all of them: a voice's cost, not
+ * six. The phases sit where the other machines keep their oscillators, PWM and feedback: no RAM of its own. */
+static const int8_t CHORDS[ENG_NCHORD][6] = {      /* semitones, upwards; 0 after the first: the end */
+    {0, 7, 12}, {0, 4, 7, 12}, {0, 3, 7, 12}, {0, 2, 7, 12}, {0, 5, 7, 12}, {0, 4, 7, 9}, {0, 3, 7, 9},
+    {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10}, {0, 4, 7, 10, 14}, {0, 4, 7, 11, 14}, {0, 3, 7, 10, 14},
+    {0, 4, 7, 14}, {0, 4, 7, 11, 14, 18}, {0, 3, 7, 10, 14, 17}, {0, 4, 10, 14, 21}, {0, 4, 7, 11, 14, 21},
+    {0, 3, 7, 10, 14, 21}, {0, 3, 6, 9}, {0, 5, 10, 15, 20},
+};
+static inline __attribute__((always_inline))      /* (inside the voices' loop: that runs from RAM, out of a call's reach of the flash) */
+int chord_notes(float color, float sub, int8_t *o)   /* its notes, how many */
+{
+    const int8_t *c = CHORDS[pl_clampi((int)(color * (float)(ENG_NCHORD - 1) + 0.5f), 0, ENG_NCHORD - 1)];
+    int v = pl_clampi((int)(sub * (float)(ENG_NVOICING - 1) + 0.5f), 0, ENG_NVOICING - 1), n = 1, j;
+    o[0] = 0;
+    while (n < 6 && c[n]) { o[n] = c[n]; n++; }
+    if (v >= 1 && v <= 3) { for (j = 0; j < v && j < n; j++) o[j] = (int8_t)(o[j] + 12); }   /* inversions: the lowest go up */
+    else if (v == 4) o[1] = (int8_t)(o[1] + 12);                       /* open: the second note an octave up */
+    else if (v == 5) { for (j = 1; j < n; j += 2) o[j] = (int8_t)(o[j] + 12); }              /* wide: every other one */
+    else if (v == 6) o[0] = -12;                                       /* bass: the root an octave down */
+    for (j = 1; j < n; j++) {                      /* (never the same note twice: two saws in unison may cancel) */
+        int i;
+        for (i = 0; i < j; i++) if (o[i] == o[j]) { o[j] = (int8_t)(o[j] + 12); i = -1; }
+    }
+    return n;
+}
+int eng_chord(float color, float sub, int8_t *o) { return chord_notes(color, sub, o); }   /* (for the screen) */
+
+/* The machines. Each runs into the same saturated filter and amp; the filter envelope (F.DECAY) also
  * moves the timbre inside the machine (the sync's ratio, the tone's index), so a note opens and settles.
  * All drift a little (a slow random walk, about 2 cents), as two analogue oscillators would. */
 static inline __attribute__((always_inline))
@@ -432,6 +463,8 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
     /* DUAL: the second saw comes in up to half the colour, the sync voice past it */
     const float dmix = c < 0.5f ? c * 2.0f : 1.0f, smix = c > 0.5f ? (c - 0.5f) * 2.0f : 0.0f;
     const float dnorm = 1.0f / (1.0f + 0.55f * dmix);
+    float cp[6], cr[6], ci[6], cg = 0.0f;          /* CHORD: phases, ratios, increments, level */
+    int cn = 0;
     /* PULSE: width from the colour, its own slow PWM; BITS: tri to pulse, then the crumble */
     const float pw0 = 0.5f - 0.36f * c;
     const float bpw = c < 0.6f ? 0.5f : c < 0.8f ? 0.25f : 0.125f, bsteps = (float)(int)(32.0f - 26.0f * c), binv = 1.0f / bsteps;
@@ -442,7 +475,15 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
     uint32_t ctr = v->ctr;
     int oatt = v->oatt, i;
     const int xon = xidx != 0.0f;
-    {   /* the timbre as it stands (a pass can start between two updates) */
+    if (sw == 4) {
+        static const float CENT[6] = {0.0f, 0.0013f, -0.0013f, 0.002f, -0.002f, 0.0007f};   /* a hair apart: alive, not out of tune */
+        int8_t no[6];
+        int j;
+        cn = chord_notes(c, sub, no);
+        cp[0] = v->phase; cp[1] = v->ph2; cp[2] = v->ph3; cp[3] = v->subph; cp[4] = v->lfo; cp[5] = v->mfb;
+        for (j = 0; j < 6; j++) { cr[j] = j < cn ? pl_exp2f((float)no[j] * (1.0f / 12.0f) + CENT[j]) : 0.0f; ci[j] = pl_minf(inc * dr * cr[j], 0.45f); }
+        cg = cn > 5 ? 0.35f : cn > 4 ? 0.38f : cn > 3 ? 0.425f : 0.49f;
+    } else {   /* the timbre as it stands (a pass can start between two updates) */
         float te = 0.35f + 0.65f * fenv;
         ratio = 1.0f + smix * 6.0f * te;
         pw = pw0 + 0.08f * pl_fsin01(lfo);
@@ -462,6 +503,7 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
             fenv *= fcoef;
             drift = drift * 0.9995f + white() * 0.00004f;
             dr = 1.0f + drift;
+            if (sw == 4) { int j; for (j = 0; j < cn; j++) ci[j] = pl_minf(inc * dr * cr[j], 0.45f); }
             if (sw == 0) ratio = 1.0f + smix * 6.0f * te;
             if (sw == 1) {
                 lfo += 0.00011f;                   /* about 0.6 hz */
@@ -505,6 +547,16 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
             o = pl_fsin01(pl_wrap01(t + idx1 * m + idx2 * m2));
             ph3 += ii * 3.0f;
             if (ph3 >= 1.0f) ph3 -= 1.0f;
+        } else if (sw == 4) {                      /* CHORD: a saw a note */
+            int j;
+            o = 0.0f;
+            for (j = 0; j < cn; j++) {
+                float u = xon ? pl_wrap01(cp[j] + pm) : cp[j], d = ci[j];
+                o += 2.0f * u - 1.0f - polyblep(u, d);
+                cp[j] += d;
+                if (cp[j] >= 1.0f) cp[j] -= 1.0f;
+            }
+            o *= cg;
         } else {                                   /* BITS: a 4-bit triangle, a stepped pulse, fewer steps per cycle */
             float tq = pl_floorf(t * bsteps) * binv, x = tq + 0.25f, q;
             if (x >= 1.0f) x -= 1.0f;
@@ -512,7 +564,7 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
             q = pl_floorf((1.0f - 4.0f * (x < 0.0f ? -x : x)) * 7.5f + 0.5f) * (1.0f / 7.5f);
             o = c < 0.4f ? q : (c < 0.55f ? 0.5f * q + 0.4f * (tq < bpw ? 1.0f : -1.0f) : (tq < bpw ? 0.8f : -0.8f));
         }
-        if (sub > 0.0f) {
+        if (sw != 4 && sub > 0.0f) {
             float s = pl_fsin01(subph);
             o += sub * (sw == 3 ? (s < 0.0f ? -0.7f : 0.7f) : s);
             subph += ii * 0.5f;
@@ -540,6 +592,7 @@ void synth_pass(voice_t *v, float *out, int n, const int sw)
     v->xphase = xphase; v->a1 = a1; v->a2 = a2; v->a3 = a3; v->ic1 = ic1 + 1e-20f; v->ic2 = ic2; v->fenv = fenv;
     v->drift = drift; v->lfo = lfo; v->mfb = mfb;
     v->ctr = ctr;
+    if (sw == 4) { v->phase = cp[0]; v->ph2 = cp[1]; v->ph3 = cp[2]; v->subph = cp[3]; v->lfo = cp[4]; v->mfb = cp[5]; }
 }
 
 PL_HOT static void voice_post(voice_t *v, float *out, int n);
@@ -552,6 +605,7 @@ PL_HOT static void voice_core(voice_t *v, float *out, int n)
         case 0: synth_pass(v, out, n, 0); break;
         case 1: synth_pass(v, out, n, 1); break;
         case 2: synth_pass(v, out, n, 2); break;
+        case 4: synth_pass(v, out, n, 4); break;
         default: synth_pass(v, out, n, 3); break;
         }
         voice_post(v, out, n);
@@ -783,6 +837,8 @@ static int rv_mode PL_POOL;                        /* the mode the lines hold no
 static float rv_lpi PL_POOL;                       /* SPACE: the input's low-pass before the quarter rate */
 static float rv_h2 PL_POOL, rv_h2x PL_POOL;        /* SPACE: the low cut's second pole */
 static int rv_tick;
+static volatile float rv_pre PL_POOL, rv_cut PL_POOL, rv_tone PL_POOL;   /* 2.7, its own page: how much sooner the wash comes
+                                                    * (0 as before .. 1 at once), the low cut (octaves), dark -1 .. 1 bright */
 
 static void rv_set_decay(float amt, int space)     /* RT60 0.4 .. 3.4 s with the amount; SPACE 3 .. 25 s */
 {
@@ -897,11 +953,11 @@ static void tone_patch(patch_t *o, float t)        /* bright opens the noise fil
     if (o->dist > 1.0f) o->dist = 1.0f;
 }
 
-/* an LFO on a synth's own value (2.2): v -1..1 across the value's whole range */
+/* an LFO on a synth's own value (2.2; on CHORD the machine's sweep takes it in too): v -1..1 across the value's whole range */
 static void synth_mod(patch_t *o, int k, float v)
 {
     switch (k) {
-    case 0: o->mmode = (uint8_t)pl_clampi((int)((float)o->mmode + v * 3.0f + (v < 0.0f ? -0.5f : 0.5f)), 0, 3); break;
+    case 0: o->mmode = (uint8_t)pl_clampi((int)((float)o->mmode + v * 3.0f + (v < 0.0f ? -0.5f : 0.5f)), 0, o->mmode > 3 ? 4 : 3); break;
     case 1: o->mrate = pl_clampf(o->mrate + v, 0.0f, 1.0f); break;
     case 2: o->mamt = pl_clampf(o->mamt + v, 0.0f, 1.0f); break;
     case 3: o->mix = pl_clampf(o->mix + v, 0.0f, 1.0f); break;
@@ -1373,8 +1429,8 @@ static void render_block(float *outl, float *outr, int n)
      * and reverse come after it, so they still take the tail along */
     if (vamt > 0.0f || rv_sm > 0.0005f) {          /* reverb: FDN at half rate (SPACE: a quarter), stereo */
         float sm = rv_sm, acc = rv_acc, l0 = rv_l0, r0 = rv_r0, l1 = rv_l1, r1 = rv_r1;
-        float hp = rv_hp, hpx = rv_hpx, lpi = rv_lpi, h2 = rv_h2, h2x = rv_h2x, wet, damp, apg, hpc, inmix, irate, dry;
-        int ph = rv_tick, space = mx_verb < 0.0f, rate, j, io[RV_N];
+        float hp = rv_hp, hpx = rv_hpx, lpi = rv_lpi, h2 = rv_h2, h2x = rv_h2x, wet, damp, apg, hpc, inmix, irate, dry, early;
+        int ph = rv_tick, space = mx_verb < 0.0f, rate, j, io[RV_N], et[4];
         float fr[RV_N];
         int sends = (tk_send[0] & tk_send[1] & tk_send[2] & tk_send[3]) != 255;
         if (sm == 0.0f || rv_mode != 1 + space) {  /* from silence, or the other mode: no old tail (at another rate) */
@@ -1396,6 +1452,16 @@ static void render_block(float *outl, float *outr, int n)
         apg = space ? 0.75f : 0.6f;
         hpc = space ? 0.853f : 0.976f;             /* low cut ~170 Hz; SPACE 400 Hz at 12 dB an octave (two poles) */
         inmix = space ? 0.5f : 0.35f;
+        if (rv_cut != 0.0f) hpc = 1.0f / (1.0f + (1.0f / hpc - 1.0f) * pl_exp2f(rv_cut));
+        if (rv_tone < 0.0f) damp *= 1.0f + 0.75f * rv_tone;
+        else if (rv_tone > 0.0f) damp += (0.97f - damp) * rv_tone;
+        early = rv_pre;
+        for (j = 0; j < 4; j++) {                  /* the early taps: two a side, the first after the pre-delay, the second half
+                                                    * way to where the lines come in by themselves */
+            static const float SPR[4] = {1.0f, 1.09f, 0.0f, 0.0f};
+            float t0 = (1.0f - early) * (float)rv_len[0], t = j < 2 ? t0 * SPR[j] : 0.5f * (t0 + (float)rv_len[0]) * (j == 2 ? 1.0f : 1.13f);
+            et[j] = pl_clampi((int)t, j < 2 ? 1 + 7 * j : 40, rv_len[j] - 1);
+        }
         if (pl_absf(rv_decay_for - vamt) > 0.01f || rv_space_for != space) rv_set_decay(vamt, space);
         wet = space ? 1.2f + 1.6f * sm : 0.9f;
         if (space) {                               /* the wobble: 1 .. 9 samples early, 0.1 .. 0.25 Hz, once a block */
@@ -1455,6 +1521,16 @@ static void render_block(float *outl, float *outr, int n)
                 l0 = l1; r0 = r1;
                 l1 = (d[0] + d[2] - d[1] * 0.5f) * sm * wet;
                 r1 = (d[1] + d[3] - d[2] * 0.5f) * sm * wet;
+                if (early > 0.0f) {                /* (read past the write heads: what came in et samples ago) */
+                    float e[4];
+                    for (j = 0; j < 4; j++) {
+                        int a2 = rv_pos[j] - et[j];
+                        if (a2 < 0) a2 += rv_len[j];
+                        e[j] = (float)rv_line[j][a2] * (1.0f / RV_SCALE);
+                    }
+                    l1 += (e[0] + 0.7f * e[2]) * sm * wet * pl_minf(early * 4.0f, 1.0f) * 0.9f;
+                    r1 += (e[1] + 0.7f * e[3]) * sm * wet * pl_minf(early * 4.0f, 1.0f) * 0.9f;
+                }
                 if (pl_absf(l1) > pk_verb) pk_verb = pl_absf(l1);
             }
             {
@@ -1604,7 +1680,7 @@ static void make_patch(patch_t *o, int ch, const float *a)
         p.freq   = pl_clampf(a[1], 16.0f, 4200.0f);
         p.oatk   = pl_clampf(a[2], 0.0f, 2.0f);
         p.odec   = pl_clampf(a[3], 0.01f, 8.0f);
-        p.mmode  = (uint8_t)pl_clampf(a[4], 0, 3);
+        p.mmode  = (uint8_t)pl_clampf(a[4], 0, 4);
         p.mrate  = pl_clampf(a[5], 0.0f, 1.0f);
         p.mamt   = pl_clampf(a[6], 0.0f, 1.0f);
         p.fmode  = (uint8_t)pl_clampf(a[7], 0, 2);
@@ -1756,6 +1832,7 @@ void eng_track_peaks(float *p)
     for (c = 0; c < ENG_NCH; c++) { p[c] = tk_pk[c]; tk_pk[c] = 0.0f; }
 }
 
+void eng_set_verb(float pre01, float cut_oct, float tone11) { rv_pre = 1.0f - pre01; rv_cut = cut_oct; rv_tone = tone11; }
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01)
 {
     mx_vol = vol_gain; mx_comp = comp01; mx_drive = drive01; mx_verb = verb01;

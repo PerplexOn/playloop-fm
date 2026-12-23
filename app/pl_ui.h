@@ -7,7 +7,7 @@
 
 /* pages, in the order OCT- / OCT+ walk them */
 enum { PG_STEP, PG_TRACK, PG_PITCH, PG_GROOVE, PG_SOUND, PG_SYNTH, PG_RANDOM, PG_FX, PG_MIX, PG_PATTERN, PG_SONG,
-       PG_LIB, PG_SETUP, PG_LFO, PG_MIDI, PG_COLOR, NPAGES };   /* (PG_TRACK: the TRACKS overview, HOME again from STEP) */
+       PG_LIB, PG_SETUP, PG_LFO, PG_MIDI, PG_COLOR, PG_VERB, NPAGES };   /* (PG_TRACK: the TRACKS overview, HOME again from STEP) */
 
 /* the black keys, left to right: tracks K S H P, sounds 1..4, MUTE, CLEAR, UNDO */
 enum { BK_K, BK_S, BK_H, BK_P, BK_S1, BK_S2, BK_S3, BK_S4, BK_MUTE, BK_CLEAR, BK_UNDO, NBK };
