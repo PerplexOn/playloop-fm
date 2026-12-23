@@ -16,7 +16,7 @@
 /* master fx mask bits (as the original engine) */
 enum {
     FXE_ECHO = 1, FXE_CRUSH = 2, FXE_TAPE = 4, FXE_REV = 8, FXE_SPEW = 16, FXE_RING = 64,
-    FXE_FUZZ = 128, FXE_SWEEP = 512
+    FXE_FUZZ = 128, FXE_MUTE = 256, FXE_SWEEP = 512, FXE_GATE = 1024
 };
 
 typedef struct {
@@ -51,6 +51,7 @@ void eng_set_tempo(float bpm);
 void eng_set_capture(int on);
 void eng_set_fx_values(float crush01, float tape_sec, int rev_16ths, float fuzz01, int echo_16ths,
                        float spew_fb01, float ring_hz, int sweep_16ths, uint32_t anchor, float samples_per_16th);
+void eng_set_gate(float mute_sec, float gate_16ths);   /* MUTE's fade; GATE's length, open for its first half */
 void eng_set_verb(float pre01, float cut_oct, float tone11);   /* the reverb's page: pre-delay 1 (as built in) .. 0, its low cut
                                                    up or down in octaves, dark -1 .. 1 bright; 1, 0, 0: as before 2.7 */
 #define ENG_NCHORD 21

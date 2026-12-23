@@ -56,11 +56,14 @@ static inline int trk_div(const track_t *t) { return t->div == 2 || t->div == 4 
 static inline int trk_mul(const track_t *t) { return t->div == DIV_32 ? 2 : 1; }                 /* steps a sixteenth */
 static inline int trk_note(const track_t *t) { return t->div == DIV_32 ? 32 : 16 / trk_div(t); } /* 1/n */
 
-/* punch-in effects, in the order of the white keys on the FX page */
+/* punch-in effects. Two numbers since 2.8: the KEY (0..NFX-1, the white keys: held, amount, lane, LFO target, ALGORITHM)
+ * and the EFFECT on it (FX_*), fx_of(key), any of NFXK; a new song has the first sixteen in this order */
+#define NFX 16
 enum { FX_REP, FX_ROLL, FX_HALF, FX_SKIP,
        FX_REV, FX_TAPE, FX_ECHO, FX_SPEW,
        FX_FILTER, FX_SWEEP, FX_CRUSH, FX_FUZZ,
-       FX_RING, FX_FM, FX_PITCH, FX_MORPH, NFX };
+       FX_RING, FX_FM, FX_PITCH, FX_MORPH,
+       FX_MUTE, FX_GATE, FX_CLIMB, NFXK };
 
 typedef struct { uint16_t mask; uint8_t amt[NFX]; } fxstep_t;   /* a recorded lane step: amounts 0..255 */
 
@@ -91,7 +94,7 @@ typedef struct {
     float def;
     uint16_t eng;                        /* the engine's mask bit, 0 = the sequencer plays it */
 } fxdef_t;
-extern const fxdef_t FXDEF[NFX];
+extern const fxdef_t FXDEF[NFXK];
 
 /* ------------------------------------------------------------ LFOs (1.5): one for all tracks, one per track */
 enum { LS_SINE, LS_TRI, LS_RAMP, LS_SQUARE, LS_SH, LS_DRIFT, LS_HIT, NLSHAPE };
@@ -125,6 +128,7 @@ typedef struct {
     uint8_t song_on;
     uint8_t bpm;
     float fxamt[NFX];                    /* crank positions 0..1 */
+    uint8_t fxkey[NFX];                  /* the effect on each key (2.8) */
     mix_t mix;
     float morph;                         /* 0..1, song-wide */
     /* 1.1: every pattern has its own kit; kown[n]: pattern n has one (else it takes the kit in use
@@ -159,7 +163,8 @@ typedef struct {                         /* settings (saved with the user sounds
     uint8_t map_ch;                      /* the MIDI map's channel (2.6): 0 off, 1..16 */
     uint8_t notes_out;                   /* MIDI notes out over USB (2.5.4): 0 off, 1 a channel per track (1-4), 2 GM drums on 10 */
     uint8_t pat_now;                     /* a picked pattern: 0 at the bar line, 1 at the next step (2.5.4) */
-    uint8_t algo;                        /* what ALGORITHM turns: an effect FX_*, FX_MORPH the morph (2.6) */
+    uint8_t algo;                        /* what ALGORITHM turns: a key's effect, ALGO_MORPH (15) the morph (2.6), 16: key 16 when
+                                          * something else than MORPH is on it (2.8) */
     uint8_t notes_ch;                    /* notes in (MIDI IN jack, USB from a computer): 0 off, else the channel 1..16 */
 } settings_t;
 
@@ -270,6 +275,10 @@ void seq_step_put(int ch, int pos);      /* step input: the hit into that step o
 int seq_live_pad(int ch);                /* REC: a pad lands on the nearest step of its track; 1 = placed */                   /* muted, or quiet because another track plays solo */
 void seq_enter_slot(int n, int before);  /* pattern n comes up: a pattern without a kit takes before's */
 uint32_t seq_swing_of(uint32_t tick);    /* how late that tick plays, samples */
+static inline int fx_of(int key) { return S.fxkey[key & 15]; }   /* the effect on a key */
+void fx_swap(int key, int d);            /* another effect on it (PRESETS, 2.8) */
+#define ALGO_MORPH 15
+int algo_key(void);                      /* the key ALGORITHM turns, -1: the morph */
 float fx_value(int k);                   /* held: live position, else recorded or live */
 float fx_value_of(int k, float a);
 int fx_list_index(int k, float a);

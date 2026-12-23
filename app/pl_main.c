@@ -52,7 +52,7 @@ void pl_app_init(float sample_rate, uint32_t ms)
     SET.palette = 0; SET.invert = 1;                  /* NIGHT inverted: black on white, as the first start always looked */
     SET.leds = 1; SET.sync = 0;
     SET.rnd_style = 0; SET.rnd_density = 4; SET.lib_open = 0; SET.usb_only = 0; SET.screen_safe = 0; SET.notes_ch = 10;
-    SET.algo = FX_MORPH;                              /* ALGORITHM: the morph, until FX + ALGORITHM picks an effect */
+    SET.algo = ALGO_MORPH;                              /* ALGORITHM: the morph, until FX + ALGORITHM picks an effect */
     pl_memcpy(SET.own, OWN_DEF, sizeof SET.own);
     song_new();
     PL_DIAG_MARK(6);

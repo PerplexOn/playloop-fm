@@ -161,7 +161,9 @@ static const float L_REV[] = {1, 2, 4, 8, 16};
 static const float L_ECHO[] = {1, 2, 3, 4, 6};
 static const float L_SWEEP[] = {32, 16, 8, 4, 2};
 static const char *const T_SWEEP[] = {"2 bar", "1 bar", "1/2", "1/4", "1/8"};
-const fxdef_t FXDEF[NFX] = {
+static const float L_GATE[] = {2, 4.0f / 3.0f, 1, 2.0f / 3.0f, 0.5f, 1.0f / 3.0f};
+static const char *const T_GATE[] = {"1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T"};
+const fxdef_t FXDEF[NFXK] = {
     /* name     label      kind lo   hi    list    n  txt      unit     bi sg d1  def  engine */
     {"REPEAT", "length",  0, 0, 0, L_REP, 6, 0, "/16", 0, 0, 0, 2, 0},
     {"ROLL", "ratchet",   0, 0, 0, L_ROLL, 5, 0, "x", 0, 0, 0, 1, 0},
@@ -179,4 +181,8 @@ const fxdef_t FXDEF[NFX] = {
     {"FM", "amount",      1, 2, 100, 0, 0, 0, "%", 0, 0, 0, 25, 0},
     {"PITCH", "shift",    1, -24, 24, 0, 0, 0, "st", 0, 1, 0, 12, 0},
     {"MORPH", "depth",    1, 0, 100, 0, 0, 0, "%", 0, 0, 0, 100, 0},
+    /* 2.8: on no key until one is given them */
+    {"MUTE", "fade",      1, 0, 2, 0, 0, 0, "s", 0, 0, 1, 0, FXE_MUTE},
+    {"GATE", "chop",      0, 0, 0, L_GATE, 6, T_GATE, "", 0, 0, 0, 1, FXE_GATE},
+    {"CLIMB", "a beat",   1, -12, 12, 0, 0, 0, "st", 0, 1, 0, 4, 0},
 };

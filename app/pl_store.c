@@ -274,6 +274,8 @@ int store_song_encode(uint8_t *buf, int cap)
     for (n = 0; n < SLOTS; n++) { w8(&w, S.pat[n].fx_len); w8(&w, S.pat[n].fx_div); }
     w8(&w, 'V');                                   /* 2.7: the reverb's page */
     w8(&w, S.mix.pre); w8(&w, (uint8_t)S.mix.cut); w8(&w, (uint8_t)S.mix.tone);
+    w8(&w, 'K');                                   /* 2.8: the effect on each key */
+    for (k = 0; k < NFX; k++) w8(&w, S.fxkey[k]);
     return w.bad ? -1 : w.n;
 }
 
@@ -421,6 +423,10 @@ int store_song_decode(const uint8_t *buf, int len)
                     S.mix.pre = (uint8_t)pl_clampi(r8(&r), 0, 100);
                     S.mix.cut = (int8_t)pl_clampi((int8_t)r8(&r), -10, 10);
                     S.mix.tone = (int8_t)pl_clampi((int8_t)r8(&r), -10, 10);
+                    if (!r.bad && r.at + 1 + NFX <= len && buf[r.at] == 'K') {   /* 2.8: the keys' effects (else in their order) */
+                        r.at++;
+                        for (k = 0; k < NFX; k++) { int e = r8(&r); if (e < NFXK) S.fxkey[k] = (uint8_t)e; }
+                    }
                 }
             }
         }
@@ -505,14 +511,14 @@ int store_user_decode(const uint8_t *buf, int len)
         if (r.bad) break;
         user_used[u] = 1;
     }
-    SET.algo = FX_MORPH;
+    SET.algo = ALGO_MORPH;
     SET.pat_now = 0;
     SET.notes_out = 0;
     SET.map_ch = 0;
     pl_memcpy(SET.own, OWN_DEF, sizeof SET.own);
     while (!r.bad && r.at + 2 <= len) {             /* tagged bytes after the sounds (2.5.3 on) */
         int tag = buf[r.at++], v = r8(&r);
-        if (tag == 'A') SET.algo = (uint8_t)(v % NFX);
+        if (tag == 'A') SET.algo = (uint8_t)(v > 16 ? ALGO_MORPH : v);
         else if (tag == 'P') SET.pat_now = (uint8_t)(v != 0);
         else if (tag == 'O') SET.notes_out = (uint8_t)(v > 2 ? 0 : v);
         else if (tag == 'H') {

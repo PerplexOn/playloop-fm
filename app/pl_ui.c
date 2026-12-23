@@ -296,7 +296,7 @@ static void edit_steps(int knob, int d)
 static int snd_cur(void) { return CH[Q.cur].last.snd & 3; }
 
 /* one click of KNOB 4 on an effect: a 24th of the way; PITCH a semitone (2.5.3, #7: it went in whole tones) */
-static float fx_click(int k) { return k == FX_PITCH ? 1.0f / (FXDEF[k].hi - FXDEF[k].lo) : 1.0f / 24.0f; }
+static float fx_click(int key) { int k = fx_of(key); return k == FX_PITCH || k == FX_CLIMB ? 1.0f / (FXDEF[k].hi - FXDEF[k].lo) : 1.0f / 24.0f; }
 
 static int fx_any_live(void) { int i; for (i = 0; i < NFX; i++) if (Q.fx_live[i]) return 1; return 0; }
 
@@ -992,7 +992,7 @@ int ui_map_in(uint8_t status, uint8_t d1, uint8_t d2)
     if (ty == 0xB0) {
         float v = (float)(d2 & 0x7F) / 127.0f;
         if (n == 1) {                                      /* ALGORITHM, set where the controller stands */
-            if (SET.algo % NFX == FX_MORPH) S.morph = v; else algo_v = v;
+            if (algo_key() < 0) S.morph = v; else algo_v = v;
             U.overlay = OV_MORPH;
             U.overlay_until = now_ms + 1400u;
         } else if (n == 2) {                               /* the punch-in's amount: the held one, else the picked */
@@ -1891,13 +1891,14 @@ void ui_frame(const pl_input_t *in)
     if (in->enc[E_ALGO]) {
         int d = in->enc[E_ALGO];
         if (ui_fx_held()) {                              /* FX held: what ALGORITHM turns (2.6), the 16 in a ring */
-            SET.algo = (uint8_t)((SET.algo + NFX * 4 + d) % NFX);
+            int m = d < 0 ? -d : d;                      /* (key 16 beside the morph only when something else is on it, 2.8) */
+            while (m--) do SET.algo = (uint8_t)((SET.algo + (d > 0 ? 1 : NFX)) % (NFX + 1)); while (SET.algo == 16 && fx_of(15) == FX_MORPH);
             algo_v = 0.0f;                             /* (the one it had goes off) */
             btn_used[B_FX] = 1;                          /* (letting go is no tap: no FX page) */
             set_unsaved = 1;
             U.overlay = OV_PICK;
             U.overlay_until = now_ms + 1400u;
-        } else if (SET.algo % NFX == FX_MORPH) {         /* morph, as always */
+        } else if (algo_key() < 0) {                     /* morph, as always */
             S.morph = pl_clampf(S.morph + (float)d / 24.0f, 0.0f, 1.0f);
             U.overlay = OV_MORPH;
             U.overlay_until = now_ms + 1400u;
@@ -1909,7 +1910,15 @@ void ui_frame(const pl_input_t *in)
         }
         U.full_redraw = 1;
     }
-    if (in->enc[E_PRESETS]) {
+    if (in->enc[E_PRESETS] && fx_any_live()) {           /* an effect's key held: another effect on it (2.8) */
+        int k = Q.focus_fx;
+        if (k < 0 || !Q.fx_live[k]) for (k = 0; k < NFX - 1 && !Q.fx_live[k]; k++) {}
+        fx_swap(k, in->enc[E_PRESETS]);
+        U.swap_t = now_ms ? now_ms : 1u;
+        btn_used[B_FX] = 1;
+        ui_mark_dirty();
+        U.full_redraw = 1;
+    } else if (in->enc[E_PRESETS]) {
         int d = in->enc[E_PRESETS] > 0 ? 1 : -1, n = in->enc[E_PRESETS] > 0 ? in->enc[E_PRESETS] : -in->enc[E_PRESETS];
         undo_touch(U_SOUND, Q.cur, snd_cur());
         while (n--) lab_browse(Q.cur, snd_cur(), d);
@@ -1941,8 +1950,8 @@ rest:
     for (i = 0; i < NFX; i++) if (Q.fx_live[i]) Q.live_bits |= (uint16_t)(1u << i);
     if (Q.focus_fx >= 0 && !Q.fx_live[Q.focus_fx] && U.page != PG_FX) Q.focus_fx = -1;
     {   /* ALGORITHM on an effect: on above its left end (a hand on the effect wins, the engine sees to that) */
-        int ak = SET.algo % NFX;
-        algo_k = (ak != FX_MORPH && algo_v > 0.0f) ? ak : -1;
+        int ak = algo_key();
+        algo_k = (ak >= 0 && algo_v > 0.0f) ? ak : -1;
         if (algo_k >= 0) { algo_a = fx_algo_amount(ak, algo_v); if (!Q.fx_live[ak]) Q.fx_use[ak] = algo_a; }
     }
     Q.rec_arm = rec && Q.playing && (Q.live_bits || Q.erasing || algo_k >= 0);

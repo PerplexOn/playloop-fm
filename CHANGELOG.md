@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2.8.0
+
+- **Punch-ins, any effect on any key (#11):** hold an effect's key and turn PRESETS: another effect sits on it. Saved
+  with the song; the same effect can be on several keys, each with its own amount. The recorded lane, LFOs, ALGORITHM,
+  the Launchpad and the MIDI map follow the key. Nothing changes until you turn it. Older firmware plays the old effect.
+- **Three new effects:** MUTE (everything silent, tails too; KNOB 4 a fade), GATE (chops in time, 1/8 to 1/32 and
+  triplets), CLIMB (the last eighth loops and its pitch climbs or falls, KNOB 4 in semitones a beat). They are on no key at first.
+- **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
+
 ## 2.7.0
 
 - **Chords (#12):** a fifth synth machine, CHORD: one note plays a whole chord, up to six saws through one filter.

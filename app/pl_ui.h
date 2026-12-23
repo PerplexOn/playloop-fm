@@ -61,6 +61,7 @@ typedef struct {
     int kb_last, bk_last;                /* the knob turned last, the black key pressed last */
     int nav, nav_sel;                    /* the page map (HOME held): open, the slot picked */
     uint32_t ov_t0;                      /* when the current full-screen layer came up */
+    uint32_t swap_t;                     /* a punch-in key got another effect, when (2.8) */
     float meter_pk[5];                   /* peak hold (MIX: level comp drive reverb, then the held track) */
     uint32_t meter_pk_t[5];
     float bpm_roll;

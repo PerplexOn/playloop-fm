@@ -709,6 +709,10 @@ static volatile float mx_vol = 1.0f, mx_comp, mx_drive, mx_verb, mx_master = 1.0
 static volatile float mt_out, mt_gr, mt_heat, mt_verb, mt_load, mt_busy, mt_span;
 static volatile int mt_over;
 
+static volatile float fx_mute_sec PL_POOL, fx_gate_len PL_POOL;   /* MUTE's fade, GATE's length in 16ths (2.8) */
+static float cut_g PL_POOL;                        /* how far the two have shut the sound: 0 open .. 1 silent */
+static float mute_g PL_POOL;
+
 static float duck = 1.0f;
 static float cr_l, cr_r;
 static int cr_ctr;
@@ -1619,6 +1623,28 @@ static void render_block(float *outl, float *outr, int n)
         for (i = 0; i < n; i++) L[i] = R[i] = 0.0f;
     }
 
+    if ((mask & (FXE_MUTE | FXE_GATE)) || cut_g > 0.0f || mute_g > 0.0f) {   /* MUTE and GATE (2.8): last, tails and all */
+        const float slew = 1.0f / (0.0015f * SR), up = 1.0f / (0.004f * SR);
+        float ms = fx_mute_sec, mstep = ms * SR < 0.004f * SR ? up : 1.0f / (ms * SR), len, ph = 0.0f, dp = 0.0f;
+        int gate = (mask & FXE_GATE) != 0, mute = (mask & FXE_MUTE) != 0;
+        if (gate) {
+            len = (fx_step < 1000.0f ? 1000.0f : fx_step) * (fx_gate_len < 0.25f ? 1.0f : fx_gate_len);
+            ph = grid_phase(len); dp = 1.0f / len;
+        }
+        for (i = 0; i < n; i++) {
+            float g;
+            if (gate) {                            /* open for its first half */
+                float to = ph < 0.5f ? 0.0f : 1.0f;
+                cut_g += pl_clampf(to - cut_g, -slew, slew);
+                ph += dp; if (ph >= 1.0f) ph -= 1.0f;
+            } else cut_g = cut_g > slew ? cut_g - slew : 0.0f;
+            if (mute) mute_g = mute_g + mstep < 1.0f ? mute_g + mstep : 1.0f;
+            else mute_g = mute_g > up ? mute_g - up : 0.0f;
+            g = (1.0f - cut_g) * (1.0f - mute_g) * (1.0f - mute_g);
+            L[i] *= g; R[i] *= g;
+        }
+    }
+
     {   /* volume, soft clip, MASTER, out */
         float vol = mx_vol, ms = master_sm, mt = mx_master;
         const float mk = 0.002f * 44100.0f * INV_SR;
@@ -1832,6 +1858,7 @@ void eng_track_peaks(float *p)
     for (c = 0; c < ENG_NCH; c++) { p[c] = tk_pk[c]; tk_pk[c] = 0.0f; }
 }
 
+void eng_set_gate(float mute_sec, float gate_16ths) { fx_mute_sec = mute_sec; fx_gate_len = gate_16ths; }
 void eng_set_verb(float pre01, float cut_oct, float tone11) { rv_pre = 1.0f - pre01; rv_cut = cut_oct; rv_tone = tone11; }
 void eng_set_mix(float vol_gain, float comp01, float drive01, float verb01)
 {

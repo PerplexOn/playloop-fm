@@ -1,0 +1,59 @@
+# 2.8: another effect on a punch-in key (hold it, turn PRESETS); MUTE, GATE and CLIMB; kept with the song
+wait 5000
+fxkeys
+tap FX
+wait 100
+shot fk_page
+echo --- key 16 (MORPH): one on is MUTE, three on CLIMB; ALGORITHM stays the morph
+down FX
+down w16
+wait 100
+turn PRESETS 1
+wait 200
+shot fk_swap
+fxkeys
+turn PRESETS 2
+wait 1700
+shot fk_climb
+turn K4 3
+fxkeys
+up w16
+up FX
+settings
+echo --- key 2: from ROLL back past REPEAT to CLIMB, GATE, MUTE; and back again: its amount as it was
+down FX
+down w2
+turn K4 2
+turn PRESETS -3
+wait 100
+fxkeys
+turn PRESETS 3
+fxkeys
+turn PRESETS -3
+wait 1700
+shot fk_gate
+up w2
+up FX
+wait 200
+shot fk_page2
+songtrip
+fxkeys
+echo --- CLIMB played: the loop goes up
+hitlog 12
+tap PLAY
+wait 260
+down FX
+down w16
+wait 1500
+up w16
+up FX
+echo --- recorded
+tap REC
+down FX
+down w2
+wait 500
+up w2
+up FX
+tap REC
+lane
+tap PLAY

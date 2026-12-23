@@ -240,8 +240,8 @@ static void draw_ruler(int y)
     }
 }
 
-static const char *const FXNAME[16] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
-                                       "FILTER", "SWEEP", "CRUSH", "FUZZ", "RING", "FM", "PITCH", "MORPH"};
+static const char *const FXNAME[NFXK] = {"REPEAT", "ROLL", "HALF", "SKIP", "REVERSE", "TAPE", "ECHO", "SPEW",
+                                       "FILTER", "SWEEP", "CRUSH", "FUZZ", "RING", "FM", "PITCH", "MORPH", "MUTE", "GATE", "CLIMB"};
 /* the LFOs (1.5) */
 static const char *const LSHAPE[NLSHAPE] = {"SINE", "TRI", "RAMP", "SQUARE", "S+H", "DRIFT", "PER HIT"};
 static const char *const LSHAPE_T[NLSHAPE] = {"Sine", "Triangle", "Ramp", "Square", "S+H", "Drift", "Per hit"};
@@ -249,8 +249,8 @@ static const char *const LRATE[NLRATE] = {"1/16", "1/8", "1/4", "1/2", "1 BAR", 
 static const char *const LRATE_T[NLRATE] = {"1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars"};
 static const char *const LTGT[LT_FX] = {"OFF", "LEVEL", "PITCH", "PAN", "DELAY", "DECAY", "TONE", "CHANCE"};
 static const char *const SYNAME[NSYT] = {"MACHINE", "COLOR", "SUB", "NOISE", "GLIDE", "RESO", "F.ENV", "DRIVE"};
-static const char *lfo_tgt_name(int t) { return t < LT_FX ? LTGT[t] : t < LT_SYN ? FXNAME[(t - LT_FX) & 15] : SYNAME[(t - LT_SYN) % NSYT]; }
-static const char *const *lfo_tgt_icon(int t) { return t < LT_FX ? TGIC[t] : t < LT_SYN ? FXIC[(t - LT_FX) & 15] : SYIC[(t - LT_SYN) % NSYT]; }
+static const char *lfo_tgt_name(int t) { return t < LT_FX ? LTGT[t] : t < LT_SYN ? FXNAME[fx_of(t - LT_FX)] : SYNAME[(t - LT_SYN) % NSYT]; }
+static const char *const *lfo_tgt_icon(int t) { return t < LT_FX ? TGIC[t] : t < LT_SYN ? FXIC[fx_of(t - LT_FX)] : SYIC[(t - LT_SYN) % NSYT]; }
 
 /* ------------------------------------------------------------ the knob bar */
 
@@ -438,7 +438,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
     case PG_FX: {
         int fx = Q.focus_fx < 0 ? 0 : Q.focus_fx;
         slot_label(&k[0], "Effect");
-        pl_strncpy(k[0].value, FXDEF[fx].name, 20);
+        pl_strncpy(k[0].value, FXDEF[fx_of(fx)].name, 20);
         k[0].frac = fx / 15.0f;
         {   /* the recorded lane: length and clock, the bars it spans in the caption below */
             const pattern_t *pt = &S.pat[Q.cur_slot];
@@ -447,7 +447,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
             slot_label(&k[1], "Lane"); g_fmt(k[1].value, 20, "%d STEPS", ll); k[1].frac = (ll - 1) / 15.0f;
             slot_label(&k[2], "Lane clock"); pl_strncpy(k[2].value, LD[pt->fx_div & 3], 20); k[2].frac = (pt->fx_div & 3) / 3.0f;
         }
-        slot_label(&k[3], FXDEF[fx].label);
+        slot_label(&k[3], FXDEF[fx_of(fx)].label);
         fx_text(fx, k[3].value, 20);
         upcase(k[3].value);
         k[3].frac = S.fxamt[fx];
@@ -608,7 +608,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         for (i = 0; i < NFX; i++) any |= Q.fx_live[i];
         if (any && fx >= 0) {
             k[3].empty = 0; k[3].bi = 0;
-            slot_label(&k[3], FXDEF[fx].label);
+            slot_label(&k[3], FXDEF[fx_of(fx)].label);
             fx_text(fx, k[3].value, 20);
             upcase(k[3].value);
             k[3].frac = S.fxamt[fx];
@@ -714,7 +714,7 @@ static void draw_keystrip_at(int y, int rest)
         if (lv == LED_ON) g_fill(x + 2, y + 21, STEP_W - 3, 9, C_INK);
         else if (lv == LED_MID || lv == LED_BREATH) g_dither(x + 2, y + 21, STEP_W - 3, 9);
         if (U.page == PG_FX || ((pl_leds[B_FX] == LED_ON))) {
-            g_icon(FXIC[w], 8, x + 4, y + 20, 1, lv == LED_ON ? C_PAPER : C_INK);
+            g_icon(FXIC[fx_of(w)], 8, x + 4, y + 20, 1, lv == LED_ON ? C_PAPER : C_INK);
         }
     }
     for (b = 0; b < NBK; b++) {
@@ -797,21 +797,21 @@ static void draw_layer(int kind)
         g_disc(GW - 24, off + 167, on ? 9 : 4, C_PAPER);
         g_text("SELECT tempo, KNOB 4 swing", 12, off + 214, C_PAPER);
     } else if (kind == 4) {                            /* FX held, ALGORITHM turned: what the knob turns */
-        int k = SET.algo % NFX, i;
-        scene_big(k, fx_clock[k], 33);
+        int k = algo_key(), i, e = k < 0 ? FX_MORPH : fx_of(k);
+        scene_big(e, fx_clock[k < 0 ? NFX : k], 33);
         g_caps("ALGORITHM", 8, 8, 2, C_PAPER);
-        g_caps(FXNAME[k], 8, 22, 4, C_PAPER);
+        g_caps(FXNAME[e], 8, 22, 4, C_PAPER);
         for (i = 0; i < NFX; i++) {                    /* the 16, as the white keys: where it is */
             int cx = 8 + i * 14;
-            if (i == k) g_fill(cx, 204, 12, 10, C_PAPER); else g_rect(cx, 204, 12, 10, C_PAPER);
+            if (i == (k < 0 ? 15 : k)) g_fill(cx, 204, 12, 10, C_PAPER); else g_rect(cx, 204, 12, 10, C_PAPER);
         }
         g_text("Let go of FX to keep it", 8, 220, C_PAPER);
-    } else if (kind == 2 && SET.algo % NFX != FX_MORPH) {   /* ALGORITHM on an effect: 0 off, then on, deeper */
-        int k = SET.algo % NFX;
+    } else if (kind == 2 && algo_key() >= 0) {   /* ALGORITHM on an effect: 0 off, then on, deeper */
+        int k = algo_key();
         char lab[20], val[24];
-        scene_big(k, fx_clock[k], 33);
-        g_caps(FXNAME[k], 8, 8, 4, C_PAPER);
-        pl_strncpy(lab, FXDEF[k].label, sizeof lab);
+        scene_big(fx_of(k), fx_clock[k], 33);
+        g_caps(FXNAME[fx_of(k)], 8, 8, 4, C_PAPER);
+        pl_strncpy(lab, FXDEF[fx_of(k)].label, sizeof lab);
         upcase(lab);
         if (ui_algo_v() <= 0.0f) pl_strncpy(val, "OFF", sizeof val); else { fx_text(k, val, sizeof val); upcase(val); }
         g_caps(lab, 8, 209, 2, C_PAPER);
@@ -1284,8 +1284,8 @@ static uint32_t hash2(uint32_t a, uint32_t b) { uint32_t h = a * 2654435761u ^ (
  * the tempo at full), so turning KNOB 4 makes the picture race or crawl with the sound. Index 16: the
  * global morph. On the PUNCH-IN page an effect at rest shows its scene still, at a pose that reads. */
 static float fx_clock[NFX + 1];
-static const float FX_POSE[NFX + 1] = {0.6f, 0.3f, 0.6f, 0.45f, 0.5f, 0.1f, 0.3f, 0.5f, 1.0f, 0.4f, 1.2f, 0.2f,
-                                       0.9f, 0.5f, 1.3f, 1.0f, 1.0f};
+static const float FX_POSE[NFXK] = {0.6f, 0.3f, 0.6f, 0.45f, 0.5f, 0.1f, 0.3f, 0.5f, 1.0f, 0.4f, 1.2f, 0.2f,
+                                       0.9f, 0.5f, 1.3f, 1.0f, 0.5f, 0.0f, 3.5f};
 
 static void fx_clocks_run(void)                       /* once a frame */
 {
@@ -1458,6 +1458,28 @@ static void fx_anim(int fx, int x, int y, float b, int fg)
         g_fill(nx + 3, ny - 7, 2, 2, fg);
         break;
     }
+    case FX_MUTE: {                                    /* MUTE: a loudspeaker, its waves gone, a cross blinking */
+        g_fill(x + 2, y + 9, 4, 7, fg);
+        g_tri(x + 5, y + 12, x + 11, y + 4, x + 11, y + 20, fg);
+        if (ph < 0.75f) { g_line(x + 15, y + 9, x + 21, y + 15, fg); g_line(x + 21, y + 9, x + 15, y + 15, fg);
+                          g_line(x + 16, y + 9, x + 22, y + 15, fg); g_line(x + 22, y + 9, x + 16, y + 15, fg); }
+        break;
+    }
+    case FX_GATE: {                                    /* GATE: a wave cut into slices, running through */
+        int o = (int)(ph * 8.0f);
+        for (i = 0; i < 24; i++) {
+            int h = 3 + (int)(pl_absf(SN((float)i / 24.0f + 0.1f)) * 7.0f);
+            if (((i + o) & 7) < 4) g_fill(x + i, y + 12 - h, 1, 2 * h, fg); else g_fill(x + i, y + 12, 1, 1, fg);
+        }
+        break;
+    }
+    case FX_CLIMB: {                                   /* CLIMB: a loop's bars, each round higher */
+        int up = (int)(pl_wrap01(b * 0.25f) * 4.0f);
+        for (i = 0; i < 4; i++) {
+            if (i <= up) g_fill(x + 1 + i * 6, y + 15 - i * 4, 4, 6, fg); else g_fill(x + 1 + i * 6, y + 20 - i * 4, 4, 1, fg);
+        }
+        break;
+    }
     default: {                                         /* MORPH: a square melting into a circle and back */
         float m = 0.5f - 0.5f * SN(b * 0.25f + 0.25f);
         int dy;
@@ -1502,12 +1524,20 @@ static void draw_fx_layer(void)
     for (i = 0; i < NFX; i++) n += Q.fx_live[i] != 0;
     if (fx < 0 || fx >= NFX || !Q.fx_live[fx]) for (fx = 0; fx < NFX && !Q.fx_live[fx]; fx++) {}
     if (fx >= NFX) return;
-    scene_big(fx, fx_clock[fx], 33);
-    g_caps(FXNAME[fx], 8, 8, 4, C_PAPER);
+    scene_big(fx_of(fx), fx_clock[fx], 33);
+    g_caps(FXNAME[fx_of(fx)], 8, 8, 4, C_PAPER);
     if (n > 1) { g_fmt(b, sizeof b, "+%d", n - 1); g_caps_r(b, GW - 8, 12, 2, C_PAPER); }
-    {   /* what KNOB 4 does to it, right now */
+    if (U.swap_t && now_ms - U.swap_t < 1500u) {       /* PRESETS just put it on this key (2.8): where it is among them all */
+        for (i = 0; i < NFXK; i++) {
+            int cx = 7 + i * 12;
+            if (i == fx_of(fx)) g_fill(cx, 206, 10, 10, C_PAPER); else g_rect(cx, 206, 10, 10, C_PAPER);
+        }
+        g_fmt(b, sizeof b, "KEY %d", fx + 1);
+        g_caps_r(b, GW - 8, n > 1 ? 26 : 12, 2, C_PAPER);
+        g_text("Let go: it stays on this key", 8, 222, C_PAPER);
+    } else {   /* what KNOB 4 does to it, right now */
         char lab[20], val[24];
-        pl_strncpy(lab, FXDEF[fx].label, sizeof lab);
+        pl_strncpy(lab, FXDEF[fx_of(fx)].label, sizeof lab);
         upcase(lab);
         fx_text(fx, val, sizeof val);
         upcase(val);
@@ -1528,15 +1558,15 @@ static void draw_fx_grid(void)
         cell_xy(i, &x, &y);
         g_rect(x, y, CW, CHT, C_INK);
         g_notch(x, y, CW, 8, C_INK);
-        fx_anim(i, x + CW / 2 - 12, y + 1, (live || shown) ? fx_clock[i] : FX_POSE[i], C_INK);   /* still at rest */
-        g_caps_c(FXNAME[i], x + CW / 2, y + 27, 1, C_INK);
+        fx_anim(fx_of(i), x + CW / 2 - 12, y + 1, (live || shown) ? fx_clock[i] : FX_POSE[fx_of(i)], C_INK);   /* still at rest */
+        g_caps_c(FXNAME[fx_of(i)], x + CW / 2, y + 27, 1, C_INK);
         for (s = 0; s < (pat->fx_len ? pat->fx_len : STEPS); s++) {   /* the lane (its length): a tick where recorded */
             int tx = x + CW / 2 - 16 + s * 2;
             if ((pat->fx[s].mask >> i) & 1u) g_fill(tx, y + 34, 2, 4, C_INK);
             else if (s % 4 == 0) g_pixel(tx, y + 37, C_INK);
         }
         if (Q.playing) g_fill(x + CW / 2 - 16 + lane_shown * 2, y + 33, 2, 6, C_XOR);
-        if (i == SET.algo % NFX && i != FX_MORPH) {    /* on ALGORITHM: a little knob, top left, clear of the edge */
+        if (i == algo_key()) {    /* on ALGORITHM: a little knob, top left, clear of the edge */
             g_disc(x + 7, y + 8, 3, C_INK);
             g_fill(x + 7, y + 5, 1, 3, C_PAPER);
         }
@@ -2183,6 +2213,9 @@ static void draw_band_content(int kind, int y)
             else pl_strncpy(b, "In: MIDI IN jack or USB", sizeof b);
             g_text(b, BAND_X, y + 2, C_INK);
             g_text(same ? "the map wins, no notes in" : "Out: USB", BAND_X, y + 18, C_INK);
+        } else if (U.page == PG_FX) {                  /* PUNCH-IN at rest: how to change what is on the keys (2.8) */
+            g_text("Hold a key, turn PRESETS:", BAND_X, y + 2, C_INK);
+            g_text("another effect on it", BAND_X, y + 18, C_INK);
         } else if (U.page == PG_VERB) {                /* REVERB at rest */
             g_text(mix_verb() ? "Per track: Mix, K S H P held" : "KNOB 1: room or space", BAND_X, y + 2, C_INK);
             g_text("hold CLEAR: as built in", BAND_X, y + 18, C_INK);
