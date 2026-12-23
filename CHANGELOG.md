@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next
+## 2.6.2
 
 - **Your own colors:** a page with a color wheel, GLO a fourth time (Mix, Setup, MIDI, Colors). KNOB 1 picks TEXT or
   BACK, KNOB 2 hue, KNOB 3 strength, KNOB 4 light; the screen changes as you turn. If the two get too close to read,
