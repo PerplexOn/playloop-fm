@@ -1087,6 +1087,26 @@ static void pips(int xl, int xr, int y, int fg)
     }
 }
 
+/* the battery (2.8.1): on MIX beside the DSP's load, three bars or a flash (a USB host); on the other pages only when
+ * it is nearly empty, blinking in the title bar where the pips are */
+static void draw_batt(int x, int y, int lv)
+{
+    int i;
+    g_rect(x, y, 24, 12, C_INK);
+    g_fill(x + 24, y + 3, 2, 6, C_INK);
+    if (lv < 4) for (i = 0; i < lv; i++) g_fill(x + 3 + i * 6, y + 3, 5, 6, C_INK);
+    else { g_line(x + 13, y + 2, x + 9, y + 6, C_INK); g_line(x + 14, y + 2, x + 10, y + 6, C_INK); g_line(x + 9, y + 6, x + 15, y + 6, C_INK);
+           g_line(x + 14, y + 6, x + 10, y + 10, C_INK); g_line(x + 15, y + 6, x + 11, y + 10, C_INK); }
+}
+static int batt_blink(void) { return U.batt == 0 && now_ms % 2400u >= 1600u; }   /* pips 1.6 s, the empty battery 0.8 s */
+static void draw_batt_low(int xl, int xr)
+{
+    int x = (xl + xr) / 2 - 10;
+    if (xr - xl < 24) return;
+    g_rect(x, 3, 18, 9, C_PAPER);
+    g_fill(x + 18, 5, 2, 5, C_PAPER);
+}
+
 static void draw_top(const char *title, int with_pips)
 {
     char b[24];
@@ -1106,7 +1126,8 @@ static void draw_top(const char *title, int with_pips)
     x -= g_caps_w(b, 2);                           /* x: the left edge of what is drawn so far */
     if (Q.ev_amt) { x -= 7 + 12; draw_die(x, 2); }
     if (lfo_any()) { x -= (Q.ev_amt ? 3 : 7) + 12; g_icon(IC_LFO, 12, x, 2, 1, C_PAPER); }   /* an LFO is at work (1.5) */
-    if (with_pips) pips(pip_left(), x, 6, C_PAPER);
+    if (batt_blink()) { int at; draw_batt_low(with_pips && pip_count(U.page, &at) ? pip_left() : 8 + g_caps_w(title, 2), x); }
+    else if (with_pips) pips(pip_left(), x, 6, C_PAPER);
     if (S.morph > 0.0f) g_fill(0, HH - 2, (int)(S.morph * GW + 0.5f), 2, C_XOR);   /* morph: a hairline */
 }
 
@@ -2175,6 +2196,7 @@ static void draw_band_content(int kind, int y)
                 break;
             }
             g_text(U.load_txt[0] ? U.load_txt : "DSP", BAND_X, y + 2, C_INK);
+            if (U.batt <= 4) draw_batt(160, y + 4, U.batt);
             if (late || fl) g_fmt(b, sizeof b, "Dropouts %d (flash %d)", (int)late, (int)fl);
             else pl_strncpy(b, "hold K S H P: its mix", sizeof b);
             g_text(b, BAND_X, y + 18, C_INK);

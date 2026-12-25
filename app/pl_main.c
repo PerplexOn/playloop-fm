@@ -149,6 +149,10 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
                   (int)(m.load_peak * 100.0f + 0.5f));
         }
     }
+    if (in.battery != U.batt) {                  /* (redrawn when it changes) */
+        U.batt = in.battery;
+        if (U.page == PG_MIX) U.full_redraw = 1;
+    }
     ui_frame(&in);
     grid_pump();                                 /* the Launchpad's lights */
     if (U.page == PG_SETUP && SET.usb_only >= 3) {   /* SETUP shows what the port sees: redraw when it changes */

@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2.8.1
+
+- **Battery meter (for #17):** on the Mix page, beside the DSP load: three bars, or a flash while a computer powers the
+  FM-1 over USB. When it is nearly empty, a small empty battery blinks in the title bar of every page. A plain USB
+  charger shows no flash, only the bars. There is no percentage: the FM-1 measures its battery too roughly for that.
+
 ## 2.8.0
 
 - **Chords (#12):** a fifth synth machine, CHORD: one note plays a whole chord, up to six saws through one filter.

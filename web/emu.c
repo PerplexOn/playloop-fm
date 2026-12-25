@@ -35,7 +35,7 @@ static uint8_t flash[NSEC][4096];
 static int flash_dirty;
 static uint16_t col_ink, col_paper = 0xFFFF;
 static int uboot, rt_writes;
-static pl_input_t in;
+static pl_input_t in = {.battery = 255};           /* (a browser has none: not shown) */
 static float out_l[4096], out_r[4096];
 static uint8_t rgba[240 * 240 * 4];
 
@@ -76,7 +76,7 @@ int plat_flash_prog_rt(int s, uint32_t off, const void *src, uint32_t n)
     return plat_flash_prog(s, off, src, n);
 }
 void plat_uboot(void) { uboot = 1; }
-const char *plat_version(void) { return "PLAYLOOP FM 2.8.0 (BROWSER)"; }
+const char *plat_version(void) { return "PLAYLOOP FM 2.8.1 (BROWSER)"; }
 void plat_set_colours(uint16_t i, uint16_t p) { col_ink = i; col_paper = p; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }

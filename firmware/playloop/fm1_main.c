@@ -688,6 +688,9 @@ static void leds_out(void)
 static pl_input_t inp;
 static int32_t pot_sm = 800 * 16;
 
+static int32_t batt_acc PL_POOL;                 /* fm1_batt.h */
+static uint32_t batt_at PL_POOL;
+static int8_t batt_bars PL_POOL;
 static void input_read(uint32_t ms)
 {
     static uint32_t pot_at;
@@ -709,6 +712,12 @@ static void input_read(uint32_t ms)
         inp.master = (uint16_t)(pot_sm / 16);
     }
     inp.usb = usb.config != 0;
+    if (ms - batt_at >= 100u) {              /* the battery (2.8.1): not on the pot's reading's heels, the converter is one */
+        int32_t a = fm1_adc_read(FM1_ADC_BATT);
+        batt_at = ms;
+        if (a > 0) batt_bars = (int8_t)batt_level(batt_bars, batt_filter(&batt_acc, a));
+    }
+    inp.battery = usb.config ? 4u : batt_bars < 0 ? 255u : (uint8_t)batt_bars;
 }
 
 /* ------------------------------------------------------------ flash: 24 sectors in the XDATA areas */
@@ -1130,6 +1139,7 @@ static void pl_fm1_main(void)
     {
         int32_t a = fm1_adc_read(FM1_ADC_MASTER);
         if (a >= 0) pot_sm = a * 16;
+        batt_bars = -1;
         inp.master = (uint16_t)(pot_sm / 16);
     }
     PL_DIAG_MARK(4);

@@ -73,6 +73,7 @@ typedef struct {
     uint32_t bg_try_at, prep_at;
     eng_meter_t meter;
     float meter_disp[5];
+    uint8_t batt;                        /* the battery, as pl_input_t's (2.8.1) */
     char load_txt[24];
     int full_redraw;
     int pad_flash[NTRK];                 /* a track pad was hit: its letter flashes */

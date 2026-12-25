@@ -26,7 +26,7 @@ typedef struct {
     uint32_t keys;                       /* bit per note key (held) */
     int16_t enc[NENC];                   /* clicks since the last frame, + = clockwise */
     uint16_t master;                     /* MASTER pot 0..1023 */
-    uint8_t battery;                     /* 0..100, 255 unknown */
+    uint8_t battery;                     /* 0 (nearly empty) .. 3 bars, 4 a USB host, 255 unknown (2.8.1) */
     uint8_t usb;                         /* a host is connected */
 } pl_input_t;
 
