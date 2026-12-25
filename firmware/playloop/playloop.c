@@ -37,6 +37,7 @@
 #include "fm1_input.h"
 #include "fm1_jack.h"
 #include "fm1_timer.h"
+#define FM1_AUDIO_HOLD 1             /* the sound opens half a second after the start (fm1_main.c) */
 #include "fm1_audio.h"
 #include "fm1_adc.h"
 #include "fm1_batt.h"

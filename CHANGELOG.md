@@ -21,6 +21,7 @@ Newest first.
   charger shows no flash, only the bars. There is no percentage: the FM-1 measures its battery too roughly for that.
 - **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
   at full level for a moment, whatever MASTER said. The level now stays where it is.
+- **Less of a click at power-on:** the sound opens half a second after the start, once the converter has settled.
 - **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
 - **Fix, VOICE keeps your edits (#9):** turning VOICE from a drum's wave to SYNTH and back brought a factory sound and
   lost the edits. Now each comes back as it was, for the last two sounds switched; attack, decay, drive, EQ and level go along.

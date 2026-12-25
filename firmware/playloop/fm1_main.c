@@ -1110,9 +1110,13 @@ static void fm1_fault(const fm1_crash_t *c)  /* a fault: the record survives, th
 }
 
 /* ------------------------------------------------------------ main */
+/* The click at power-on: the converter has only just got its supply when the first samples come, and it is heard
+ * settling. Melodee's finding (Kerem Kilic, GPL-3.0-only): 50 ms of silence are too few, about half a second is enough. */
+#define SND_OPEN_MS 500u
 static void pl_fm1_main(void)
 {
-    uint32_t last_frame = 0;
+    uint32_t last_frame = 0, snd_held = 1;
+    fm1_audio_hold();                        /* before anything else: no click at power-on (2.8.1, below) */
     {
         uint32_t f = irq_save(), id = FL_FAR(fl_jedec_ram)();
         flash_ok = id == 0x856014u || id == 0xB36014u;   /* Puya P25Q80 / UC25HQ80 (units since autumn 2026) */
@@ -1180,6 +1184,10 @@ static void pl_fm1_main(void)
     for (;;) {
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
+        if (snd_held && m >= SND_OPEN_MS) {      /* the converter has settled on silence: now it may be heard */
+            snd_held = 0;
+            fm1_audio_open();
+        }
         host_service(m);                         /* the Launchpad, when the port hosts it */
 #if PLAYLOOP_LINK
         radio_service();                         /* the radio's start and its part of the loop (fm1_radio.c) */
