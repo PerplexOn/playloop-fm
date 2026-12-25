@@ -4,24 +4,21 @@ Newest first.
 
 ## 2.8.0
 
+- **Chords (#12):** a fifth synth machine, CHORD: one note plays a whole chord, up to six saws through one filter.
+  COLOR becomes CHORD (21, from a plain fifth over 7ths, 9ths and 11ths to 13ths), SUB becomes VOICING (close, three
+  inversions, open, wide, root an octave lower). A step's note moves the chord, an LFO on COLOR changes it with each
+  note. Three sounds to start from: T13 dub chord, T14 jazz keys, T15 warm pad. Older firmware plays them as BITS.
 - **Punch-ins, any effect on any key (#11):** hold an effect's key and turn PRESETS: another effect sits on it. Saved
   with the song; the same effect can be on several keys, each with its own amount. The recorded lane, LFOs, ALGORITHM,
   the Launchpad and the MIDI map follow the key. Nothing changes until you turn it. Older firmware plays the old effect.
 - **Three new effects:** MUTE (everything silent, tails too; KNOB 4 a fade), GATE (chops in time, 1/8 to 1/32 and
   triplets), CLIMB (the last eighth loops and its pitch climbs or falls, KNOB 4 in semitones a beat). They are on no key at first.
-- **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
-  at full level for a moment, whatever MASTER said. The level now stays where it is.
-- **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
-
-## 2.7.0
-
-- **Chords (#12):** a fifth synth machine, CHORD: one note plays a whole chord, up to six saws through one filter.
-  COLOR becomes CHORD (21, from a plain fifth over 7ths, 9ths and 11ths to 13ths), SUB becomes VOICING (close, three
-  inversions, open, wide, root an octave lower). A step's note moves the chord, an LFO on COLOR changes it with each
-  note. Three sounds to start from: T13 dub chord, T14 jazz keys, T15 warm pad. Older firmware plays them as BITS.
 - **Reverb page (#11):** FX a second time (or OCT+ after PUNCH-IN). KNOB 1 the reverb as on MIX, KNOB 2 the pre-delay
   (SPACE 0 to 94 ms, ROOM 0 to 47; the top is what it always was), KNOB 3 the low cut, KNOB 4 the tone, dark to bright.
   Saved with the song; hold CLEAR for the old sound. Songs from before sound the same.
+- **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
+  at full level for a moment, whatever MASTER said. The level now stays where it is.
+- **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
 - **Fix, VOICE keeps your edits (#9):** turning VOICE from a drum's wave to SYNTH and back brought a factory sound and
   lost the edits. Now each comes back as it was, for the last two sounds switched; attack, decay, drive, EQ and level go along.
 - **Ableton Link:** a broken message could bring in a tempo that makes no sense; it is kept to 20 to 999 BPM now.

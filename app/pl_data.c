@@ -80,7 +80,7 @@ static const char *const L_WAVE[] = {"sine", "tri", "saw", "synth"};   /* synth 
 static const char *const L_SWAVE[] = {"dual", "pulse", "tone", "bits", "chord"};
 /* the CHORD machine (2.7): the names of pl_engine.c's CHORDS and voicings */
 const char *const CHORD_NAME[ENG_NCHORD] = {"5", "maj", "min", "sus2", "sus4", "6", "min6", "7", "maj7", "min7", "9", "maj9",
-    "min9", "add9", "maj7#11", "min11", "13", "maj13", "min13", "dim7", "4ths"};
+    "min9", "add9", "M7#11", "min11", "13", "maj13", "min13", "dim7", "4ths"};
 const char *const VOICING_NAME[ENG_NVOICING] = {"close", "inv 1", "inv 2", "inv 3", "open", "wide", "bass"};
 static const char *const L_MOD[] = {"sweep", "fm", "noise"};
 static const char *const L_FILT[] = {"low", "band", "high"};
