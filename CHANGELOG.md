@@ -4,12 +4,6 @@ Newest first.
 
 ## 2.8.1
 
-- **Battery meter (for #17):** on the Mix page, beside the DSP load: three bars, or a flash while a computer powers the
-  FM-1 over USB. When it is nearly empty, a small empty battery blinks in the title bar of every page. A plain USB
-  charger shows no flash, only the bars. There is no percentage: the FM-1 measures its battery too roughly for that.
-
-## 2.8.0
-
 - **Chords (#12):** a fifth synth machine, CHORD: one note plays a whole chord, up to six saws through one filter.
   COLOR becomes CHORD (21, from a plain fifth over 7ths, 9ths and 11ths to 13ths), SUB becomes VOICING (close, three
   inversions, open, wide, root an octave lower). A step's note moves the chord, an LFO on COLOR changes it with each
@@ -22,6 +16,9 @@ Newest first.
 - **Reverb page (#11):** FX a second time (or OCT+ after PUNCH-IN). KNOB 1 the reverb as on MIX, KNOB 2 the pre-delay
   (SPACE 0 to 94 ms, ROOM 0 to 47; the top is what it always was), KNOB 3 the low cut, KNOB 4 the tone, dark to bright.
   Saved with the song; hold CLEAR for the old sound. Songs from before sound the same.
+- **Battery meter (for #17):** on the Mix page, beside the DSP load: three bars, or a flash while a computer powers the
+  FM-1 over USB. When it is nearly empty, a small empty battery blinks in the title bar of every page. A plain USB
+  charger shows no flash, only the bars. There is no percentage: the FM-1 measures its battery too roughly for that.
 - **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
   at full level for a moment, whatever MASTER said. The level now stays where it is.
 - **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
