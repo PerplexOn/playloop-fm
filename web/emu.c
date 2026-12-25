@@ -80,7 +80,9 @@ const char *plat_version(void) { return "PLAYLOOP FM 2.8.0 (BROWSER)"; }
 void plat_set_colours(uint16_t i, uint16_t p) { col_ink = i; col_paper = p; }
 void plat_set_leds_level(int lv) { (void)lv; }
 void plat_set_usb_only(int on) { (void)on; }
-int plat_out_gain(float g) { (void)g; return 0; }
+int plat_out_dac(void) { return 0; }
+void plat_out_gain(float g) { (void)g; }
+void plat_out_hand(float total, int start) { (void)total; (void)start; }
 int plat_grid_state(void) { return 0; }      /* (no Launchpad or grid in the browser) */
 int plat_grid_cols(void) { return 0; }
 int plat_grid_room(void) { return 0; }

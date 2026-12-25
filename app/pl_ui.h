@@ -129,7 +129,9 @@ int page_cell(int p);
 void plat_set_leds_level(int lv);        /* 0 off, 1 dim, 2 bright */
 void plat_audio_stats(uint32_t *late, uint32_t *after_flash);   /* audio halves late since start; of those after a flash write */
 void plat_set_screen_safe(int safe);    /* 1: the panel at 12 MHz (SAFE), 0: 60 MHz */
-int plat_out_gain(float g);              /* MASTER on the speaker and headphones alone (2.5.4: USB ONLY and STEMS
+void plat_out_hand(float total, int start);   /* the pot's level, each frame; start: MASTER moves over now (2.8, #16) */
+int plat_out_dac(void);                 /* 1: the DAC has a gain of its own */
+void plat_out_gain(float g);              /* MASTER on the speaker and headphones alone (2.5.4: USB ONLY and STEMS
                                          * record the full mix); 0: the platform can't, the engine applies it */
 void plat_set_usb_only(int mode);      /* 0 BOTH, 1 ONLY (speaker silent while USB records), 2 STEMS (6 channels),
                                          * 3 GRID (the port hosts a Launchpad; no computer meanwhile) */

@@ -63,6 +63,11 @@ void eng_set_track(int ch, float gain, float pan, float drive01, float send01); 
 void eng_track_peaks(float *p);                    /* ENG_NCH peaks since the last call (after level and pan) */
 void eng_set_master(float gain);                   /* the MASTER pot, 0..1 (applied last) */
 float eng_master_now(void);
+float eng_master_sm(void);                         /* where it stands: it follows the pot smoothly (about 11 ms) */
+/* MASTER moves between the engine and the DAC (USB OUT switched): the DAC's gain while the engine's is on its way, so
+ * that the two together are the pot's level all along (#16: the DAC opened at once, the engine was still full) */
+#define ENG_HAND 40                                /* halves of 128 it lasts: 116 ms, ten times that smoothing */
+static inline float eng_hand_gain(float total, float m) { return m <= total || m < 0.0001f ? 1.0f : total / m; }
 void eng_set_stems(int on);                         /* 1: keep each track's voices apart (USB STEMS) */
 const float *eng_stem(int c);                      /* track c, mono, the last eng_render call's frames */
 int eng_sync_out(void);                            /* 1: the left channel carries sync pulses */

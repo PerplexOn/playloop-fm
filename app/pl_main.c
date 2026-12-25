@@ -89,8 +89,12 @@ void pl_app_frame(const pl_input_t *in_raw, uint32_t ms)
     now_ms = ms;
     {   /* MASTER: in USB ONLY and STEMS only on the speaker and headphones, the computer records the full mix (#14) */
         float g = master_gain(in.master);
-        int dac = (SET.usb_only == 1 || SET.usb_only == 2) && SET.sync != 1 && plat_out_gain(g);   /* (PULSE: its level stays) */
+        int dac = (SET.usb_only == 1 || SET.usb_only == 2) && SET.sync != 1 && plat_out_dac();   /* (PULSE: its level stays) */
+        static int8_t was PL_POOL;                /* the hand-over first, then the two gains: the audio can come between */
+        plat_out_hand(g, dac != was);
+        was = (int8_t)dac;
         if (!dac) plat_out_gain(1.0f);
+        else plat_out_gain(g);
         eng_set_master(dac ? 1.0f : g);
     }
     if (SET.sync == 1) sync_apply();

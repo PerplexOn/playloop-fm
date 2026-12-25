@@ -61,7 +61,10 @@ static int mono_sent;
 
 static uint32_t lp[100];
 static float sim_out_gain = 1.0f;               /* MASTER on the speaker alone (USB ONLY, STEMS) */
-int plat_out_gain(float g) { sim_out_gain = g; return 1; }
+static float sim_hand_t; static int sim_hand;
+int plat_out_dac(void) { return 1; }
+void plat_out_gain(float g) { sim_out_gain = g; }
+void plat_out_hand(float total, int start) { sim_hand_t = total; if (start) sim_hand = ENG_HAND; }
 void plat_set_usb_only(int on) { grid_want = on == 3; if (!grid_want) lp_prog_seen = 0; }
 int plat_grid_cols(void) { return sim_model == 4 ? sim_cols : 0; }
 int plat_grid_state(void) { return grid_want ? 2 : 0; }

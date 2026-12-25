@@ -44,15 +44,16 @@ static volatile uint8_t usb_only;
  * at 0, full (RAM is short) */
 static int32_t dac_cut PL_POOL;
 static volatile int32_t out_cut PL_POOL;
-int plat_out_gain(float g)
+static float hand_m0 PL_POOL;                    /* the engine's gain where this half begins */
+static volatile float hand_total PL_POOL;        /* MASTER moving between the engine and the DAC (#16) */
+static volatile uint8_t hand_left PL_POOL;       /* halves to go */
+static int32_t gain_q10(float g) { return (int32_t)(g <= 0.0f ? 0.0f : g >= 1.0f ? 1024.0f : g * 1024.0f + 0.5f); }
+int plat_out_dac(void) { return FELUCCA_UAC; }
+void plat_out_gain(float g) { out_cut = 1024 - gain_q10(g); }
+void plat_out_hand(float total, int start)
 {
-#if FELUCCA_UAC
-    out_cut = 1024 - (int32_t)(g <= 0.0f ? 0.0f : g >= 1.0f ? 1024.0f : g * 1024.0f + 0.5f);
-    return 1;
-#else
-    (void)g;
-    return 0;
-#endif
+    hand_total = total;
+    if (start) hand_left = ENG_HAND;
 }
 /* USB: 0 BOTH (the device plays, the computer records the mix), 1 ONLY (the device silent while it records),
  * 2 STEMS (the device plays; the computer records 6 channels: K S H P and the master; re-enumerates) */
@@ -100,6 +101,7 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
         lk_ref_s = eng_now();
 #endif
 #if FELUCCA_UAC
+        hand_m0 = eng_master_sm();
         uac_render_start();
 #endif
 #if PLAYLOOP_LINK
@@ -138,7 +140,18 @@ void fm1_alnk0_irq(void)                     /* via isr_alnk0 (bsp/chip/fm1_isr.
         }
         {
             int32_t g1 = (usb_only && uac.feed) ? 0 : 1024 - out_cut, g0 = 1024 - dac_cut;
-            if (g0 != g1 || g1 != 1024) {      /* (the USB taps above have the full mix: only the DAC is turned) */
+            if (hand_left && g1) {             /* on its way: sample by sample what the engine has not taken yet */
+                float m = hand_m0, dm = (eng_master_sm() - hand_m0) * (1.0f / (float)HALF_FRAMES), tot = hand_total;
+                int32_t g = 0;
+                hand_left--;
+                for (i = 0; i < HALF_FRAMES; i++) {
+                    m += dm;
+                    g = gain_q10(eng_hand_gain(tot, m));
+                    o[2u * i] = ((o[2u * i] >> 4) * g) >> 6;
+                    o[2u * i + 1u] = ((o[2u * i + 1u] >> 4) * g) >> 6;
+                }
+                dac_cut = 1024 - g;
+            } else if (g0 != g1 || g1 != 1024) {      /* (the USB taps above have the full mix: only the DAC is turned) */
                 for (i = 0; i < HALF_FRAMES; i++) {
                     int32_t g = (g0 * (int32_t)(HALF_FRAMES - i) + g1 * (int32_t)i) / (int32_t)HALF_FRAMES;
                     o[2u * i] = ((o[2u * i] >> 4) * g) >> 6;    /* (24 bit: 20 x 11 bits, no 64-bit products, CPU.md) */

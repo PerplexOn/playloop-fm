@@ -9,6 +9,8 @@ Newest first.
   the Launchpad and the MIDI map follow the key. Nothing changes until you turn it. Older firmware plays the old effect.
 - **Three new effects:** MUTE (everything silent, tails too; KNOB 4 a fade), GATE (chops in time, 1/8 to 1/32 and
   triplets), CLIMB (the last eighth loops and its pitch climbs or falls, KNOB 4 in semitones a beat). They are on no key at first.
+- **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
+  at full level for a moment, whatever MASTER said. The level now stays where it is.
 - **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
 
 ## 2.7.0
