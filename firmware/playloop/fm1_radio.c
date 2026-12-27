@@ -124,8 +124,11 @@ static uint32_t at_peer(void)                     /* the first Link peer's addre
 static uint32_t at_falls(void) { struct plat_wifi_tune t; plat_wifi_tune_info(&t); return t.falls; }
 static void at_begin(uint32_t k)
 {
-    char b[24];
-    g_fmt(b, (int)sizeof b, "air %s at %d s", AT_NAME[k], (int)(fm1_ms / 1000u));   /* (on the log: a crash's rate) */
+    char b[40];
+    uint8_t pw[4];
+    power_read(pw);
+    g_fmt(b, (int)sizeof b, "%s air %d s, pw %d/%d/%d", AT_NAME[k], (int)(fm1_ms / 1000u), (int)(pw[0] & 12u), (int)pw[1],
+          (int)pw[2]);                            /* (the rate first: the log folds lines that start alike; pw: 4 linear, 8 DC-DC / VDC14 / SYSVDD) */   /* (on the log: a crash's rate) */
     shim_log(b);
     at.k = (uint8_t)k;
     at_w0 = AT_W0[k];
@@ -192,6 +195,18 @@ static int at_report(char *t, int n)
     g_fmt(t, n, "Air test (mono, 77/s) to %d.%d.%d.%d, now %s%s", (int)(at.ip >> 24), (int)(at.ip >> 16 & 255u),
           (int)(at.ip >> 8 & 255u), (int)(at.ip & 255u), at.on ? AT_NAME[at.k] : "-", at.on ? "" : " (no Link peer)");
     u = at_len(t);
+    {   /* the supplies: as the start found them, as they are (2.8.1: power_setup) */
+        uint8_t b[4], i;
+        const uint8_t *q = pw_boot;
+        power_read(b);
+        for (i = 0; i < 2u; i++, q = b) {
+            g_fmt(t + u, n - u, "%s%s%s, VDC %d, SYS %d, WL %d", i ? "; now " : "\npower found ", q[0] & 8u ? "DCDC" : "LINEAR",
+                  q[0] & 8u && q[0] & 4u ? "+LINEAR" : "", (int)q[1], (int)q[2], (int)q[3]);
+            u += at_len(t + u);
+        }
+        g_fmt(t + u, n - u, "; up %d s", (int)(fm1_ms / 1000u));
+        u += at_len(t + u);
+    }
     for (k = 0; k < AT_N; k++) {
         if (!at.done[k]) g_fmt(t + u, n - u, "\n%s: not yet", AT_NAME[k]);
         else g_fmt(t + u, n - u, "\n%s: %d/s, lost %d.%d%%, retry %d%%, slow %dx, gaps %d.%d%%, busy %d%%", AT_NAME[k],
