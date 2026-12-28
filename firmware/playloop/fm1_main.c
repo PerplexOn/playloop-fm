@@ -1019,8 +1019,39 @@ const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION " LINK"; }   /
 const char *plat_version(void) { return "PLAYLOOP FM " PL_VERSION; }
 #endif
 
-/* MIDI clock out (from the audio interrupt, the only producer of USB MIDI out in device mode): over USB while no
- * grid is hosted, and over the Bluetooth link (the Bluetooth build) */
+/* The supplies as M-VAVE's firmware sets them, before anything loads them (fm1-base's device/main_fm1.c, its order;
+ * felucca-bsp's fm1_sys.h says why): VDC14 1.60 V, SYSVDD 1.38 V, then the 1.3 V supply from its linear regulator onto the
+ * DC-DC. The boot loader leaves them low; under sustained Wi-Fi the CPU then jumped to a wrong address (fm1-base #133: the
+ * same calls suggested by Charles Vestal). pw_boot: the registers as found (the air test shows them) */
+#if PL_AIRTEST
+static uint8_t pw_boot[4];                       /* ANA_CON0 (bit 2 linear, bit 3 DC-DC), VDC14, SYSVDD, WLDO12_AUTO */
+static void power_read(uint8_t *b)
+{
+    b[0] = fm1_p33_read(FM1_P3_ANA_CON0);
+    b[1] = (uint8_t)fm1_vdc14();
+    b[2] = (uint8_t)fm1_sysvdd();
+    b[3] = fm1_p33_read(FM1_P3_WLDO12_AUTO);
+}
+#endif
+static void power_setup(void)
+{
+    uint32_t f = irq_save(), i;
+#if PL_AIRTEST
+    power_read(pw_boot);
+#endif
+#if !PL_NO_POWER
+    for (i = 0; i < 3u; i++) {                   /* (read back: a raise that did not take is tried again) */
+        fm1_vdc14_raise(7);
+        fm1_sysvdd_raise(15);
+        if (fm1_vdc14() == 7u && fm1_sysvdd() == 15u) break;
+    }
+    (void)fm1_power_stock();
+#else
+    (void)i;
+#endif
+    irq_restore(f);
+}
+
 #if PLAYLOOP_BLE
 #include "fm1_ble.c"
 #elif PLAYLOOP_LINK
@@ -1031,6 +1062,8 @@ void plat_bt_enable(int on) { (void)on; }
 int plat_bt_state(void) { return 0; }
 const char *plat_bt_peer(void) { return ""; }
 #endif
+/* MIDI clock out (from the audio interrupt, the only producer of USB MIDI out in device mode): over USB while no
+ * grid is hosted, and over the Bluetooth link (the Bluetooth build) */
 void plat_midi_rt(uint8_t st)
 {
     uint32_t p = 0x0Fu | (uint32_t)st << 8;
@@ -1091,6 +1124,7 @@ static void fm1_fault(const fm1_crash_t *c)  /* a fault: the record survives, th
 static void pl_fm1_main(void)
 {
     uint32_t last_frame = 0;
+    power_setup();
     {
         uint32_t f = irq_save(), id = FL_FAR(fl_jedec_ram)();
         flash_ok = id == 0x856014u || id == 0xB36014u;   /* Puya P25Q80 / UC25HQ80 (units since autumn 2026) */
