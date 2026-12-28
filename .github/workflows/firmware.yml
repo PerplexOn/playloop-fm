@@ -40,6 +40,7 @@ jobs:
           mkdir -p /tmp/dr || { echo "::error::failed: mkdir -p /tmp/dr"; exit 1; }
           ./sim t_drum.txt /tmp/dr > /dev/null || { echo "::error::failed: ./sim t_drum.txt /tmp/dr > /dev/null"; exit 1; }
           mkdir -p /tmp/mo || { echo "::error::failed: mkdir -p /tmp/mo"; exit 1; }
+          mkdir -p /tmp/mk0 /tmp/mk1 && (echo "model 5"; cat t_grid.txt) > /tmp/t_mk1.txt && ./sim t_grid.txt /tmp/mk0 > /dev/null && ./sim /tmp/t_mk1.txt /tmp/mk1 > /dev/null && for f in s fx amt m z; do cmp /tmp/mk0/$f.ppm /tmp/mk1/$f.ppm || exit 1; done || { echo "::error::failed: an older Launchpad (model 5) plays as the MK3"; exit 1; }
           ./sim t_mono.txt /tmp/mo > /dev/null || { echo "::error::failed: ./sim t_mono.txt /tmp/mo > /dev/null"; exit 1; }
           ./sim t_notes.txt /tmp/mo || { echo "::error::failed: ./sim t_notes.txt /tmp/mo"; exit 1; }
           ./sim t_kitall.txt /tmp/mo || { echo "::error::failed: ./sim t_kitall.txt /tmp/mo"; exit 1; }

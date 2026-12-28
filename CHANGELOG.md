@@ -21,6 +21,8 @@ Newest first.
   charger shows no flash, only the bars. There is no percentage: the FM-1 measures its battery too roughly for that.
 - **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
   at full level for a moment, whatever MASTER said. The level now stays where it is.
+- **Launchpad Mini MK1 and Launchpad S (for #18):** they play as the newer ones, lit in red, green and amber. Setup no
+  longer asks for a powered hub once a controller is connected.
 - **Less of a click at power-on:** the sound opens half a second after the start, once the converter has settled.
 - **Fix, SWEEP:** the filter stood nearly still at one spot while playing; it now swings over its whole length.
 - **Fix, VOICE keeps your edits (#9):** turning VOICE from a drum's wave to SYNTH and back brought a factory sound and

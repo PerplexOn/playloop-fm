@@ -928,6 +928,7 @@ const char *plat_grid_detail(void)
             g_fmt(b, sizeof b, "pads %d:%d", (int)uh.vid, (int)uh.pid);
             return b;
         }
+        if (plat_grid_model() == 5) return uh.pid < 0x0030u ? "S" : "Mini MK1";
         if (uh.vid == 0x1235u && (uh.pid == 0x0113u || plat_grid_model())) return NAME[plat_grid_model()];
         g_fmt(b, sizeof b, "pid %d", (int)uh.pid);   /* not one we know: Mini MK3's way, and the number to report */
         return b;
@@ -939,12 +940,15 @@ const char *plat_grid_detail(void)
     return uh.hub[0].addr ? "hub, waiting" : "line up, asking";
 }
 int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown Novation), 1 Pro MK3, 2 Launchpad X,
-                                              * 3 any other MIDI device: a pad controller (M-VAVE SMC-PAD) */
+                                              * 5 an older one (S, Mini MK1), 3 any other MIDI device: a pad controller (M-VAVE SMC-PAD) */
 {
     if (mono_k) return 4;                    /* a monome grid: serial, whatever its vendor */
     if (uh.vid && uh.vid != 0x1235u) return 3;
     if (uh.vid == 0x1235u && uh.pid == 0x0123u) return 1;
     if (uh.vid == 0x1235u && uh.pid == 0x0103u) return 2;
+    if (uh.vid == 0x1235u && ((uh.pid >= 0x0020u && uh.pid <= 0x002Fu) || (uh.pid >= 0x0036u && uh.pid <= 0x0045u)))
+        return 5;                            /* (16 each: the device ID set in its bootloader; the reference has the S's,
+                                              * the Mini's counted the same way from its 0x36) */
     return 0;
 }
 const char *plat_grid_why(void)              /* the failed step, for a report: step, result, class, EP0 size, length */
@@ -962,7 +966,7 @@ void plat_grid_send(const uint8_t *b, int n)  /* one channel message (3 bytes) o
                                               * that takes programmer mode: the MIDI port (Mini MK3 / X: cable 1,
                                               * after DAW; Pro MK3: cable 0, before DIN and DAW) */
 {
-    uint32_t cab = plat_grid_model() == 1 || plat_grid_model() == 3 ? 0x00u : 0x10u;
+    uint32_t cab = plat_grid_model() == 1 || plat_grid_model() == 3 || plat_grid_model() == 5 ? 0x00u : 0x10u;
     if (!host_on) return;
     if (mono_k) {                            /* a monome grid: a level set (0x18 x y level) as one serial word */
         if (n == 4 && b[0] == 0x18u) (void)midi_out_try(0x18u | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24);

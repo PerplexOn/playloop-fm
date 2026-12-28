@@ -148,7 +148,7 @@ void plat_midi_rt(uint8_t st);           /* MIDI clock / start / stop out (from 
 int plat_grid_state(void);               /* 0 off, 1 looking for one, 2 connected */
 const char *plat_grid_detail(void);
 const char *plat_grid_why(void);
-int plat_grid_model(void);               /* 0 Mini MK3 (or unknown), 1 Pro MK3, 2 Launchpad X, 3 a pad controller, 4 a monome grid */
+int plat_grid_model(void);               /* 0 Mini MK3 (or unknown), 1 Pro MK3, 2 Launchpad X, 3 a pad controller, 4 a monome grid, 5 an older Launchpad (S, Mini MK1) */
 int plat_grid_cols(void);                /* a monome grid: 8 or 16 columns, 0 until it has answered */
 void grid_mono_key(int x, int y, int down);   /* a monome key (pl_mono.h) */
 const char *grid_pad_line(void);         /* a pad controller: what its last pad sent (SETUP shows it) */        /* the failed step, "" when none */     /* what the port sees, a short line for SETUP */

@@ -25,12 +25,14 @@
  * button's height is the amount while it is down, and morph goes back where it was when it is let go. The
  * amount slider (column 8, a punch-in held) stays where it was let go, as KNOB 4 does (2.5.4).
  * The LEDs: what changed, as RGB SysEx (up to 12 a message), as far as the output ring has room.
+ * An older Launchpad (plat_grid_model() 5: S, Mini MK1) plays the same in red, green and amber (pl_mk1.h).
  * A monome grid (plat_grid_model() 4) plays the same, its pads as the left 8 x 8 (pl_mono.h). */
 #include "pl_app.h"
 #include "pl_ui.h"
 #include "pl_port.h"
 #include "pl_gfx.h"
 #include "pl_mono.h"
+#include "pl_mk1.h"
 
 #define LP_PLAY 91
 #define LP_REC 92                            /* top row, next to play: red */
@@ -402,6 +404,13 @@ static int fx_any_live(void)
 void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
 {
     if (plat_grid_model() == 3) { sp_event(status & 0xF0, status & 0x0F, d1, d2); return; }
+    if (plat_grid_model() == 5) {                    /* an older Launchpad: its numbers to the MK3's */
+        int k = mk1_idx(status & 0xF0, d1);
+        if (!k) return;
+        if ((status & 0xF0) == 0x80) d2 = 0;
+        d1 = (uint8_t)k;
+        status = k % 10 == 9 || k > 90 ? 0xB0 : 0x90;
+    }
     int ty = status & 0xF0, on = (ty == 0x90 || ty == 0xB0) && d2 > 0, col = d1 % 10, row = d1 / 10;
     if (ty == 0x90 || ty == 0x80) {                  /* the 8 x 8 pads */
         if (col < 1 || col > 8 || row < 1 || row > 8) return;
@@ -511,6 +520,37 @@ void grid_pump(void)
             }
             lp_led[i] = w;
             room--; sent++;
+        }
+        return;
+    }
+    if (plat_grid_model() == 5) {                    /* an older Launchpad: one short message an LED */
+        uint8_t m[3];
+        room = plat_grid_room() - 4;
+        if (!lp_prog) {                              /* a new connection: all dark, the X-Y layout */
+            if (room < 2) return;
+            m[0] = 0xB0; m[1] = 0; m[2] = 0;
+            plat_grid_send(m, 3);
+            m[2] = 1;
+            plat_grid_send(m, 3);
+            pl_memset(lp_led, 0xFF, sizeof lp_led);
+            pl_memset(lp_morph_held, 0, sizeof lp_morph_held);
+            pl_memset(lp_amt_held, 0, sizeof lp_amt_held);
+            lp_prog = 1;
+            return;
+        }
+        for (i = 0; i < NTRK; i++) if (lp_hit[i]) lp_hit[i]--;
+        if (lp_kit_flash) lp_kit_flash--;
+        if (lp_pdice_flash) lp_pdice_flash--;
+        for (i = 0; i < 2; i++) if (lp_undo_flash[i]) lp_undo_flash[i]--;
+        compose();
+        for (i = 11; i <= 98 && room > 0; i++) {     /* (lp_led holds the velocities: a change the LED can't show costs nothing) */
+            uint32_t v;
+            if (i % 10 == 0) continue;
+            v = mk1_vel(lp_want[i]);
+            if (v == lp_led[i] || !mk1_led(i, (uint8_t)v, m)) continue;
+            plat_grid_send(m, 3);
+            lp_led[i] = v;
+            room--;
         }
         return;
     }

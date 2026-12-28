@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include "../app/pl_platform.h"
 #include "../app/pl_ui.h"
+#include "../app/pl_mk1.h"
 #include "../app/pl_gfx.h"
 #include "../firmware/playloop/fm1_mirror.h"
 
@@ -79,6 +80,14 @@ void plat_grid_send(const uint8_t *m, int n)
         if (n != 4 || m[0] != 0x18 || m[1] >= sim_cols || m[2] > 7 || m[3] > 15) { printf("bad monome word %02x n=%d\n", m[0], n); exit(1); }
         mono_lv[m[1]][m[2]] = m[3];
         mono_sent++;
+        return;
+    }
+    if (sim_model == 5) {                      /* an older Launchpad: its LED's red and green, 0..3 each, as a colour */
+        if (n != 3 || (m[1] | m[2]) & 0x80) { printf("bad MK1 message\n"); exit(1); }
+        if (m[0] == 0xB0 && m[1] == 0) { if (!m[2]) memset(lp, 0, sizeof lp); return; }
+        i = mk1_idx(m[0], m[1]);
+        if (!i || (m[2] & 0x4C) != 0x0C) { printf("bad MK1 LED %02x %d %d\n", m[0], m[1], m[2]); exit(1); }
+        lp[i] = (uint32_t)((m[2] & 3) * 42) << 16 | (uint32_t)((m[2] >> 4 & 3) * 42) << 8;
         return;
     }
     if (n == 9 && m[0] == 0xF0 && m[5] == 0x0D && m[6] == 0x0E && m[7] == 1) { lp_prog_seen = 1; memset(lp, 0, sizeof lp); return; }
@@ -611,6 +620,9 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(cmd, "lp")) {      /* lp NOTE 1|0: a pad (11..88) or a button (CC 19..89, 91..98) */
             int d1 = atoi(a), on = n >= 3 ? atoi(b) : 1, cc = d1 % 10 == 9 || d1 > 90;
+            uint8_t mk[3];
+            if (sim_model == 5) { if (mk1_led(d1, on ? 127 : 0, mk)) grid_event(mk[0], mk[1], mk[2]); }   /* (as the MK1 sends it) */
+            else
             grid_event((uint8_t)(cc ? 0xB0 : on ? 0x90 : 0x80), (uint8_t)d1, (uint8_t)(on ? 127 : 0));
         }
         else if (!strcmp(cmd, "model")) sim_model = atoi(a);
