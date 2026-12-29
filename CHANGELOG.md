@@ -19,6 +19,8 @@ Newest first.
 - **Battery meter (for #17):** on the Mix page, beside the DSP load: three bars, or a flash while a computer powers the
   FM-1 over USB. When it is nearly empty, a small empty battery blinks in the title bar of every page. A plain USB
   charger shows no flash, only the bars. There is no percentage: the FM-1 measures its battery too roughly for that.
+- **Fix, crash with Ableton Link (for #15):** with Wi-Fi on, the FM-1 could misread its memory and restart, two FM-1s linked
+  directly within seconds. PlayLoop now sets the power supplies at start as the original firmware does.
 - **Fix, loud spike when USB OUT is switched (#16):** leaving ONLY or STEMS while playing, speaker and headphones were
   at full level for a moment, whatever MASTER said. The level now stays where it is.
 - **Launchpad Mini MK1 and Launchpad S (for #18):** they play as the newer ones, lit in red, green and amber. Setup no
