@@ -1665,7 +1665,7 @@ if (typeof document !== "undefined") {
   addEventListener("keydown", (e) => {
     if (!vizOn || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") { vizShow(viz.scene + (e.key === "ArrowRight" ? 1 : -1)); e.preventDefault(); }
-    else if (e.key >= "1" && e.key <= String(VIZ_SCENES.length)) vizShow(+e.key - 1);
+    else if (e.key >= "1" && e.key <= "9" && +e.key <= VIZ_SCENES.length) vizShow(+e.key - 1);
   });
   let pseudo = false;
   const realFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
