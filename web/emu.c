@@ -153,6 +153,7 @@ EXPORT uint8_t *emu_screen(void)
 }
 EXPORT uint8_t *emu_leds(void) { return pl_leds; }
 EXPORT int emu_playing(void) { return Q.playing; }
+EXPORT uint8_t *emu_viz(void) { static uint8_t m[VIZ_MSG]; seq_viz(m); return m; }   /* as the FM-1 sends it */
 
 /* ------------------------------------------------------------ the WAV export (the viewer page, 2.0.2)
  * The FM-1's song (as a save encodes it) is played here, in a fresh instance, as fast as it renders. Loopable:

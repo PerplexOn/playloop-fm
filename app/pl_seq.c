@@ -102,6 +102,31 @@ static int fx_key_in(int e, uint32_t bits)
     fx_last[e] = (uint8_t)(k + 1);
     return k;
 }
+/* what the viewer page's visuals follow (seq_viz): each track's last note, a counter so none is missed */
+static uint8_t viz[NTRK][3] PL_POOL;             /* counter << 2 | sound, level, note */
+static void viz_note(int ch, int snd, float v, float pit)
+{
+    viz[ch][0] = (uint8_t)((((viz[ch][0] >> 2) + 1) & 31) << 2 | (snd & 3));
+    viz[ch][1] = (uint8_t)pl_clampi((int)(v * 127.0f + 0.5f), 1, 127);
+    viz[ch][2] = (uint8_t)pl_clampi(60 + (int)pl_floorf(pit + 0.5f), 0, 127);
+}
+/* F0 7D 'F' 'V' 02 playing pattern bpm_lo bpm_hi sixteenth fx x 3 {counter << 2 | sound, level, note} x K S H P F7
+ * (fx: a bit per FX_* that sounds, 7 to a byte); returns its length, VIZ_MSG */
+int seq_viz(uint8_t *m)
+{
+    uint32_t fx = 0;
+    int k, n = 0;
+    for (k = 0; k < NFX; k++) if (Q.fx_on[k]) fx |= 1u << fx_of(k);
+    m[n++] = 0xF0; m[n++] = 0x7D; m[n++] = 'F'; m[n++] = 'V'; m[n++] = 2;
+    m[n++] = Q.playing ? 1 : 0;
+    m[n++] = (uint8_t)(Q.cur_slot & 15);
+    m[n++] = (uint8_t)(S.bpm & 127); m[n++] = (uint8_t)(S.bpm >> 7 & 127);
+    m[n++] = (uint8_t)(Q.tick_count & 15u);
+    for (k = 0; k < 3; k++) m[n++] = (uint8_t)(fx >> (7 * k) & 127u);
+    for (k = 0; k < NTRK * 3; k++) m[n++] = viz[k / 3][k % 3];
+    m[n++] = 0xF7;
+    return n;
+}
 static int fx_key_on(int e)                      /* its key at this step, -1: off */
 {
     uint32_t bits = 0;
@@ -368,6 +393,7 @@ void seq_trigger(int i, const step_t *st, uint32_t when, float vm)
             pan = pl_clampf(pan + HM.pan, -1.0f, 1.0f);
             if (v < 0.02f) return;                 /* turned all the way down */
         }
+        viz_note(i, st->snd, v * vm, pit + tune);
 #ifdef PL_SIM
         { extern void sim_hit(int ch, uint32_t when, float vol, float pit, float pan, float xfm, float morph); sim_hit(i, when, v, pit, pan, xfm, m); }
 #endif

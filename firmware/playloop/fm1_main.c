@@ -413,6 +413,7 @@ static int mir_put(const uint8_t *b, uint32_t n)   /* a whole frame into the rin
     return 1;
 }
 
+static uint32_t viz_seen PL_POOL, viz_sum PL_POOL;   /* the viewer's last question, 0: none; what it was told last */
 static mir_fingers_t fingers;                  /* the viewer's fingers on the screen (fm1_mirror.h), and when it said so */
 static uint32_t touch_at;
 static int snap_len PL_POOL;
@@ -521,6 +522,11 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
         return;
     }
     ota_frame_done();
+    if (r == MIR_VIZ) {
+        if (!viz_seen) viz_sum = 0;
+        viz_seen = m | 1u;
+        return;
+    }
     if (r == MIR_FAST || r == MIR_FAST_ALL) {
         if (!mir_on || !mir_fast) r = MIR_FAST_ALL;
         if (r == MIR_FAST_ALL) {                 /* (a new viewer: the colours too, and a picture from scratch) */
@@ -550,6 +556,18 @@ static void mir_rx(uint32_t m)               /* a viewer's request (else the fra
  * lcd_begin, so a picture goes out as it was drawn (what does not fit in the ring follows from fb_shown, perhaps a
  * frame newer) */
 typedef char mir_fast_fits[MIR_FAST_MAX <= MIR_ROW_MAX ? 1 : -1];   /* (its messages use mir_msg) */
+
+static void viz_pump(uint32_t m)             /* the visuals: what plays, when it changes */
+{
+    uint8_t b[VIZ_MSG];
+    uint32_t i, h = 1;
+    int n;
+    if (!viz_seen) return;
+    if (!usb.config || m - viz_seen > MIR_HOLD_MS) { viz_seen = 0; return; }
+    n = seq_viz(b);
+    for (i = 0; i < (uint32_t)n; i++) h = h * 16777619u ^ b[i];
+    if (h != viz_sum && mir_put(b, (uint32_t)n)) viz_sum = h;
+}
 
 static void mir_fast_pump(void)
 {
@@ -1247,6 +1265,7 @@ static void pl_fm1_main(void)
             lcd_full = 1;
         }
         if (usb.uboot_req) plat_uboot();         /* SysEx F0 22 24 35 7D F7 from the host */
+        viz_pump(m);
         lcd_pump();
         if (m - last_frame >= 16u && lcd_idle()) {   /* up to 60 frames a second, as fast as the panel takes them */
             last_frame = m;

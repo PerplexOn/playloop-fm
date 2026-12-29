@@ -21,7 +21,7 @@
 #define MIR_ROW_MAX (10u + MIR_W * 4u)          /* every pixel its own run */
 #define MIR_HOLD_MS 3000u
 
-enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FAST_ALL, MIR_TOUCH };
+enum { MIR_NONE, MIR_HELLO, MIR_HELLO_ALL, MIR_SOUND, MIR_INFO, MIR_FAST, MIR_FAST_ALL, MIR_TOUCH, MIR_VIZ };
 
 /* Touch from the viewer (PlayLoop's own): the fingers on the mirrored screen, in screen pixels.
  *   viewer -> FM-1   F0 7D 'F' 'T' n {id x_lo x_hi y_lo y_hi} x n F7    n 0..5 fingers held now, id 0..127 each
@@ -65,6 +65,10 @@ static uint32_t mir_fingers_keys(const mir_fingers_t *f)
     return k;
 }
 
+/* The visuals (the viewer page's own, 2.9):
+ *   viewer -> FM-1   F0 7D 'F' 'V' 01 F7      about once a second: tell me what plays (for 3 s)
+ *   FM-1 -> viewer   F0 7D 'F' 'V' 02 ... F7   on every change (seq_viz in app/pl_seq.c), ahead of the picture */
+
 /* The fast format (PlayLoop's own, the viewer page's default): the 1-bit canvas
  * as it is, 7 bytes in 8, a few rows to a message, and a mark after the last row of a picture, so the viewer
  * shows whole pictures only.
@@ -89,6 +93,7 @@ static int mir_parse(const uint8_t *p, uint32_t n)
         return p[3] == 0u ? MIR_HELLO : p[3] == 1u ? MIR_HELLO_ALL : p[3] == 2u ? MIR_SOUND :
                p[3] == 0x10u ? MIR_FAST : p[3] == 0x11u ? MIR_FAST_ALL : MIR_NONE;
     if (p[2] == 'L' && p[3] == 1u) return MIR_INFO;
+    if (p[2] == 'V' && p[3] == 1u) return MIR_VIZ;
     return MIR_NONE;
 }
 

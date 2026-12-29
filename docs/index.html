@@ -94,6 +94,12 @@
   #wifibox button { color: var(--k); background: var(--y); padding: 10px 14px; --n: 8px; }
   #wifibox button:active { background: var(--k); color: var(--y); box-shadow: inset 0 0 0 3px var(--y); }
   #wifisay { max-width: 720px; margin: 0 auto; font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; white-space: pre-line; }
+  /* VISUALS: the scenes over the whole view, the FM-1's screen away meanwhile */
+  #viz { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: none; image-rendering: pixelated; image-rendering: crisp-edges; }
+  body.viz #viz { display: block; }
+  body.viz.live #screen { display: none; }
+  body.viz.hide { cursor: none; }
+  body.m-viz #bar .m-viz, body.m-viz #bar #full { display: inline-block; }
   body.m-lib #bar .m-lib, body.m-bak #bar .m-bak, body.m-wav #bar .m-wav, body.menu #bar #menuno { display: inline-block; }
   @media (max-width: 640px) { body.menu #status { display: none; } body.menu #bar { justify-content: flex-end; flex-wrap: wrap; } }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 10px; align-items: center;
@@ -172,6 +178,7 @@
 </head>
 <body>
 <canvas id="screen" width="240" height="240" aria-label="FM-1 screen"></canvas>
+<canvas id="viz" aria-label="Visuals"></canvas>
 <main id="intro">
   <div class="mark">
     <h1 id="title" aria-label="PlayLoop FM"></h1>
@@ -546,6 +553,7 @@
 <div id="bar">
   <div id="status" aria-live="polite"></div>
   <button id="full" aria-label="Fullscreen"></button>
+  <button id="vis" class="kit" aria-label="Visuals: scenes that follow the four tracks"></button>
   <button id="lib" class="kit" aria-label="Library: save or load a kit or a song"></button>
   <button id="kitsave" class="ask m-lib" aria-label="Save the kit to a file"></button>
   <button id="kitload" class="ask m-lib" aria-label="Load a kit from a file"></button>
@@ -566,9 +574,12 @@
   <button id="bak" class="kit" aria-label="Backup: save or restore the whole library"></button>
   <button id="wavpat" class="ask m-wav" aria-label="WAV of each pattern, one loop each"></button>
   <button id="wavsong" class="ask m-wav" aria-label="WAV of the song, once through"></button>
+  <button id="vscene" class="ask m-viz" aria-label="Next scene"></button>
+  <button id="vauto" class="ask m-viz" aria-label="A scene for each pattern" aria-pressed="false"></button>
   <button id="menuno" class="ask" aria-label="Close"></button>
   <button id="wifi" class="lk" aria-label="Wi-Fi: the network the FM-1 joins for Link"></button>
 </div>
+<script src="visuals.js"></script>
 <script>
 "use strict";
 /* FM-1 Mirror viewer: shows the FM-1's screen, sent as SysEx over USB-MIDI (the format of pfkellogg's FM-1
@@ -849,6 +860,7 @@ if (typeof document !== "undefined") {
     }, 125);
   }
 
+  let viz = null, vizOn = false, vizAt = 0, vizFrom = 0;            // the visuals (visuals.js), made when first asked for
   const scale = () => (innerWidth < 520 ? 1 : 2);
   let hintNow = "", statusNow = "", labelNow = "";
   function setHint(s) { hintNow = s; pixText($("hinttext"), s, scale(), Math.min(innerWidth - 48, 560), true); }
@@ -863,6 +875,7 @@ if (typeof document !== "undefined") {
     setHint(hintNow); setLabel(labelNow); setStatus(statusNow);
     const u = innerWidth < 520 ? 2 : 3;
     pixCaps($("full"), "FULLSCREEN", u);
+    pixCaps($("vis"), "VISUALS", u); pixCaps($("vscene"), VIZ_SCENES[viz ? viz.scene : 0], u); pixCaps($("vauto"), viz && viz.auto ? "AUTO ON" : "AUTO OFF", u);
     pixCaps($("lib"), "LIBRARY", u); pixCaps($("wav"), "WAV", u); pixCaps($("bak"), "BACKUP", u);
     pixCaps($("kitsave"), "SAVE KIT", u); pixCaps($("kitload"), "LOAD KIT", u);
     pixCaps($("songsave"), "SAVE SONG", u); pixCaps($("songload"), "LOAD SONG", u); pixCaps($("backup"), "BACKUP ALL", u); pixCaps($("restore"), "RESTORE", u);
@@ -971,6 +984,10 @@ if (typeof document !== "undefined") {
         "Plug the cable straight in, no hub, and reconnect." + ports :
         "Connected to " + dev + ". Waiting for the FM-1." + ports);
       running(true);
+    } else if (vizOn && !vizAt && performance.now() - vizFrom > 3000) {
+      setStatus(innerWidth < 900 ? "Needs PlayLoop FM 2.9" : "Needs PlayLoop FM 2.9, or Notes out: CH 1-4");
+    } else if (vizOn) {
+      setStatus("");
     } else if (kitNote && performance.now() - kitNoteAt < 6000) {
       setStatus(kitNote);
       running(false);
@@ -981,7 +998,41 @@ if (typeof document !== "undefined") {
     }
   }
 
+  // --- the visuals: the FM-1 says what plays (from 2.9); an older one plays them with its notes out (MIDI page, CH 1-4)
+  const VIZ_ASK = [0xF0, 0x7D, 0x46, 0x56, 0x01, 0xF7];
+  let clk = 0, clkAt = 0, vizLast = -1;
+  function vizMidi(d) {
+    const now = performance.now();
+    if (d[0] === 0xFA) { clk = 0; viz.playing = true; }
+    else if (d[0] === 0xFC) viz.playing = false;
+    else if (d[0] === 0xF8) {                                     // 24 a beat, 6 a sixteenth
+      if (clk % 24 === 0) { const q = now - clkAt; if (q > 200 && q < 2000) viz.bpm += (60000 / q - viz.bpm) * .3; clkAt = now; }
+      viz.step = (clk++ / 6 | 0) & 15; viz.playing = true;
+    } else if ((d[0] & 0xF0) === 0x90 && d[2]) {
+      const c = d[0] & 15, t = c < 4 ? c : c === 9 ? [36, 38, 42, 39].indexOf(d[1]) : -1;
+      if (t >= 0) { viz.hit(t, d[2] / 127, d[1]); vizFrom = now; }
+    }
+  }
+  function vizSet(on) {
+    if (on && !viz) {
+      try { viz = new Visuals($("viz")); viz.scene = Math.min(VIZ_SCENES.length - 1, +localStorage.scene || 0); viz.auto = localStorage.vauto === "1"; }
+      catch (e) { note("No visuals here: this browser has no WebGL."); return; }
+    }
+    vizOn = on; vizFrom = on ? performance.now() : 0; vizAt = 0;
+    body.classList.toggle("viz", on); menu(on ? "viz" : "");
+    if (on) { const c = (w) => [w & 255, w >> 8 & 255, w >> 16 & 255].map((x) => x / 255); viz.colours(c(st.ink), c(st.paper)); send(VIZ_ASK); }
+    else { wantAll = true; hello(); }
+    sizeAll(); status();
+  }
+  function vizShow(i) { viz.show(i); try { localStorage.scene = viz.scene; } catch (e) {} sizeAll(); }
+
   const feed = splitter((m) => {
+    if (viz && viz.message(m)) {
+      const was = vizAt; vizAt = seenAt = lastRow = performance.now();
+      if (vizOn && viz.auto && viz.scene !== vizLast) { vizLast = viz.scene; sizeAll(); }
+      if (!was) status();
+      return;
+    }
     if (m[1] === 0x7D && m[2] === 0x46 && (m[3] === 0x4B || m[3] === 0x57)) { kitReply(m); return; }   // F0 7D 'F' 'K': kits, 'W': Wi-Fi
     if (mode === "auto" || mode === "cells") {
       const c = applyCells(cs, m);
@@ -997,6 +1048,7 @@ if (typeof document !== "undefined") {
       if (f) {
         if (mode !== "fast") { mode = "fast"; status(); }
         seenAt = performance.now(); lastRow = seenAt; rows++;
+        if (f === "colours" && viz) { const c = (w) => [w & 255, w >> 8 & 255, w >> 16 & 255].map((x) => x / 255); viz.colours(c(st.ink), c(st.paper)); }
         if (f === "colours") paperBg();                         // the page behind the picture takes the FM-1's paper colour
         if (f === "frame" || f === "colours") { paintWheel(st); dirty = true; }   // a whole picture: show it
         return;
@@ -1060,8 +1112,9 @@ if (typeof document !== "undefined") {
   }
 
   // the picture: exactly as the FM-1 shows it (its own colours, as sent)
-  function draw() {
-    if (dirty) {
+  function draw(now) {
+    if (vizOn) { viz.draw(now || performance.now()); frames++; }
+    else if (dirty) {
       ctx.putImageData(img, 0, 0);
       dirty = false; frames++;
     }
@@ -1072,6 +1125,11 @@ if (typeof document !== "undefined") {
 
   function send(msg) { for (const o of outs) try { o.send(msg); } catch (e) {} }
   function hello() {
+    if (vizOn) {                                     // the visuals: what plays, first; the picture rests once the FM-1 answers
+      send(VIZ_ASK);
+      if (vizAt && performance.now() - vizAt > 3500) vizAt = 0;
+      if (vizAt) return;
+    }
     // no answer to either fast hello within 3 s: this firmware has no fast format, so the rows
     if (mode === "auto" && !seenAt && connectedAt && performance.now() - connectedAt > 3000) { mode = "slow"; wantAll = true; }
     if (mode === "auto" || mode === "cells") send(wantAll ? CELL_HELLO_ALL : CELL_HELLO);
@@ -1093,7 +1151,7 @@ if (typeof document !== "undefined") {
     const OTHER = /network|session|bluetooth|iac|virtual|rtp/i;
     if (!outs.length) outs = allOut.length === 1 ? allOut : allOut.filter((p) => !OTHER.test(p.name));
     if (!ins.length) ins = allIn;
-    for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { inMsgs++; feed(e.data); } : null;
+    for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { inMsgs++; if (vizOn && !vizAt) vizMidi(e.data); feed(e.data); } : null;
     const names = outs.map((p) => p.id).join("|");
     if (names !== lastPortNames) {                                   // new device: everything again
       lastPortNames = names; wantAll = true; firmware = ""; touchable(false); body.classList.remove("kits", "lk", "wifi"); mode = "auto"; seenAt = 0; connectedAt = performance.now();
@@ -1359,7 +1417,7 @@ if (typeof document !== "undefined") {
   }
   // ---- songs (2.0.2): the song in work to a file and back, the whole library as a backup (fm1_mirror.h)
   function menu(name) {
-    body.classList.remove("menu", "m-lib", "m-bak", "m-wav");
+    body.classList.remove("menu", "m-lib", "m-bak", "m-wav", "m-viz");
     if (name) body.classList.add("menu", "m-" + name);
   }
   const sum21 = (b) => b.reduce((a, v) => a + v, 0) & 0x1FFFFF;
@@ -1498,7 +1556,7 @@ if (typeof document !== "undefined") {
   $("wav").onclick = (e) => { e.stopPropagation(); wavStart(); };
   $("wavpat").onclick = (e) => { e.stopPropagation(); wavPick(0); };
   $("wavsong").onclick = (e) => { e.stopPropagation(); wavPick(1); };
-  $("menuno").onclick = (e) => { e.stopPropagation(); menu(""); wavSong = null; };
+  $("menuno").onclick = (e) => { e.stopPropagation(); if (vizOn) { vizSet(false); return; } menu(""); wavSong = null; };
   $("lib").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("lib"); note("Library: save or load the kit of the pattern on screen, or the song"); } };
   $("bak").onclick = (e) => { e.stopPropagation(); if (!kitBusy) { menu("bak"); note("Backup: all 16 library songs, user sounds and settings as one zip, or put one back"); } };
   $("kitsave").onclick = (e) => { e.stopPropagation(); menu(""); kitSave(); };
@@ -1600,6 +1658,15 @@ if (typeof document !== "undefined") {
   $("connect").onclick = again;
   // full screen: the browser's own where it has one; where it has none or says no (the iPad's MIDI apps, which
   // show the page in a view of their own), the page's: the bar goes away and the picture has the whole view
+  $("vis").onclick = (e) => { e.stopPropagation(); vizSet(true); };
+  $("vscene").onclick = (e) => { e.stopPropagation(); vizShow(viz.scene + 1); };
+  $("vauto").onclick = (e) => { e.stopPropagation(); viz.auto = !viz.auto; $("vauto").setAttribute("aria-pressed", viz.auto);
+    if (viz.auto) viz.show(viz.pattern % VIZ_SCENES.length); try { localStorage.vauto = viz.auto ? "1" : "0"; } catch (x) {} sizeAll(); };
+  addEventListener("keydown", (e) => {
+    if (!vizOn || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { vizShow(viz.scene + (e.key === "ArrowRight" ? 1 : -1)); e.preventDefault(); }
+    else if (e.key >= "1" && e.key <= String(VIZ_SCENES.length)) vizShow(+e.key - 1);
+  });
   let pseudo = false;
   const realFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const setPseudo = (on) => { pseudo = on; body.classList.toggle("pfull", on); if (on) scrollTo(0, 0); onFull(); };
