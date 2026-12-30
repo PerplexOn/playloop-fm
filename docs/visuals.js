@@ -210,7 +210,7 @@ float dBo(vec3 q){ return length(q-fBa)-fBr; }
 float floors(vec2 p){
   fGap=.60+.20*K; float x=uH[12].x,u=sat(x/.32); u=u*u*(3.-2.*u); fBr=.12+.03*P;
   float s1=mod(uN.w*7.,16.),s0=mod((uN.w-1.)*7.,16.); vec2 b=mix(fC(s0),fC(s1),u); fBa=vec3(b.x,fY(0.)+.22+4.*u*(1.-u)*(.42+.18*uH[12].z)+.03*sin(B*TAU*.5),b.y);
-  float el=.50+.07*sin(B*.061); mat2 A=rot(-el),C=rot(.7854+.42*sin(B*.043)); vec3 ro=vec3(0.,0.,-6.2),rd=normalize(vec3(p,1.62)); float t=3.6,d=1.,e=9.; vec3 q; bool on=false;
+  float el=.50+.07*sin(B*.061); mat2 A=rot(-el),C=rot(.7854+.42*sin(B*.043)); vec3 ro=vec3(0.,0.,-6.2),rd=normalize(vec3(p.x,p.y-.015,1.38)); float t=3.6,d=1.,e=9.; vec3 q; bool on=false;
   ro.yz=A*ro.yz; ro.xz=C*ro.xz; rd.yz=A*rd.yz; rd.xz=C*rd.xz;
   for(int i=0;i<80;i++){ q=ro+rd*t; e=dBo(q); d=min(dFl(q)*.8,e); if(d<.003){ on=true; break; } t+=d; if(t>9.5) break; }
   /* the needle: how near the ray passes the upright line through the step that plays */
