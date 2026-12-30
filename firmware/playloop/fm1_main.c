@@ -965,7 +965,7 @@ const char *plat_grid_detail(void)
     if (grid_msg == UH_MSG_NOMIDI && fm1_usb_line()) return uh.hub[0].addr ? "hub, no MIDI dev" : "device, no MIDI";
     if (grid_msg == UH_MSG_LOST) return "lost, retrying";
     if (!fm1_usb_line()) {                    /* (the USB line test, below) */
-        static char t[32];
+        static char t[32] PL_POOL;
         g_fmt(t, sizeof t, "%d%d A%d%d B%d%d R%d", lt_l >> 1 & 1, lt_l & 1, lt_a >> 1 & 1, lt_a & 1, lt_b >> 1 & 1, lt_b & 1, (int)lt_r);
         return t;
     }
@@ -988,7 +988,7 @@ const char *plat_grid_why(void)              /* the failed step, for a report: s
     static char b[32];
     if (!host_on || usb_host_connected()) return "";
     if (!fm1_usb_line()) {
-        static char t2[32];
+        static char t2[32] PL_POOL;
         g_fmt(t2, sizeof t2, "USB TEST 1  N%d P%d%d", (int)lt_n, pw_boot[1], pw_boot[2]);
         return t2;
     }
