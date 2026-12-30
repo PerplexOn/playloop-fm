@@ -16,7 +16,7 @@ const VIZ_FX = { REP: 0, ROLL: 1, HALF: 2, SKIP: 3, REV: 4, TAPE: 5, ECHO: 6, SP
   RING: 12, FM: 13, PITCH: 14, MORPH: 15, MUTE: 16, GATE: 17, CLIMB: 18 };
 const VIZ_HEAD = `
 precision highp float;
-uniform vec2 uR; uniform float uPx, B, ST, PAT, T; uniform vec4 uE, uN; uniform vec4 uH[16]; uniform float F[19];
+uniform vec2 uR; uniform float B, ST, PAT, T; uniform vec4 uE, uN; uniform vec4 uH[16]; uniform float F[19];
 uniform vec4 uL[16]; uniform vec3 uInk, uPaper; uniform float uMix, uD, uQ; uniform vec4 uC; uniform sampler2D uTx;
 #define K uE.x
 #define S uE.y
@@ -245,35 +245,77 @@ float waves(vec2 p){
 };
 const VIZ_SCENES = Object.keys(VIZ_GLSL);
 const VIZ_MAIN = `
-float bayer(vec2 c){ float v=0.,w=.25; for(int i=0;i<3;i++){ vec2 b=mod(c,2.); v+=w*(b.x<.5?(b.y<.5?0.:3.):(b.y<.5?2.:1.)); c=floor(c/2.); w*=.25; } return v+.008; }
-void main(){
-  vec2 c=floor(gl_FragCoord.xy/uPx); vec2 R=floor(uR/uPx); float m=min(R.x,R.y); vec2 p=(c+.5-R*.5)/m;
-  vec2 o=p;
+void main(){                                                   /* 1: the scene, its light alone */
+  vec2 c=floor(gl_FragCoord.xy); float m=min(uR.x,uR.y); vec2 o=(c+.5-uR*.5)/m,p=o;
   p=rot(uC.y)*p/uC.x+uC.zw;                                    /* the shot (Visuals.direct) */
   p*=1.-.30*uD*exp(-abs(length(o)-1.3*(1.-uD))*3.);            /* the drop: a shock runs outwards */
-  p/=1.+.35*F[14];                                             /* PITCH: closer */
-  p.y-=F[18]*(fract(B*2.)*.12+.05*floor(mod(B*2.,4.)));        /* CLIMB: up in steps */
-  p.y+=F[5]*.10*sin(p.y*3.+T*2.)*p.y; p.x+=F[5]*.12*sin(p.y*4.-T*1.3);     /* TAPE: the reel drags */
-  p.x+=F[13]*.045*sin(p.y*34.+T*9.);                           /* FM: a fast wobble */
-  if(F[12]>.01){ float r=length(p); p*=1.+F[12]*.16*sin(r*48.-T*7.); }        /* RING */
-  if(F[7]>.01){ float r=length(p); p=rot(F[7]*(1.6*exp(-r*2.)+.4*sin(T)))*p; float a=mod(atan(p.x,p.y),TAU/6.); a=abs(a-TAU/12.); p=mix(p,vec2(sin(a),cos(a))*r,step(.5,F[7])); }  /* SPEW */
-  if(F[0]>.5) { vec2 g=p*2.+.5; p=fract(g)-.5; }               /* REPEAT: the same again, four times */
-  if(F[1]>.5) { p.y=fract(p.y*3.+.5)-.5; p.x*=1.5; }           /* ROLL: stacked */
-  if(F[3]>.5 && h1(floor(p.x*9.)+floor(B*4.))<.42) p.x+=.31;   /* SKIP: strips jump */
-  if(F[4]>.5) p.x=-abs(p.x);                                   /* REVERSE: folded */
-  if(F[2]>.01) p.y*=1.-.35*F[2];                               /* HALF: heavy, tall */
-  if(F[10]>.01){ float q=mix(120.,17.,F[10]); p=(floor(p*q)+.5)/q; }          /* CRUSH: coarse */
-  if(uMix>0.&&h2(floor(o*28.)+3.)>=uMix) discard;               /* (over another scene: blocks of it) */
+  if(uMix>0.&&.65*noise(o*7.+vec2(T*.25,3.))+.35*noise(o*19.-T*.2)>=uMix*1.02) discard;   /* (over another scene: it runs in like ink) */
   float v=SCENE(p);
-  if(F[6]>.01) for(int i=1;i<3;i++){ float k=float(i); v=max(v,SCENE(p*(1.+.16*k)+vec2(.05*k,0.))*F[6]*(.62-.2*k)); }   /* ECHO: ghosts */
-  if(F[8]>.01) v=mix(v,.08+.42*SCENE(floor(p*46.+.5)/46.),F[8]);                /* FILTER: dull, far away */
-  if(F[11]>.01) v+=F[11]*(h2(c+floor(T*14.))-.5)*1.3;          /* FUZZ: grain */
-  if(F[9]>.01){ float w=fract(B*.25)*2.4-1.2; if(abs(o.x+o.y*.3-w)<.13) v=1.-v; }                /* SWEEP: a wiper */
-  if(F[17]>.5){ if(fract(o.y*7.+B*.5)<.42) v=0.; }             /* GATE: a shutter, moving (never a strobe) */
   v=v*(1.-.38*uQ)+.35*uD*v;                                    /* the break holds back, the drop burns */
-  v*=1.-F[16];                                                 /* MUTE: gone */
-  float ink=step(bayer(c),v*1.01-.004);
-  gl_FragColor=vec4(mix(uPaper,uInk,ink),1.); }`;
+  gl_FragColor=vec4(vec3(sat(v)),1.); }`;
+
+/* 2: the punch-ins. They see the picture (uCur), what they made of the last one (uOld) and half a second of memory (uAt,
+ * sixteen pictures): so they do to the picture what they do to the sound. */
+const VIZ_FXS = `
+uniform sampler2D uCur,uOld,uAt; uniform float uAi,uRep; float gAge;
+vec2 uv(vec2 p){ return p*min(uR.x,uR.y)/uR+.5; }
+vec2 mir(vec2 u){ return 1.-abs(1.-mod(u,2.)); }               /* past the edge: mirrored */
+float A(vec2 u,float age){ float i=mod(uAi-age+64.,16.); return texture2D(uAt,(vec2(mod(i,4.),floor(i/4.))+clamp(u,.003,.997))*.25).r; }
+float pic(vec2 p){ vec2 u=mir(uv(p)); if(gAge<.5) return texture2D(uCur,u).r; float a=min(gAge-.5,14.),f=floor(a); return mix(A(u,f),A(u,f+1.),a-f); }
+float old(vec2 p){ vec2 u=uv(p); if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 0.; return texture2D(uOld,u).r; }
+void main(){
+  float m=min(uR.x,uR.y); vec2 p=(gl_FragCoord.xy-uR*.5)/m,o=p; float k=1.,neg=0.; gAge=0.;
+  /* CLIMB: the picture is a staircase, every strip a step higher, and it keeps climbing */
+  if(F[18]>.01){ float x=(p.x+1.2)*7.,st=floor(x),f=fract(x); p.y-=F[18]*(st*.13+floor(B*4.)*.13+.13*smoothstep(.6,1.,fract(B*4.))); k*=1.-F[18]*(.75*step(f,.05)+.35*mod(st,2.)); }
+  /* GATE: a blind whose slats turn, one after the other */
+  if(F[17]>.01){ float n=9.,y=p.y*n+.5,id=floor(y),f=fract(y)-.5,c=abs(cos((B+id*.09)*3.14159)); c=mix(1.,c,F[17]); if(abs(f)>.5*c) k=0.; p.y=(id+f/max(c,.03))/n; k*=.30+.70*c; }
+  /* HALF: twice as heavy: a wet floor doubles the picture */
+  if(F[2]>.01){ float h=-.06; if(p.y<h){ float d=h-p.y; p.y=mix(p.y,h+d*1.15,F[2]); p.x+=F[2]*(.012+.10*d)*sin(d*70.-T*7.+sin(p.x*9.)); k*=1.-F[2]*(.25+.9*d); k*=1.-.8*F[2]*step(d,.006); } }
+  /* ROLL: the picture in the picture in the picture, a level deeper with every stroke */
+  if(F[1]>.5){ vec2 a=abs(p)*m/uR; float q=max(a.x,a.y)*2.,l=log(q+1e-4)/.62+floor(B*8.)*.25,id=floor(l); p*=exp(-.62*(id+1.)+.62*floor(B*8.)*.25); float e=fract(l); k*=(1.-step(.95,e))*(1.-.25*mod(id,2.)); }
+  /* PITCH: a spiral that zooms in for ever, as a tone that rises for ever */
+  if(F[14]>.01){ float L=.95,r=length(p)+1e-4,a=atan(p.y,p.x),z=(log(r)+a/TAU*L)/L-B*.25,f=fract(z); vec2 q=p/r*exp((f-1.)*L)*.62; p=mix(p,q,step(.5,F[14])); k*=mix(1.,smoothstep(0.,.05,f)*(.55+.45*f),F[14]); }
+  /* SPEW: a kaleidoscope: eight mirrors, folded twice more; every mirror has its own light, so a plain wall gets facets */
+  if(F[7]>.01){ float r=length(p),a=atan(p.y,p.x)+T*.35,n=TAU/8.,s=mod(floor(a/n*2.),2.); a=abs(mod(a,n)-n*.5); vec2 q=vec2(cos(a),sin(a))*r,g; g=q-vec2(.20+.05*sin(T*.7),.05); s+=2.*step(0.,g.x)+step(0.,g.y); float e=min(abs(g.x),abs(g.y));
+    q=rot(-T*.22+.6)*abs(g); g=q; q=abs(q)-vec2(.10,.04); s+=step(0.,g.x-.12)+2.*step(0.,g.y-.10); e=min(e,min(abs(g.x-.12),abs(g.y-.10)));
+    p=mix(p,q*1.9+vec2(.12*sin(T*.31),.10+.12*sin(T*.23)),smoothstep(0.,.9,F[7])); k*=mix(1.,(1.-.24*mod(s,4.))*step(.0045,e),step(.5,F[7])); }
+  /* RING: a stone in the picture; every other ring is its negative */
+  if(F[12]>.01){ float r=length(o),w=sin(r*30.-T*8.); p+=o/(r+.02)*F[12]*.045*w; neg=max(neg,F[12]*step(.5,fract(r*2.6-B*.25))); k*=1.-.5*F[12]*smoothstep(.93,1.,w); }
+  /* SWEEP: a glass rod rolls through; behind it day is night */
+  if(F[9]>.01){ float x=o.x+o.y*.32,e=max(uR.x,uR.y*.5)/m*.5+.35,at=(fract(B*.25)*2.-1.)*e,d=(x-at)/.17; if(abs(d)<1.){ float s=sqrt(1.-d*d); p.x+=F[9]*(-d*.17+d*.17*(1.-s)*2.2); k*=mix(1.,.45+.55*s,F[9]); if(s<.35) k*=1.-.9*F[9]; } else if(d<0.) neg=max(neg,F[9]); }
+  /* SKIP: blocks jump and show another moment */
+  if(F[3]>.01){ vec2 b=floor(vec2(p.x*4.+.5,p.y*11.)); float t=floor(B*4.),h=h2(b+t*3.); if(h<.55*F[3]){ p.x+=(h2(b+t+9.)-.5)*.62; gAge=1.+13.*h2(b+t+5.); if(h<.07) neg=1.-neg; } }
+  /* REPEAT: a sheet of film: the same half beat, nine moments of it */
+  if(F[0]>.5){ vec2 u=mir(uv(p))*3.,id=floor(u),f=fract(u); f=mix(vec2(.5),f,1.06); if(max(abs(f.x-.5),abs(f.y-.5))>.5) k=0.; p=(f-.5)*uR/m; gAge=1.+mod(48.+id.x+(2.-id.y)*3.-uRep*30.,9.)*1.35; }
+  /* TAPE: every line another moment, the reel hangs through */
+  if(F[5]>.01){ gAge=max(gAge,F[5]*(1.+12.*(.5+.5*sin(p.y*5.+T*1.5)))); p.x+=F[5]*.05*sin(p.y*7.+T*3.)*(1.+p.y); }
+  /* CRUSH: blocks, big where nothing happens, small where something does, in few tones */
+  float v=0.; if(F[10]>.01){ float n=mix(64.,7.,F[10]); vec2 q=p; for(int i=0;i<3;i++){ q=(floor(p*n)+.5)/n; float d=abs(pic(q+.3/n)-pic(q-.3/n))+abs(pic(q+vec2(.3,-.3)/n)-pic(q+vec2(-.3,.3)/n)); if(d<.22) break; n*=2.; }
+    v=(pic(q)+pic(q+.2/n)+pic(q-.2/n))/3.; v=mix(v,floor(v*3.+.5)/3.,F[10]); vec2 f=fract(p*n); v*=1.-.55*F[10]*step(min(f.x,f.y),.07); } else v=pic(p);
+  /* FILTER: the edges go first (its big dots: pass 3) */
+  if(F[8]>.01){ float b=0.; for(int i=0;i<10;i++){ float a=float(i)*2.39996,q=.055*sqrt((float(i)+.5)/10.); b+=pic(p+vec2(cos(a),sin(a))*q*F[8]); } v=mix(v,b*.1,F[8]); }
+  /* FUZZ: only the outlines, burnt in and trembling */
+  if(F[11]>.01){ vec2 j=.004*(vec2(h2(floor(o*40.)+floor(T*9.)),h2(floor(o*40.)+7.+floor(T*9.)))-.5)*3.; float e=.006,x=pic(p+j+vec2(e,0.))-pic(p+j-vec2(e,0.)),y=pic(p+j+vec2(0.,e))-pic(p+j-vec2(0.,e)); float c=sat(length(vec2(x,y))*2.6-.12); v=mix(v,max(c,v*.22)+.35*c*(h2(gl_FragCoord.xy+floor(T*12.))-.3),F[11]); }
+  /* FM: the light bends the lines: a relief of scan lines */
+  if(F[13]>.01){ float n=26.,am=.15,b=0.,y0=floor((o.y-am)*n),hid=-9.; for(int i=0;i<7;i++){ float yl=(y0+float(i)+.5)/n; vec2 q=vec2(p.x+.012*sin(yl*60.+T*8.),yl); float h=(pic(q)*.4+(pic(q+vec2(.02,0.))+pic(q-vec2(.02,0.)))*.3)*am,y=yl+h; if(o.y<y+.0035&&o.y>yl-1.6/n){ b=step(abs(o.y-y),.0062)*(.6+4.*h); if(o.y<y) break; } } v=mix(v,b,step(.4,F[13])); }
+  v=mix(v,1.-v,neg)*k;
+  /* what stays of the last picture. ECHO: it comes towards you; REVERSE: it is drawn in; TAPE: it runs down */
+  if(F[6]>.01) v=max(v,F[6]*.93*old(rot(.035)*o/1.055)*(.86+.14*step(.5,fract(length(o)*16.-T*2.))));
+  if(F[4]>.01){ float a=.10*exp(-length(o)*2.); v=max(v*(1.-.35*F[4]),F[4]*.945*old(rot(-.05-a)*o*1.05)); }
+  if(F[5]>.01) v=max(v,F[5]*.965*old(o+vec2(0.,.004+.016*noise(vec2(o.x*14.,1.)))));
+  /* MUTE: the tube goes off: a line, a dot, nothing */
+  if(F[16]>.01){ float a=F[16],h=max(1.-a*1.35,0.)*.5*uR.y/m+.004,w=(1.-smoothstep(.74,.97,a))*.5*uR.x/m; vec2 q=vec2(o.x,o.y/(h/(.5*uR.y/m))); float on=step(abs(o.y),h)*step(abs(o.x),w); v=on*mix(pic(q),1.,smoothstep(.3,.75,a)); }
+  gl_FragColor=vec4(vec3(sat(v)),1.); }`;
+/* 3: light to ink: the ordered dither; with FILTER round dots, as in print */
+const VIZ_INK = `
+uniform sampler2D uCur;
+float bayer(vec2 c){ float v=0.,w=.25; for(int i=0;i<3;i++){ vec2 b=mod(c,2.); v+=w*(b.x<.5?(b.y<.5?0.:3.):(b.y<.5?2.:1.)); c=floor(c/2.); w*=.25; } return v+.008; }
+void main(){ vec2 c=floor(gl_FragCoord.xy); float v=texture2D(uCur,(c+.5)/uR).r,t=bayer(c);
+  if(F[8]>.01){ vec2 q=rot(.46)*c*TAU/7.; t=mix(t,.5+.245*(cos(q.x)+cos(q.y)),step(.3,F[8])); }
+  gl_FragColor=vec4(mix(uPaper,uInk,step(t,v*1.01-.004)),1.); }`;
+const VIZ_COPY = `
+uniform sampler2D uCur; uniform vec4 uCell;
+void main(){ gl_FragColor=texture2D(uCur,(gl_FragCoord.xy-uCell.xy)/uCell.zw); }`;
 
 class Visuals {
   constructor(canvas) {
@@ -293,25 +335,41 @@ class Visuals {
   }
   build() {
     const gl = this.gl;
-    this.pr = {};                                                      // a program a scene, made when it is first shown
+    this.pr = {}; this.tg = null;                                      // a program a scene, made when it is first shown
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    this.ready = true;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.notes = this.texture(gl.NEAREST);
+    this.ready = true; this.program("ink", VIZ_INK); this.program("copy", VIZ_COPY); this.program("fx", VIZ_FXS);
   }
-  program(i) {
-    const name = VIZ_SCENES[i], gl = this.gl;
+  texture(filter) {
+    const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  }
+  target(w, h) {
+    const gl = this.gl, t = this.texture(gl.LINEAR), f = gl.createFramebuffer();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    return { t, f };
+  }
+  targets(w, h) {                                                      // the scene, the punch-ins' last two pictures, the memory (4 x 4)
+    const gl = this.gl; for (const x of this.tg || []) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); }
+    const most = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)) / 4; this.cell = [Math.min(w, most | 0), Math.min(h, most | 0)];
+    this.tg = [this.target(w, h), this.target(w, h), this.target(w, h), this.target(this.cell[0] * 4, this.cell[1] * 4)];
+  }
+  program(name, body) {
+    const gl = this.gl;
     if (this.pr[name]) return this.pr[name];
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ": " + gl.getShaderInfoLog(s)); return s; };
     const pr = gl.createProgram(), u = { pr };
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }"));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, VIZ_HEAD + VIZ_GLSL[name] + VIZ_MAIN.replace(/SCENE/g, name.toLowerCase())));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, VIZ_HEAD + (body || VIZ_GLSL[name] + VIZ_MAIN.replace(/SCENE/g, name.toLowerCase()))));
     gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(name + ": " + gl.getProgramInfoLog(pr));
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["uR", "uPx", "B", "ST", "PAT", "T", "uE", "uN", "uH", "F", "uL", "uInk", "uPaper", "uMix", "uC", "uD", "uQ"]) u[n] = gl.getUniformLocation(pr, n);
+    for (const n of ["uR", "B", "ST", "PAT", "T", "uE", "uN", "uH", "F", "uL", "uInk", "uPaper", "uMix", "uC", "uD", "uQ", "uTx", "uCur", "uOld", "uAt", "uAi", "uRep", "uCell"]) u[n] = gl.getUniformLocation(pr, n);
     return this.pr[name] = u;
   }
   colours(ink, paper) { this.ink = ink; this.paper = paper; }          // [r, g, b] 0..1
@@ -356,8 +414,8 @@ class Visuals {
     const gl = this.gl, dt = Math.min(.1, Math.max(0, (now - (this.at || now)) / 1000)); this.at = now;
     if (!this.ready) return;
     const f = this.fx;
-    for (let i = 0; i < 19; i++) f[i] += (this.fxTo[i] - f[i]) * (1 - Math.exp(-dt * (this.fxTo[i] > f[i] ? 26 : 12)));
-    const want = this.fxTo[5] ? .12 : this.fxTo[2] ? .5 : 1;
+    for (let i = 0; i < 19; i++) f[i] += (this.fxTo[i] - f[i]) * (1 - Math.exp(-dt * (i === 16 ? 9 : this.fxTo[i] > f[i] ? 26 : 12)));
+    const want = this.fxTo[5] ? .3 : this.fxTo[2] ? .5 : 1;
     this.speed += (want * (this.fxTo[4] ? -1 : 1) - this.speed) * (1 - Math.exp(-dt * 7));
     this.t = (this.t + dt * Math.abs(this.speed)) % 3600;
     this.beat = (this.beat + dt * this.speed * (this.playing ? this.bpm / 60 : .25) + 4096) % 4096;
@@ -372,21 +430,45 @@ class Visuals {
     /* one ink pixel is one canvas pixel: the browser scales it up sharp */
     const px = Math.max(1, Math.round(Math.min(cssW, cssH) / this.maxPx * 2) / 2), w = Math.max(8, Math.round(cssW / px)), hh = Math.max(8, Math.round(cssH / px));
     if (this.cv.width !== w || this.cv.height !== hh) { this.cv.width = w; this.cv.height = hh; }
-    gl.viewport(0, 0, w, hh);
+    if (!this.tg || this.size !== w + "x" + hh) { this.targets(w, hh); this.size = w + "x" + hh; }
     const tau = [4.2, 5.5, 13, 3], e = [0, 1, 2, 3].map((t) => { const h = this.hits[t * 4]; return h[1] * Math.exp(-h[0] * tau[t]); });
     const tx = this.tx || (this.tx = new Uint8Array(64)); for (let i = 0; i < 64; i++) tx[i] = Math.min(255, this.cells[i & 15][i >> 4] * 255);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 16, 4, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, tx);
+    const [scene, x0, x1, mem] = this.tg, flip = this.flip = this.flip ? 0 : 1, now2 = flip ? x1 : x0, last = flip ? x0 : x1;
+    const bind = (n, t) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); };
+    const to = (f, x, y, W, H) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(x, y, W, H); };
+    const use = (u) => {
+      gl.useProgram(u.pr); gl.uniform2f(u.uR, w, hh);
+      gl.uniform1f(u.B, this.beat); gl.uniform1f(u.T, this.t); gl.uniform1f(u.ST, this.step); gl.uniform1f(u.PAT, this.pattern); gl.uniform1fv(u.F, f);
+      return u;
+    };
     const pass = (i, mix) => {
-      const u = this.program(i); gl.useProgram(u.pr);
-      gl.uniform2f(u.uR, w, hh); gl.uniform1f(u.uPx, 1); gl.uniform1f(u.uMix, mix);
-      gl.uniform1f(u.B, this.beat); gl.uniform1f(u.T, this.t); gl.uniform1f(u.ST, this.step); gl.uniform1f(u.PAT, this.pattern);
-      gl.uniform4fv(u.uE, e); gl.uniform4fv(u.uN, this.count); gl.uniform4fv(u.uH, this.hits.flat()); gl.uniform4fv(u.uL, this.cells.flat()); gl.uniform1fv(u.F, f);
+      const u = use(this.program(VIZ_SCENES[i]));
+      gl.uniform1f(u.uMix, mix); gl.uniform1i(u.uTx, 0);
+      gl.uniform4fv(u.uE, e); gl.uniform4fv(u.uN, this.count); gl.uniform4fv(u.uH, this.hits.flat()); gl.uniform4fv(u.uL, this.cells.flat());
       gl.uniform4fv(u.uC, this.cam); gl.uniform1f(u.uD, this.drop); gl.uniform1f(u.uQ, this.hush);
-      gl.uniform3fv(u.uInk, this.ink); gl.uniform3fv(u.uPaper, this.paper);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
+    to(scene.f, 0, 0, w, hh); bind(0, this.notes);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 16, 4, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, tx);
     pass(this.scene, 0);
-    if (this.mix) pass(this.prev, this.mix);                           // the last scene leaves in blocks
-    else if (f[15] > .01) pass((this.scene + 1) % VIZ_SCENES.length, f[15] * .5);   // MORPH: half in the next one
+    if (this.mix) pass(this.prev, this.mix);                           // the last scene runs out like ink
+    else if (f[15] > .01) pass((this.scene + 1) % VIZ_SCENES.length, f[15] * (.5 + .12 * Math.sin(this.t * 1.3)));   // MORPH: half in the next one
+    bind(0, scene.t);
+    this.memAt = (this.memAt || 0) + dt; this.rep = this.fxTo[0] ? (this.rep || 0) + dt : 0;
+    if (this.memAt >= .033 && f[0] < .5) {                             // the memory: thirty pictures a second; REPEAT holds it
+      this.memAt = 0; this.memI = ((this.memI || 0) + 1) % 16;
+      const [cw, ch] = this.cell, cx = (this.memI % 4) * cw, cy = (this.memI >> 2) * ch, u = use(this.program("copy", VIZ_COPY));
+      to(mem.f, cx, cy, cw, ch); gl.enable(gl.SCISSOR_TEST); gl.scissor(cx, cy, cw, ch); gl.uniform1i(u.uCur, 0); gl.uniform4f(u.uCell, cx, cy, cw, ch);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+    }
+    let shown = scene.t;
+    if (f.some((x, i) => x > .01 && i !== 15)) {
+      const u = use(this.program("fx", VIZ_FXS)); to(now2.f, 0, 0, w, hh); bind(1, last.t); bind(2, mem.t);
+      gl.uniform1i(u.uCur, 0); gl.uniform1i(u.uOld, 1); gl.uniform1i(u.uAt, 2); gl.uniform1f(u.uAi, this.memI || 0); gl.uniform1f(u.uRep, this.rep);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); shown = now2.t; this.stale = true;
+    } else if (this.stale) { for (const x of [x0, x1]) { to(x.f, 0, 0, w, hh); gl.clear(gl.COLOR_BUFFER_BIT); } this.stale = false; }
+    const u = use(this.program("ink", VIZ_INK)); to(null, 0, 0, w, hh); bind(0, shown);
+    gl.uniform1i(u.uCur, 0); gl.uniform3fv(u.uInk, this.ink); gl.uniform3fv(u.uPaper, this.paper);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

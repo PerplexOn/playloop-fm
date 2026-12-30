@@ -6,8 +6,12 @@ Newest first.
 
 - **Visuals on the viewer page:** VISUALS in the bar, twelve scenes in the FM-1's own two colors, solid bodies in dithered
   light: MASS, TOWERS, CHROME, DUNES, KNOT, ABYSS, CELLS, CUBES, HORIZON, LOOM, PIPE, WAVES. K, S, H and P each move a
-  part of their own, and the punch-ins bend the picture as they bend the sound. The camera cuts every four bars, on the
+  part of their own. The camera cuts every four bars, on the
   one; two bars without a kick are a break, the kick that ends it is the drop. AUTO gives each pattern a scene.
+- **The punch-ins on the picture:** nineteen video effects with half a second of memory, each the twin of its sound: SPEW a
+  kaleidoscope, ROLL the picture in the picture, PITCH an endless spiral, REPEAT a sheet of film, ECHO and REVERSE feedback,
+  TAPE melts, SKIP jumps in time, HALF a wet floor, FM a relief of lines, CRUSH blocks, FUZZ burnt outlines, FILTER print
+  dots, SWEEP a glass rod, RING ripples, GATE a blind, CLIMB stairs, MUTE the tube goes off, MORPH half the next scene.
 
 ## 2.8.1
 
