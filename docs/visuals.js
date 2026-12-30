@@ -17,7 +17,7 @@ const VIZ_FX = { REP: 0, ROLL: 1, HALF: 2, SKIP: 3, REV: 4, TAPE: 5, ECHO: 6, SP
 const VIZ_HEAD = `
 precision highp float;
 uniform vec2 uR; uniform float uPx, B, ST, PAT, T; uniform vec4 uE, uN; uniform vec4 uH[16]; uniform float F[19];
-uniform vec4 uL[16]; uniform vec3 uInk, uPaper; uniform float uMix; uniform sampler2D uTx;
+uniform vec4 uL[16]; uniform vec3 uInk, uPaper; uniform float uMix, uD, uQ; uniform vec4 uC; uniform sampler2D uTx;
 #define K uE.x
 #define S uE.y
 #define H uE.z
@@ -55,38 +55,6 @@ float mass(vec2 p){
   if(box(q,vec2(s+.014))<0.) v=0.;
   if(box(q,vec2(s))<0. && box(q,vec2(s-.014-.05*(1.-P)*s*8.))>0.) v=1.;
   return v; }`,
-KNOT: `
-/* KNOT: two cords twisted into a ring. K swells them, S wrings them, H scores them, P falls through the hole */
-float kWr;
-float dKnot(vec3 q){
-  float a=atan(q.z,q.x); vec2 c=vec2(length(q.xz)-.82,q.y); c=rot(a*1.5+kWr)*c; c.x=abs(c.x)-.19;
-  return length(c)-.155*(1.+.55*K)-.022*H*sin(a*54.+atan(c.y,c.x)*3.); }
-float dDrop(vec3 q){ float d=9.; for(int k=0;k<3;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:uH[14]; if(m.x<3.) d=min(d,length(q-vec3(0.,1.9-m.x*2.1,0.))-.11-.13*m.y); } return d; }
-float knot(vec2 p){
-  kWr=(uN.y-exp(-uH[4].x*6.))*1.5707963+B*.1; mat2 A=rot(.62+.25*sin(B*.13)),C=rot(B*.09);
-  vec3 ro=vec3(0.,0.,-3.4),rd=normalize(vec3(p*1.02,1.35)); float t=1.8,d=1.,e=0.;
-  vec3 q; for(int i=0;i<54;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xz=C*q.xz; e=dDrop(q); d=min(dKnot(q)*.75,e); if(d<.004||t>5.4) break; t+=d; }
-  if(t>5.4) return .22*exp(-dot(p,p)*16.)*K;
-  vec2 h=vec2(.006,0.); vec3 g=e<=d+.0001?vec3(dDrop(q+h.xyy)-dDrop(q-h.xyy),dDrop(q+h.yxy)-dDrop(q-h.yxy),dDrop(q+h.yyx)-dDrop(q-h.yyx))
-    :vec3(dKnot(q+h.xyy)-dKnot(q-h.xyy),dKnot(q+h.yxy)-dKnot(q-h.yxy),dKnot(q+h.yyx)-dKnot(q-h.yyx));
-  g=normalize(g); vec3 l=normalize(vec3(-.5,.75,-.6)); l.yz=A*l.yz; l.xz=C*l.xz;
-  float s=sat(dot(g,l)); return e<=d+.0001?.35+s:.03+s*s*1.05+.12*pow(1.-abs(dot(g,normalize(q))),2.); }`,
-CUBES: `
-/* CUBES: twenty-seven of them. K blows them apart, S turns one floor, H takes some away, P lights one up */
-vec3 cId; float cSp;
-float dCubes(vec3 q){
-  float y=clamp(floor(q.y/cSp+.5),-1.,1.); float turn=abs(y-(mod(uN.y,3.)-1.))<.5?exp(-uH[4].x*7.):0.;
-  q.xz=rot(turn*1.5707963)*q.xz; vec3 c=clamp(floor(q/cSp+.5),-1.,1.); cId=c;
-  float gone=step(.62,h1(dot(c,vec3(1.,3.,9.))+uN.z*5.))*H; vec3 b=abs(q-c*cSp)-.185*(1.-.75*gone);
-  return length(max(b,0.))+min(max(b.x,max(b.y,b.z)),0.)-.012; }
-float cubes(vec2 p){
-  cSp=.41+.36*K; mat2 A=rot(-.58),C=rot(B*.14+.5);
-  vec3 ro=vec3(0.,0.,-3.6),rd=normalize(vec3(p,1.35)); float t=1.4,d; vec3 q;
-  for(int i=0;i<60;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xz=C*q.xz; d=dCubes(q)*.72; if(d<.003||t>6.) break; t+=d; }
-  if(t>6.){ float f=length(p*vec2(1.,2.6)+vec2(0.,1.12)); return .30*(1.-smoothstep(.2,.75+.3*K,f)); }
-  vec3 id=cId; vec2 h=vec2(.004,0.); vec3 g=normalize(vec3(dCubes(q+h.xyy)-dCubes(q-h.xyy),dCubes(q+h.yxy)-dCubes(q-h.yxy),dCubes(q+h.yyx)-dCubes(q-h.yyx)));
-  vec3 l=normalize(vec3(-.55,.8,-.45)); l.yz=A*l.yz; l.xz=C*l.xz; vec3 w=vec3(mod(uN.w*2.,3.),mod(uN.w,3.),mod(uN.w+floor(uN.w/3.),3.))-1.;
-  float lit=step(length(id-w),.1)*P; return max(.05+.95*sat(dot(g,l)),lit*1.6*step(.02,lit)); }`,
 TOWERS: `
 /* TOWERS: the pattern as a town. A block a step, two streets a track; a note shoots its tower up, the playhead lights the ground */
 float tH(vec2 c){ vec2 a=c+4.; if(a.x<0.||a.x>7.5||a.y<0.||a.y>7.5) return 0.;
@@ -105,21 +73,6 @@ float towers(vec2 p){
       else { v=.10*step(.5,fract((c.x+c.y)*.5))*exp(-max(0.,length(c)-4.)*.25); } break; }
     if(sd.x<sd.y){ t=sd.x; sd.x+=dd.x; c.x+=sg.x; side=0.; } else { t=sd.y; sd.y+=dd.y; c.y+=sg.y; side=1.; } }
   return max(v,0.); }`,
-DUNES: `
-/* DUNES: a night flight. K runs a swell out to the horizon, S tears the ground, H is the dust, P the moon */
-float gZ;
-float dn(vec2 q){ float w=q.y-gZ; float h=noise(q*.55)*.95+noise(q*1.7+7.)*.22; h*=.35+.65*smoothstep(.0,1.6,abs(q.x-.3*sin(q.y*.35)));
-  for(int k=0;k<2;k++){ vec4 m=k==0?uH[0]:uH[1]; float x=w-m.x*5.5; h+=.55*m.y*exp(-x*x*2.2)*exp(-m.x*.7); }
-  float cr=q.x-.9*(h1(uN.y)-.5)-.35*(noise(vec2(q.y*2.,uN.y))-.5); h-=.95*S*exp(-cr*cr*60.); return h; }
-float dunes(vec2 p){
-  gZ=B*.7; vec3 ro=vec3(.3*sin(gZ*.35),1.35,gZ),rd=normalize(vec3(p.x,p.y-.10,.95)); float t=.3,d=1.; bool hit_=false;
-  for(int i=0;i<64;i++){ vec3 q=ro+rd*t; d=q.y-dn(q.xz); if(d<.004*t){ hit_=true; break; } t+=max(.02,d*.52); if(t>13.) break; }
-  vec2 mc=vec2(.22*sin(uN.w*2.4),.27+.10*uH[12].z); float R=.075+.05*P; vec3 l=normalize(vec3(mc.x*2.,.42,.55));
-  if(!hit_){ vec2 q=(p-mc)/R; float z=1.-dot(q,q); if(z>0.) return .08+1.1*sat(dot(vec3(q,-sqrt(z)),normalize(vec3(-.6,.5,-.55))));
-    vec2 g=floor(p*60.); float star=step(.988-.10*H,h2(g+floor(uN.z*.5)))*step(length(fract(p*60.)-.5),.32); return max(star,.20*exp(-max(0.,p.y-.02)*7.)); }
-  vec3 q=ro+rd*t; vec2 h=vec2(.012*t,0.); vec3 g=normalize(vec3(dn(q.xz-h)-dn(q.xz+h),2.*h.x,dn(q.xz-h.yx)-dn(q.xz+h.yx)));
-  float s=sat(dot(g,l)); float v=.02+1.15*pow(s,1.3); v*=exp(-t*.075); v+=.16*(1.-exp(-t*.10));
-  vec2 du=floor(vec2(p.x*70.-B*6.,p.y*70.)); return max(v,step(.994-.05*H,h2(du+uN.z))*step(.05,H)); }`,
 CHROME: `
 /* CHROME: one drop of metal. K fills it, S pulls it in two, H shakes its skin, P throws off beads that fall back */
 float smin(float a,float b,float k){ float h=sat(.5+.5*(b-a)/k); return mix(b,a,h)-k*h*(1.-h); }
@@ -135,6 +88,123 @@ float chrome(vec2 p){
   vec2 h=vec2(.006,0.); vec3 g=normalize(vec3(dChr(q+h.xyy)-dChr(q-h.xyy),dChr(q+h.yxy)-dChr(q-h.yxy),dChr(q+h.yyx)-dChr(q-h.yyx)));
   vec3 e=reflect(rd,g); float sky=e.y>0.?smoothstep(.02,.75,e.y):.75*exp(-abs(e.y)*3.2); sky+=smoothstep(.90,.97,dot(e,normalize(vec3(-.5,.7,-.5))));
   sky=mix(sky,1.-sky,step(abs(fract(atan(e.x,e.z)/TAU*3.+B*.03)-.5),.09)*.8); return .02+sky+.35*pow(1.-sat(-dot(g,rd)),3.); }`,
+DUNES: `
+/* DUNES: a night flight. K runs a swell out to the horizon, S tears the ground, H is the dust, P the moon */
+float gZ;
+float dn(vec2 q){ float w=q.y-gZ; float h=noise(q*.55)*.95+noise(q*1.7+7.)*.22; h*=.35+.65*smoothstep(.0,1.6,abs(q.x-.3*sin(q.y*.35)));
+  for(int k=0;k<2;k++){ vec4 m=k==0?uH[0]:uH[1]; float x=w-m.x*5.5; h+=.55*m.y*exp(-x*x*2.2)*exp(-m.x*.7); }
+  float cr=q.x-.9*(h1(uN.y)-.5)-.35*(noise(vec2(q.y*2.,uN.y))-.5); h-=.95*S*exp(-cr*cr*60.); return h; }
+float dunes(vec2 p){
+  gZ=B*.7; vec3 ro=vec3(.3*sin(gZ*.35),1.35,gZ),rd=normalize(vec3(p.x,p.y-.10,.95)); float t=.3,d=1.; bool hit_=false;
+  for(int i=0;i<64;i++){ vec3 q=ro+rd*t; d=q.y-dn(q.xz); if(d<.004*t){ hit_=true; break; } t+=max(.02,d*.52); if(t>13.) break; }
+  vec2 mc=vec2(.22*sin(uN.w*2.4),.27+.10*uH[12].z); float R=.075+.05*P; vec3 l=normalize(vec3(mc.x*2.,.42,.55));
+  if(!hit_){ vec2 q=(p-mc)/R; float z=1.-dot(q,q); if(z>0.) return .08+1.1*sat(dot(vec3(q,-sqrt(z)),normalize(vec3(-.6,.5,-.55))));
+    vec2 g=floor(p*60.); float star=step(.988-.10*H,h2(g+floor(uN.z*.5)))*step(length(fract(p*60.)-.5),.32); return max(star,.20*exp(-max(0.,p.y-.02)*7.)); }
+  vec3 q=ro+rd*t; vec2 h=vec2(.012*t,0.); vec3 g=normalize(vec3(dn(q.xz-h)-dn(q.xz+h),2.*h.x,dn(q.xz-h.yx)-dn(q.xz+h.yx)));
+  float s=sat(dot(g,l)); float v=.02+1.15*pow(s,1.3); v*=exp(-t*.075); v+=.16*(1.-exp(-t*.10));
+  vec2 du=floor(vec2(p.x*70.-B*6.,p.y*70.)); return max(v,step(.994-.05*H,h2(du+uN.z))*step(.05,H)); }`,
+KNOT: `
+/* KNOT: two cords twisted into a ring. K swells them, S wrings them, H scores them, P falls through the hole */
+float kWr;
+float dKnot(vec3 q){
+  float a=atan(q.z,q.x); vec2 c=vec2(length(q.xz)-.82,q.y); c=rot(a*1.5+kWr)*c; c.x=abs(c.x)-.19;
+  return length(c)-.155*(1.+.55*K)-.022*H*sin(a*54.+atan(c.y,c.x)*3.); }
+float dDrop(vec3 q){ float d=9.; for(int k=0;k<3;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:uH[14]; if(m.x<3.) d=min(d,length(q-vec3(0.,1.9-m.x*2.1,0.))-.11-.13*m.y); } return d; }
+float knot(vec2 p){
+  kWr=(uN.y-exp(-uH[4].x*6.))*1.5707963+B*.1; mat2 A=rot(.62+.25*sin(B*.13)),C=rot(B*.09);
+  vec3 ro=vec3(0.,0.,-3.4),rd=normalize(vec3(p*1.02,1.35)); float t=1.8,d=1.,e=0.;
+  vec3 q; for(int i=0;i<54;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xz=C*q.xz; e=dDrop(q); d=min(dKnot(q)*.75,e); if(d<.004||t>5.4) break; t+=d; }
+  if(t>5.4) return .22*exp(-dot(p,p)*16.)*K;
+  vec2 h=vec2(.006,0.); vec3 g=e<=d+.0001?vec3(dDrop(q+h.xyy)-dDrop(q-h.xyy),dDrop(q+h.yxy)-dDrop(q-h.yxy),dDrop(q+h.yyx)-dDrop(q-h.yyx))
+    :vec3(dKnot(q+h.xyy)-dKnot(q-h.xyy),dKnot(q+h.yxy)-dKnot(q-h.yxy),dKnot(q+h.yyx)-dKnot(q-h.yyx));
+  g=normalize(g); vec3 l=normalize(vec3(-.5,.75,-.6)); l.yz=A*l.yz; l.xz=C*l.xz;
+  float s=sat(dot(g,l)); return e<=d+.0001?.35+s:.03+s*s*1.05+.12*pow(1.-abs(dot(g,normalize(q))),2.); }`,
+ABYSS: `
+/* ABYSS: a shaft of frames without a floor. K a pressure that runs down it, S a quarter turn from frame to frame, H breaks
+   them into segments, P shards that fall past */
+float aZ;
+float dFr(vec3 q){ float sp=1.15,id=floor(q.z/sp+.5),dz=id*sp-aZ; float w=uH[4].x-max(dz,0.)*.07,e=w<0.?1.:exp(-w*7.);
+  q.z-=id*sp; q.xy=rot(id*.13+e*1.5707963)*q.xy; float pr=0.; for(int k=0;k<2;k++){ vec4 m=k==0?uH[0]:uH[1]; float x=dz-m.x*9.; pr+=m.y*exp(-x*x*.35)*exp(-m.x*.8); }
+  float m=max(abs(q.x),abs(q.y)); float d=max(abs(m-1.06+.30*pr)-.085-.10*pr,abs(q.z)-.10-.16*pr);
+  float a=abs(q.x)>abs(q.y)?q.y:q.x; float cut=(abs(fract(a*1.9+.25+.5*mod(id,2.))-.5)-(.5-.36*H*step(.3,h1(id+uN.z))))/1.9; return max(d,cut); }
+float dSh(vec3 q){ float d=9.; for(int k=0;k<4;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:k==2?uH[14]:uH[15]; if(m.x>3.) continue; float a=m.w*2.4+m.z*2.;
+    vec3 c=q-vec3(vec2(sin(a),cos(a))*.52,aZ+1.0+m.x*4.6); c.xy=rot(m.x*2.6+a)*c.xy; c.yz=rot(m.x*3.4)*c.yz; c=abs(c); d=min(d,(c.x*1.5+c.y*.62+c.z*1.5-.26-.16*m.y)*.44); } return d; }
+float abyss(vec2 p){
+  aZ=B*.85; vec3 ro=vec3(.16*sin(B*.21),.16*cos(B*.17),aZ),rd=normalize(vec3(p,.70)); rd.xy=rot(B*.03)*rd.xy; float t=.25,d,e=9.; vec3 q; bool on=false;
+  for(int i=0;i<64;i++){ q=ro+rd*t; e=dSh(q); d=min(dFr(q)*.72,e); if(d<.0025*t){ on=true; break; } t+=d; if(t>16.) break; }
+  if(!on) return .0; vec2 h=vec2(.005,0.); vec3 g=e<=d+.0001?vec3(dSh(q+h.xyy)-dSh(q-h.xyy),dSh(q+h.yxy)-dSh(q-h.yxy),dSh(q+h.yyx)-dSh(q-h.yyx))
+    :vec3(dFr(q+h.xyy)-dFr(q-h.xyy),dFr(q+h.yxy)-dFr(q-h.yxy),dFr(q+h.yyx)-dFr(q-h.yyx)); g=normalize(g);
+  float l=sat(dot(g,normalize(vec3(-.45,.65,-.62)))); if(e<=d+.0001) return .12+1.15*l; return (.05+1.1*l+.25*sat(-g.z))*exp(-t*.155); }`,
+CELLS: `
+/* CELLS: a living shell, like plankton under a lamp. K breathes it, S pulls the halves apart, H drives out the spines, P is the
+   light inside, seen through its holes */
+float cG; vec3 cA;
+float dCe(vec3 q){ float c=dot(q,cA),g=.46*S; vec3 o=q-cA*sign(c)*g; float l=length(o),R=.86+.17*K; vec3 n=o*11.5/max(R,.1); float gy=dot(sin(n),cos(n.zxy));
+  float sh=max(abs(l-R)-.05,(abs(gy)-.62)/13.); sh=max(sh,(g-abs(c))*step(.01,S)); vec2 a=vec2(atan(o.x,o.z)/TAU*14.,acos(clamp(o.y/max(l,.001),-1.,1.))/3.14159*8.); vec2 id=floor(a),f=fract(a)-.5;
+  float si=sqrt(max(0.,1.-o.y*o.y/max(l*l,.0001))); float ln=R+.02+(.05+.80*H)*step(.35,h2(id+3.))*h2(id+7.); vec2 w=f*vec2(TAU/14.*si,3.14159/8.)*l; float sp=max(length(w)-.017*(1.-.75*sat((l-R)/(ln-R))),max(l-ln,R-l)); return min(sh,sp*.8); }
+float dNu(vec3 q){ float d=length(q)-.15-.20*P; for(int k=0;k<4;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:k==2?uH[14]:uH[15]; if(m.x>5.) continue; float a=m.w*2.4+B*.4; d=min(d,length(q-vec3(sin(a),m.z*.7,cos(a))*.42)-.09*exp(-m.x*.5)); } return d; }
+float cells(vec2 p){
+  float an=uN.y*2.4; cA=normalize(vec3(cos(an),.6*sin(an*1.3),sin(an))); mat2 A=rot(-.35+.3*sin(B*.07)),C=rot(B*.11); vec3 ro=vec3(0.,0.,-3.3),rd=normalize(vec3(p,1.22)); float t=1.1,d,e=9.; vec3 q; bool on=false;
+  for(int i=0;i<72;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xz=C*q.xz; e=dNu(q); d=min(dCe(q)*.58,e); if(d<.0035){ on=true; break; } t+=d; if(t>5.4) break; }
+  if(!on){ vec2 u=p*22.+vec2(B*.2,sin(B*.1)); vec2 i=floor(u); float s=h2(i); return step(.955,s)*step(length(fract(u)-.5-.25*sin(vec2(s*40.,s*70.)+B*.3)),.10+.10*fract(s*31.))*.6; }
+  vec2 h=vec2(.005,0.); if(e<=d+.0001){ vec3 g=normalize(vec3(dNu(q+h.xyy)-dNu(q-h.xyy),dNu(q+h.yxy)-dNu(q-h.yxy),dNu(q+h.yyx)-dNu(q-h.yyx))); return .30+.55*sat(-dot(g,vec3(rd.x,0.,0.))+g.y*.6+.4)+.7*P; } vec3 l=normalize(vec3(-.55,.75,-.45)); l.yz=A*l.yz; l.xz=C*l.xz;
+  vec3 g=normalize(vec3(dCe(q+h.xyy)-dCe(q-h.xyy),dCe(q+h.yxy)-dCe(q-h.yxy),dCe(q+h.yyx)-dCe(q-h.yyx))); float s=sat(dot(g,l)); float r=length(q);
+  float v=.02+1.0*s*s; v+=(.10+1.1*P)*sat(-dot(g,q/r))/(1.+r*r*1.2); v*=mix(1.,.55,smoothstep(3.1,4.3,t)); return v; }`,
+CUBES: `
+/* CUBES: twenty-seven of them. K blows them apart, S turns one floor, H takes some away, P lights one up */
+vec3 cId; float cSp;
+float dCubes(vec3 q){
+  float y=clamp(floor(q.y/cSp+.5),-1.,1.); float turn=abs(y-(mod(uN.y,3.)-1.))<.5?exp(-uH[4].x*7.):0.;
+  q.xz=rot(turn*1.5707963)*q.xz; vec3 c=clamp(floor(q/cSp+.5),-1.,1.); cId=c;
+  float gone=step(.62,h1(dot(c,vec3(1.,3.,9.))+uN.z*5.))*H; vec3 b=abs(q-c*cSp)-.185*(1.-.75*gone);
+  return length(max(b,0.))+min(max(b.x,max(b.y,b.z)),0.)-.012; }
+float cubes(vec2 p){
+  cSp=.41+.36*K; mat2 A=rot(-.58),C=rot(B*.14+.5);
+  vec3 ro=vec3(0.,0.,-3.6),rd=normalize(vec3(p,1.35)); float t=1.4,d; vec3 q;
+  for(int i=0;i<60;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xz=C*q.xz; d=dCubes(q)*.72; if(d<.003||t>6.) break; t+=d; }
+  if(t>6.){ float f=length(p*vec2(1.,2.6)+vec2(0.,1.12)); return .30*(1.-smoothstep(.2,.75+.3*K,f)); }
+  vec3 id=cId; vec2 h=vec2(.004,0.); vec3 g=normalize(vec3(dCubes(q+h.xyy)-dCubes(q-h.xyy),dCubes(q+h.yxy)-dCubes(q-h.yxy),dCubes(q+h.yyx)-dCubes(q-h.yyx)));
+  vec3 l=normalize(vec3(-.55,.8,-.45)); l.yz=A*l.yz; l.xz=C*l.xz; vec3 w=vec3(mod(uN.w*2.,3.),mod(uN.w,3.),mod(uN.w+floor(uN.w/3.),3.))-1.;
+  float lit=step(length(id-w),.1)*P; return max(.05+.95*sat(dot(g,l)),lit*1.6*step(.02,lit)); }`,
+HORIZON: `
+/* HORIZON: a black sea before a sun too large. K is the swell, S lightning, H rain, P slabs that rise out of the water */
+float hB(vec3 q){ float d=9.; for(int k=0;k<4;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:k==2?uH[14]:uH[15]; if(m.x>9.) continue;
+    float up=(1.-exp(-m.x*7.))*exp(-m.x*.35), hh=(1.1+1.5*m.y)*up; vec3 c=vec3(m.z*1.9+(h1(m.w)-.5)*1.6,hh*.5-.15,4.6+2.6*h1(m.w+9.));
+    vec3 b=abs(q-c)-vec3(.17+.12*h1(m.w+3.),hh*.5+.15,.12); d=min(d,length(max(b,0.))+min(max(b.x,max(b.y,b.z)),0.)); } return d; }
+float hW(vec2 q){ float h=.05*sin(q.y*2.3+B*1.1+sin(q.x*.9))+.035*sin(q.x*2.9-q.y*1.6+B*.8)+.018*sin(q.x*6.1+q.y*5.+B*1.7);
+  for(int k=0;k<2;k++){ vec4 m=k==0?uH[0]:uH[1]; float x=q.y-8.5+m.x*5.2; h+=.42*m.y*exp(-x*x*1.6)*exp(-m.x*.35); } return h; }
+float hSky(vec3 e){ vec2 c=vec2(e.x,e.y-.13+.045*K)/max(e.z,.05); float d=length(c),R=.30+.03*K; float v=.24*exp(-abs(e.y)*6.);
+  v=max(v,(1.05-.55*smoothstep(.0,.30,-c.y+.02))*step(d,R)); v+=.30*exp(-max(0.,d-R)*7.);
+  float bx=(h1(uN.y*3.1)-.5)*1.3,yy=floor(e.y/max(e.z,.05)*26.); float z=bx+(h1(yy+uN.y)-.5)*.13; float x=e.x/max(e.z,.05);
+  return v+step(abs(x-z),.004+.03*S)*step(.04,S)+S*S*.55*exp(-abs(x-bx)*2.2); }
+float horizon(vec2 p){
+  vec3 ro=vec3(0.,.62,0.),rd=normalize(vec3(p.x,p.y+.02,.95)); float t=.2,d=9.,b=9.; bool on=false; vec3 q;
+  for(int i=0;i<70;i++){ q=ro+rd*t; b=hB(q); float w=(q.y-hW(q.xz))*.62; d=min(b,w); if(d<.002*t){ on=true; break; } t+=max(d,.01); if(t>15.) break; }
+  float v;
+  if(!on) v=hSky(rd);
+  else if(b<=d+.0001){ vec2 h=vec2(.004,0.); vec3 g=normalize(vec3(hB(q+h.xyy)-hB(q-h.xyy),hB(q+h.yxy)-hB(q-h.yxy),hB(q+h.yyx)-hB(q-h.yyx)));
+    v=.015+.75*sat(g.y)+.85*S*sat(-g.z)+.30*sat(abs(g.x)*sign(g.x*(0.-q.x))); }
+  else { vec2 h=vec2(.01*t,0.); vec3 g=normalize(vec3(hW(q.xz-h)-hW(q.xz+h),2.*h.x,hW(q.xz-h.yx)-hW(q.xz+h.yx))); vec3 e=reflect(rd,g); e.y=abs(e.y);
+    float f=.10+.90*pow(1.-sat(-dot(g,rd)),2.4); v=hSky(e)*f*1.15; float dk=1.; for(int k=0;k<4;k++){ vec3 x=q+e*(1.2+float(k)*1.3); dk=min(dk,smoothstep(0.,.10,hB(x))); } v*=.15+.85*dk; }
+  vec2 u=vec2(p.x*30.+p.y*5.,p.y*4.+B*3.4),id=floor(u),f=fract(u); if(H>.03&&h2(id+uN.z)<.05+.42*H&&abs(f.x-.5)<.10&&f.y<.25+.55*H) v=1.-step(.6,v);
+  return v; }`,
+LOOM: `
+/* LOOM: the pattern as cloth. Sixteen warp threads are the steps, the bands across are K S H P; a note swells its knot.
+   K punches the cloth from behind, S shears it, H roughens the yarn, P runs over it as a bead */
+float lLit,lWp;
+float lF(vec2 u){ return .13*sin(u.x*1.1+B*.35)+.11*sin(u.y*1.5-B*.27+u.x*.5)+.95*K*exp(-dot(u,u)*.75); }
+float dCl(vec3 q){ q.x+=.34*S*sin(q.y*2.2+uN.y*2.); q.z+=lF(q.xy); float sp=.40; vec2 u=q.xy/sp,c=floor(u),f=(fract(u)-.5)*sp;
+  float st=mod(c.x+8.,16.),tr=mod(-c.y-1.,4.); lLit=texture2D(uTx,vec2((st+.5)/16.,(tr+.5)/4.)).r; float g=mod(c.x+c.y,2.)*2.-1.,am=.115;
+  float rg=.013*H*sin((q.x+q.y)*44.); float w=.135+.05*lLit;
+  float a=length(vec2(f.x,q.z+g*am*cos(f.y/sp*3.14159)+.20*lLit*cos(f.y/sp*3.14159)))-w-rg; float b=length(vec2(f.y,q.z-g*am*cos(f.x/sp*3.14159)))-.135-rg; lWp=step(a,b); lLit*=lWp; return min(a,b); }
+float dBe(vec3 q){ float d=9.; for(int k=0;k<3;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:uH[14]; if(m.x>2.4) continue; vec2 c=vec2((mod(m.w,2.)*2.-1.)*(3.6-m.x*3.4),m.z*1.5); float R=.26+.14*m.y; d=min(d,length(q-vec3(c,-lF(c)-.27-R))-R); } return d; }
+float loom(vec2 p){
+  mat2 A=rot(-.50+.10*sin(B*.09)),C=rot(.22+.10*sin(B*.061)); vec3 ro=vec3(0.,0.,-5.2),rd=normalize(vec3(p,1.18)); float t=2.6,d,e=9.; vec3 q; bool on=false;
+  for(int i=0;i<72;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xy=C*q.xy; e=dBe(q); d=min(dCl(q)*.6,e); if(d<.0035){ on=true; break; } t+=d; if(t>12.) break; }
+  if(!on) return 0.; float lit=lLit,tone=mix(.30,1.,lWp); vec2 h=vec2(.005,0.); vec3 l=normalize(vec3(-.50,.45,-.80)); l.yz=A*l.yz; l.xy=C*l.xy;
+  if(e<=d+.0001){ vec3 g=normalize(vec3(dBe(q+h.xyy)-dBe(q-h.xyy),dBe(q+h.yxy)-dBe(q-h.yxy),dBe(q+h.yyx)-dBe(q-h.yyx))); return .10+1.15*sat(dot(g,l)); }
+  vec3 g=normalize(vec3(dCl(q+h.xyy)-dCl(q-h.xyy),dCl(q+h.yxy)-dCl(q-h.yxy),dCl(q+h.yyx)-dCl(q-h.yyx))); float s=sat(dot(g,l));
+  float sh=smoothstep(-.02,.30,dBe(q+l*.18)); return (.01+.85*tone*pow(s,1.3)+lit*(.35+.9*s))*(.25+.75*sh)*exp(-max(0.,t-5.6)*.20); }`,
 PIPE: `
 /* PIPE: falling through a duct. K squeezes a ring towards you, S twists the wall, H lights its lamps, P drifts past as balls */
 vec2 pC(float z){ return vec2(sin(z*.42)*.55,cos(z*.31)*.42); }
@@ -153,107 +223,25 @@ float pipe(vec2 p){
   vec2 w=q.xy-pC(q.z); float a=(atan(w.x,w.y)+pTw+q.z*.12)/TAU*8.; vec2 cell=vec2(floor(a),floor(q.z*.8+.5)), u=vec2(fract(a),fract(q.z*.8+.5))-.5;
   float v=(.10+.95*sat(dot(g,-rd))*sat(.35+.75*dot(normalize(w),vec2(.5,-.8))))*fog*1.25;
   v*=1.-.85*step(.46,abs(u.x)); float on=step(.55,h2(cell+uN.z)); vec2 b=abs(u-vec2(0.))-vec2(.16,.13); if(max(b.x,b.y)<0.) v=max(v*.35,on*step(.04,H)*(.35+fog)); return v; }`,
-HORIZON: `
-/* HORIZON: K is the ground that gives way, S lightning, H rain, P moons that rise where their pitch is */
-float horizon(vec2 p){
-  float hz=-.1-.13*K; float v=0.;
-  if(p.y>hz){
-    float y=(p.y-hz);
-    v=.34*exp(-y*3.4);
-    for(int k=0;k<4;k++){ vec4 m=hit(3,k); if(m.x>9.) continue; float e=exp(-m.x*.55);
-      vec2 c=vec2((h1(m.w*1.7)-.5)*1.1,hz+.16+.12*(m.z+1.)+.05*sat(m.x)); float R=.035+.055*m.y;
-      float d=length(p-c)-R*(.6+.4*e);
-      if(d<0.) v=step(.0,length(p-c-vec2(.4,.25)*R)-R*(.3+.62*(1.-e)))*1.; else if(d<.012) v=0.; }
-    vec4 s=hit(1,0); float e=exp(-s.x*7.)*s.y;
-    float bx=(h1(s.w*3.1)-.5)*1.2, yy=floor(p.y*22.);
-    float zig=bx+(h1(yy+s.w)-.5)*.16; float w=.004+.05*e;
-    if(e>.04 && abs(p.x-zig)<w) v=1.;
-    if(e>.04 && abs(p.x-bx)<.3*e && h2(vec2(floor(p.x*46.),yy))>.72) v=1.;
-    vec2 g=vec2(p.x*34.+p.y*6.,p.y*5.+B*3.); vec2 id=floor(g), f=fract(g);
-    if(H>.03 && h2(id+n(2))<.10+.55*H && abs(f.x-.5)<.09 && f.y<.25+.6*H) v=1.;
-  } else {
-    float z=.09/(hz-p.y+.012);
-    float w=sin(z*9.-B*TAU*.25+sin(p.x*z*8.)*.6);
-    float open=sat((hz-p.y)*2.6);
-    v=step(w,.15-.9*open+1.1*K*(1.-open));
-    for(int k=0;k<4;k++){ vec4 m=hit(3,k); if(m.x>9.) continue;
-      float x=(h1(m.w*1.7)-.5)*1.1; if(abs(p.x-x+.02*sin(z*20.+B*4.))<(.03+.05*m.y)*exp(-m.x*.6)) v=1.-v; }
-  }
-  return v; }`,
-ABYSS: `
-/* ABYSS: frames that fall without end. K throws a heavy one, S turns the shaft, H dashes them, P drops a splinter */
-float abyss(vec2 p){
-  vec4 s=hit(1,0); float turn=(s.w-1.+1.-exp(-s.x*9.))*TAU/8.;
-  float sq=.5+.5*cos(turn*4.);
-  vec2 q=rot(turn*.5+B*.02)*p; float r=mix(length(q)*.86,max(abs(q.x),abs(q.y)),.35+.65*sq)+1e-4;
-  float l=log(r)*2.2+B*.25, f=fract(l), id=floor(l);
-  float a=atan(q.x,q.y)/TAU;
-  float v=step(f,.16+.10*K);
-  float dash=step(.5,fract(a*(24.+8.*mod(id,3.))+id*.25+n(2)*.5));
-  v*=mix(1.,dash,step(.02,H)*step(mod(id+n(2),2.),.5));
-  if(H>.02 && f>.5 && f<.5+.22*H) v=max(v,dash);
-  for(int k=0;k<4;k++){ vec4 m=hit(0,k); float R=1.05*exp(-m.x*1.9); float w=R*(.05+.16*m.y*exp(-m.x*2.));
-    if(R>.015 && m.x<4.){ if(abs(r-R)<w) v=1.; else if(abs(r-R)<w*1.5) v=0.; } }
-  for(int k=0;k<4;k++){ vec4 m=hit(3,k); float R=.62*exp(-m.x*1.2); if(m.x>4.) continue;
-    float an=m.z*2.+m.w*2.39996+m.x*.7; vec2 c=vec2(sin(an),cos(an))*R; float d=tri(rot(an+m.x*3.)*(p-c),.05+.24*R);
-    if(d<.012) v=0.; if(d<0.) v=1.; }
-  v*=smoothstep(.0,.07,r);
-  return v; }`,
-LOOM: `
-/* LOOM: the pattern itself as cloth. Sixteen threads across, K S H P down; a note weaves its cell anew */
-float loom(vec2 p){
-  vec2 full=p*uR.y; vec2 asp=uR/min(uR.x,uR.y); vec2 u=p/asp+.5;
-  float cols=asp.x>asp.y?16.:8.; float rows=32./cols*2.;
-  if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 0.;
-  vec2 g=vec2(u.x*cols,(1.-u.y)*rows), id=floor(g), f=fract(g)-.5;
-  float half_=cols<16.?mod(id.y,2.):0.; float t=cols<16.?floor(id.y/2.):id.y;
-  float st=mod(id.x+half_*8.,16.); vec4 c=vec4(0.);
-  for(int i=0;i<16;i++) if(float(i)==st) c=uL[i];
-  float e=t<.5?c.x:t<1.5?c.y:t<2.5?c.z:c.w;
-  float cur=step(abs(st-ST),.5), seed=h2(id+floor((t<.5?uN.x:t<1.5?uN.y:t<2.5?uN.z:uN.w)*cur)+PAT*3.);
-  float k=e; vec2 q=f; float a=floor(seed*4.)*TAU/4.; q=rot(a)*q;
-  float asp2=(uR.x/cols)/(uR.y/rows);
-  float v;
-  if(t<.5){ float d=min(length(q+.5),length(q-.5)); v=step(abs(d-.5),.05+.3*k); }
-  else if(t<1.5){ v=step(fract((q.x+q.y)*2.+.25*0.+k),.12+.7*k); }
-  else if(t<2.5){ vec2 z=fract(f*(k>.03?4.:2.))-.5; v=step(length(z*vec2(asp2,1.)),.07+.38*k); }
-  else { v=step(abs(fract(q.x*3.+B*.25*step(.03,k))-.5),.06+.36*k); }
-  if(cur>.5){ vec2 b=abs(f); if(max(b.x*min(asp2,1.),b.y)>.46*1.||b.x>.47) v=1.; }
-  return v; }`,
 WAVES: `
-/* WAVES: four stones in one pond. Every note is a ring; where they meet they add or cancel */
+/* WAVES: the skin of a drum, seen close. K strikes the middle, S the edge, H is sand that jumps, P balls that dance on it */
+float wF(vec2 u){ float h=0.; for(int k=0;k<2;k++){ vec4 m=k==0?uH[0]:uH[1]; float d=length(u),x=d-m.x*1.5; h+=.17*m.y*cos(x*8.5)*exp(-x*x*5.)*exp(-m.x*1.3);
+    m=k==0?uH[4]:uH[5]; float a=m.w*2.4; d=length(u-vec2(sin(a),cos(a))*.95); x=d-m.x*2.1; h+=.075*m.y*cos(x*15.)*exp(-x*x*8.)*exp(-m.x*1.6);
+    m=k==0?uH[12]:uH[13]; a=m.w*1.9+m.z*2.; d=length(u-vec2(sin(a),cos(a))*.62); x=d-m.x*1.3; h+=.035*m.y*cos(x*(17.+6.*m.z))*exp(-x*x*8.)*exp(-m.x*1.8); }
+  return h*smoothstep(1.52,1.25,length(u)); }
+float dDr(vec3 q){ float r=length(q.xz); float body=max(max(r-1.5,q.y-wF(q.xz)),-q.y-.62); float a=atan(q.x,q.z); vec2 lg=vec2((fract(a/TAU*10.)-.5)*TAU*.15,q.y+.30);
+  float rim=length(vec2(r-1.52,q.y-.03))-.065, low=length(vec2(r-1.52,q.y+.60))-.055; vec3 b=abs(vec3(lg.x,lg.y,r-1.56))-vec3(.055,.20,.05); return min(min(body,min(rim,low)),max(b.x,max(b.y,b.z))); }
+float dBa(vec3 q){ float d=9.; for(int k=0;k<4;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:k==2?uH[14]:uH[15]; if(m.x>3.) continue; float a=m.w*1.9+m.z*2.+m.x*.25,R=.10+.07*m.y; float y=(.75+.35*m.z)*abs(cos(1.5708+m.x*3.6))*exp(-m.x*.7);
+    d=min(d,length(q-vec3(sin(a)*.62,y+R+.03,cos(a)*.62))-R*(1.-smoothstep(2.4,3.,m.x))); } return d; }
 float waves(vec2 p){
-  float v=0.;
-  for(int t=0;t<4;t++) for(int k=0;k<4;k++){ vec4 m=hit(t,k); if(m.x>5.) continue;
-    float ft=float(t); vec2 c;
-    if(t==0) c=vec2(0.); else if(t==1) c=vec2(mod(m.w,2.)*.7-.35,.0);
-    else if(t==2) c=vec2((h1(m.w)-.5)*.9,.34); else c=vec2(m.z*.5,-.3);
-    float d=length(p-c), sp=t==0?.55:t==1?.75:t==2?.9:.5, fr=t==0?26.:t==1?46.:t==2?120.:62.+24.*m.z;
-    float w=t==0?.34:t==1?.2:t==2?.07:.22; float x=d-m.x*sp;
-    float en=exp(-x*x/(w*w))*exp(-m.x*(t==0?.8:1.3))*m.y*(t==0?1.3:t==2?.45:1.);
-    v+=sin(x*fr)*en; }
-  float base=sin(length(p)*40.-B*TAU*.125)*.10;
-  v+=base;
-  return sat(.5+v*1.5-.42*(1.-sat(abs(v)*6.))); }`,
-CELLS: `
-/* CELLS: four organisms in one dish. K the big one breathes, S splits, H is the skin that bristles, P the nucleus */
-float cells(vec2 p){
-  float a=atan(p.x,p.y);
-  float bris=H*.035*sin(a*46.+n(2)*2.)+.012*sin(a*5.+B*.7);
-  vec2 q=p*(1.+bris*2.);
-  float s1=.06+.24*S; float an=n(1)*2.39996;
-  vec2 sp=vec2(sin(an),cos(an))*s1;
-  float f=0.; f+=.026*(1.+1.5*K)/(dot(q,q)+.004);
-  f+=.010/(dot(q-sp,q-sp)+.002); f+=.010/(dot(q+sp,q+sp)+.002);
-  for(int k=0;k<4;k++){ vec4 m=hit(3,k); if(m.x>5.) continue; float b=m.w*1.7+m.z*2.; float R=.12+.2*sat(m.x*.6);
-    vec2 c=vec2(sin(b+B*.1),cos(b+B*.1))*R; f+=.007*exp(-m.x*.5)*(1.+m.y)/(dot(q-c,q-c)+.0015); }
-  float lv=log(f)*2.6;
-  float v=0.;
-  if(f>.62) { v=step(.30,abs(fract(lv-B*.125)-.5)*1.+.10*K); if(f>4.5) v=1.; }
-  else if(f>.52) v=1.;
-  else { vec2 g=floor(p*26.); v=.10*step(.93-.2*H,h2(g+floor(n(2))))*8.*step(length(fract(p*26.)-.5),.16+.25*H); }
-  vec4 m=hit(3,0); float ns=.02+.045*P; if(length(p-vec2(m.z*.05,0.))<ns+.014) v=0.; if(length(p-vec2(m.z*.05,0.))<ns) v=1.;
-  return v; }`,
+  mat2 A=rot(-.62-.10*sin(B*.11)),C=rot(B*.07); vec3 ro=vec3(0.,.10,-4.9),rd=normalize(vec3(p,1.28)); float t=2.4,d,e=9.; vec3 q; bool on=false;
+  for(int i=0;i<64;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xz=C*q.xz; e=dBa(q); d=min(dDr(q)*.62,e); if(d<.003){ on=true; break; } t+=d; if(t>8.5) break; }
+  if(!on) return .16*exp(-dot(p+vec2(0.,.30),p+vec2(0.,.30))*9.)*(.4+K);
+  vec2 h=vec2(.005,0.); vec3 l=normalize(vec3(-.80,.42,-.35)); l.yz=A*l.yz; l.xz=C*l.xz;
+  if(e<=d+.0001){ vec3 g=normalize(vec3(dBa(q+h.xyy)-dBa(q-h.xyy),dBa(q+h.yxy)-dBa(q-h.yxy),dBa(q+h.yyx)-dBa(q-h.yyx))); return .10+1.15*sat(dot(g,l)); }
+  vec3 g=normalize(vec3(dDr(q+h.xyy)-dDr(q-h.xyy),dDr(q+h.yxy)-dDr(q-h.yxy),dDr(q+h.yyx)-dDr(q-h.yyx))); float s=sat(dot(g,l)),r=length(q.xz);
+  if(r<1.45&&g.y>.2){ float sh=smoothstep(-.02,.22,dBa(q+l*.16)); float v=.03+1.1*pow(s,1.8); v*=.3+.7*sh; vec2 gr=q.xz*15.,gi=floor(gr); float gs=h2(gi+floor(uN.z)*7.); float sd=step(.93-.12*H,gs)*step(length(fract(gr)-.5),.26)*step(.04,H); return mix(v,1.-step(.55,v),sd); }
+  return .04+.95*s*s+.35*pow(1.-abs(dot(g,normalize(q))),3.); }`,
 };
 const VIZ_SCENES = Object.keys(VIZ_GLSL);
 const VIZ_MAIN = `
@@ -261,6 +249,8 @@ float bayer(vec2 c){ float v=0.,w=.25; for(int i=0;i<3;i++){ vec2 b=mod(c,2.); v
 void main(){
   vec2 c=floor(gl_FragCoord.xy/uPx); vec2 R=floor(uR/uPx); float m=min(R.x,R.y); vec2 p=(c+.5-R*.5)/m;
   vec2 o=p;
+  p=rot(uC.y)*p/uC.x+uC.zw;                                    /* the shot (Visuals.direct) */
+  p*=1.-.30*uD*exp(-abs(length(o)-1.3*(1.-uD))*3.);            /* the drop: a shock runs outwards */
   p/=1.+.35*F[14];                                             /* PITCH: closer */
   p.y-=F[18]*(fract(B*2.)*.12+.05*floor(mod(B*2.,4.)));        /* CLIMB: up in steps */
   p.y+=F[5]*.10*sin(p.y*3.+T*2.)*p.y; p.x+=F[5]*.12*sin(p.y*4.-T*1.3);     /* TAPE: the reel drags */
@@ -280,6 +270,7 @@ void main(){
   if(F[11]>.01) v+=F[11]*(h2(c+floor(T*14.))-.5)*1.3;          /* FUZZ: grain */
   if(F[9]>.01){ float w=fract(B*.25)*2.4-1.2; if(abs(o.x+o.y*.3-w)<.13) v=1.-v; }                /* SWEEP: a wiper */
   if(F[17]>.5){ if(fract(o.y*7.+B*.5)<.42) v=0.; }             /* GATE: a shutter, moving (never a strobe) */
+  v=v*(1.-.38*uQ)+.35*uD*v;                                    /* the break holds back, the drop burns */
   v*=1.-F[16];                                                 /* MUTE: gone */
   float ink=step(bayer(c),v*1.01-.004);
   gl_FragColor=vec4(mix(uPaper,uInk,ink),1.); }`;
@@ -295,6 +286,7 @@ class Visuals {
     this.beat = 0; this.speed = 1; this.t = 0; this.bpm = 120; this.playing = false; this.step = 0; this.pattern = 0;
     this.scene = 0; this.prev = 0; this.mix = 0; this.auto = false;
     this.ink = [1, 1, 1]; this.paper = [0, 0, 0]; this.maxPx = 300; this.adapt = true;
+    this.director = true; this.bars = 0; this.sinceKick = 0; this.hush = 0; this.drop = 0; this.cam = [1, 0, 0, 0]; this.phase = 0;
     this.build();
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.ready = false; });
     canvas.addEventListener("webglcontextrestored", () => this.build());
@@ -319,7 +311,7 @@ class Visuals {
     gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(name + ": " + gl.getProgramInfoLog(pr));
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["uR", "uPx", "B", "ST", "PAT", "T", "uE", "uN", "uH", "F", "uL", "uInk", "uPaper", "uMix"]) u[n] = gl.getUniformLocation(pr, n);
+    for (const n of ["uR", "uPx", "B", "ST", "PAT", "T", "uE", "uN", "uH", "F", "uL", "uInk", "uPaper", "uMix", "uC", "uD", "uQ"]) u[n] = gl.getUniformLocation(pr, n);
     return this.pr[name] = u;
   }
   colours(ink, paper) { this.ink = ink; this.paper = paper; }          // [r, g, b] 0..1
@@ -328,12 +320,28 @@ class Visuals {
     for (let k = 3; k > 0; k--) h[t * 4 + k] = h[t * 4 + k - 1];
     h[t * 4] = [0, Math.max(.25, level), Math.max(-1, Math.min(1, (note - 60) / 24)), ++this.count[t] % 256];
     this.cells[this.step][t] = Math.max(.35, level);
+    if (t === 0) { if (this.sinceKick > 7.5 && this.director) this.drop = 1; this.sinceKick = 0; }
+  }
+  at16(step) {                                                         // the sixteenth that plays now; a wrap is a new bar
+    if (step < this.step) { this.bars++; if (this.bars % 4 === 0) this.phase = 0; }
+    this.step = step;
+  }
+  /* The director: four bars a shot, cut on the one; within it the camera creeps in. Two bars without a kick are a break: the
+   * picture holds back and draws away. The kick that ends it is the drop. */
+  direct(dt) {
+    const beats = this.playing ? dt * this.bpm / 60 : 0, SHOTS = [[1, 0, 0, 0], [1.28, .09, .03, 0], [.90, -.06, 0, 0], [1.55, 0, -.07, .05], [1.08, -.12, 0, 0], [1.38, .05, .08, -.04]];
+    this.sinceKick = Math.min(99, this.sinceKick + beats); this.phase = Math.min(16, this.phase + beats);
+    const quiet = this.director && this.playing && this.sinceKick > 7.5 ? 1 : 0;
+    this.hush += (quiet - this.hush) * (1 - Math.exp(-dt * (quiet ? .9 : 14)));
+    this.drop *= Math.exp(-dt * 2.6); if (this.drop < .004) this.drop = 0;
+    const s = this.director ? SHOTS[(this.bars >> 2) % SHOTS.length] : SHOTS[0], push = this.director ? 1 + .10 * this.phase / 16 : 1;
+    this.cam = [s[0] * push * (1 - .22 * this.hush) * (1 + .22 * this.drop * this.drop), s[1], s[2], s[3]];
   }
   message(m) {                                                         // the FM-1's F0 7D 'F' 'V' 02 ..; true: it was one
     if (m.length !== 26 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x56 || m[4] !== 2) return false;
     this.playing = !!m[5];
     if (m[6] !== this.pattern) { this.pattern = m[6]; if (this.auto) this.show(this.pattern % VIZ_SCENES.length); }
-    this.bpm = m[7] | m[8] << 7; this.step = m[9] & 15;
+    this.bpm = m[7] | m[8] << 7; this.at16(m[9] & 15);
     const bits = m[10] | m[11] << 7 | m[12] << 14;
     for (let i = 0; i < 19; i++) this.fxTo[i] = bits >> i & 1;
     for (let t = 0; t < 4; t++) {
@@ -356,6 +364,7 @@ class Visuals {
     for (const h of this.hits) h[0] = Math.min(99, h[0] + dt * Math.max(.12, Math.abs(this.speed)));
     for (const c of this.cells) for (let t = 0; t < 4; t++) c[t] *= Math.exp(-dt * [2.2, 2.8, 4, 1.4][t]);
     this.mix = Math.max(0, this.mix - dt * 2.2);
+    this.direct(dt);
     const cssW = this.cv.clientWidth || 300, cssH = this.cv.clientHeight || 300;
     /* a device that can't keep up draws fewer, bigger pixels */
     this.load = (this.load || .016) * .97 + dt * .03; this.calm = (this.calm || 0) + 1;
@@ -372,6 +381,7 @@ class Visuals {
       gl.uniform2f(u.uR, w, hh); gl.uniform1f(u.uPx, 1); gl.uniform1f(u.uMix, mix);
       gl.uniform1f(u.B, this.beat); gl.uniform1f(u.T, this.t); gl.uniform1f(u.ST, this.step); gl.uniform1f(u.PAT, this.pattern);
       gl.uniform4fv(u.uE, e); gl.uniform4fv(u.uN, this.count); gl.uniform4fv(u.uH, this.hits.flat()); gl.uniform4fv(u.uL, this.cells.flat()); gl.uniform1fv(u.F, f);
+      gl.uniform4fv(u.uC, this.cam); gl.uniform1f(u.uD, this.drop); gl.uniform1f(u.uQ, this.hush);
       gl.uniform3fv(u.uInk, this.ink); gl.uniform3fv(u.uPaper, this.paper);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };

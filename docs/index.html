@@ -1007,7 +1007,7 @@ if (typeof document !== "undefined") {
     else if (d[0] === 0xFC) viz.playing = false;
     else if (d[0] === 0xF8) {                                     // 24 a beat, 6 a sixteenth
       if (clk % 24 === 0) { const q = now - clkAt; if (q > 200 && q < 2000) viz.bpm += (60000 / q - viz.bpm) * .3; clkAt = now; }
-      viz.step = (clk++ / 6 | 0) & 15; viz.playing = true;
+      viz.at16((clk++ / 6 | 0) & 15); viz.playing = true;
     } else if ((d[0] & 0xF0) === 0x90 && d[2]) {
       const c = d[0] & 15, t = c < 4 ? c : c === 9 ? [36, 38, 42, 39].indexOf(d[1]) : -1;
       if (t >= 0) { viz.hit(t, d[2] / 127, d[1]); vizFrom = now; }

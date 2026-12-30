@@ -4,10 +4,10 @@ Newest first.
 
 ## 2.9.0 (in work)
 
-- **Visuals on the viewer page:** VISUALS in the bar, twelve scenes in the FM-1's own two colors. Seven are solid bodies
-  in dithered light (MASS, KNOT, CUBES, TOWERS, DUNES, CHROME, PIPE), five are flat (HORIZON, ABYSS, LOOM, WAVES, CELLS).
-  K, S, H and P each move a part of their own, and the punch-ins bend the picture as they bend the sound. AUTO gives
-  each pattern a scene.
+- **Visuals on the viewer page:** VISUALS in the bar, twelve scenes in the FM-1's own two colors, solid bodies in dithered
+  light: MASS, TOWERS, CHROME, DUNES, KNOT, ABYSS, CELLS, CUBES, HORIZON, LOOM, PIPE, WAVES. K, S, H and P each move a
+  part of their own, and the punch-ins bend the picture as they bend the sound. The camera cuts every four bars, on the
+  one; two bars without a kick are a break, the kick that ends it is the drop. AUTO gives each pattern a scene.
 
 ## 2.8.1
 
