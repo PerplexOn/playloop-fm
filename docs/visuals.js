@@ -10,7 +10,7 @@
  *   hit(t, k)    the k-th last note of track t (k 0..3): x seconds ago, y level, z pitch -1..1, w its number
  *   B            the beat, running with the tempo (HALF slows it, REVERSE turns it)
  *   ST           the sixteenth, 0..15; PAT the pattern
- *   uTx          the pattern as it was played: 16 steps across, K S H P down, .r how fresh the note is */
+ *   uTx          the pattern as it was played: 16 steps across, K S H P down, .r how fresh the note is, .a 1: this step has one */
 "use strict";
 const VIZ_FX = { REP: 0, ROLL: 1, HALF: 2, SKIP: 3, REV: 4, TAPE: 5, ECHO: 6, SPEW: 7, FILTER: 8, SWEEP: 9, CRUSH: 10, FUZZ: 11,
   RING: 12, FM: 13, PITCH: 14, MORPH: 15, MUTE: 16, GATE: 17, CLIMB: 18 };
@@ -89,7 +89,7 @@ float chrome(vec2 p){
   vec3 e=reflect(rd,g); float sky=e.y>0.?smoothstep(.02,.75,e.y):.75*exp(-abs(e.y)*3.2); sky+=smoothstep(.90,.97,dot(e,normalize(vec3(-.5,.7,-.5))));
   sky=mix(sky,1.-sky,step(abs(fract(atan(e.x,e.z)/TAU*3.+B*.03)-.5),.09)*.8); return .02+sky+.35*pow(1.-sat(-dot(g,rd)),3.); }`,
 DUNES: `
-/* DUNES: a night flight. K runs a swell out to the horizon, S tears the ground, H is the dust, P the moon */
+/* DUNES: a night flight. K runs a swell out to the horizon, S tears the ground, H is the dust, P the halo of a moon that takes its time */
 float gZ;
 float dn(vec2 q){ float w=q.y-gZ; float h=noise(q*.55)*.95+noise(q*1.7+7.)*.22; h*=.35+.65*smoothstep(.0,1.6,abs(q.x-.3*sin(q.y*.35)));
   for(int k=0;k<2;k++){ vec4 m=k==0?uH[0]:uH[1]; float x=w-m.x*5.5; h+=.55*m.y*exp(-x*x*2.2)*exp(-m.x*.7); }
@@ -97,9 +97,11 @@ float dn(vec2 q){ float w=q.y-gZ; float h=noise(q*.55)*.95+noise(q*1.7+7.)*.22; 
 float dunes(vec2 p){
   gZ=B*.7; vec3 ro=vec3(.3*sin(gZ*.35),1.35,gZ),rd=normalize(vec3(p.x,p.y-.10,.95)); float t=.3,d=1.; bool hit_=false;
   for(int i=0;i<64;i++){ vec3 q=ro+rd*t; d=q.y-dn(q.xz); if(d<.004*t){ hit_=true; break; } t+=max(.02,d*.52); if(t>13.) break; }
-  vec2 mc=vec2(.22*sin(uN.w*2.4),.27+.10*uH[12].z); float R=.075+.05*P; vec3 l=normalize(vec3(mc.x*2.,.42,.55));
+  vec2 mc=vec2(.24*sin(B*.021+.6),.27+.035*sin(B*.013)); float R=.092,ha=0.;
+  for(int k=0;k<4;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:k==2?uH[14]:uH[15]; ha+=m.y*(1.-exp(-m.x*5.))*exp(-m.x*1.3); }   /* P: its halo swells and sinks */ vec3 l=normalize(vec3(mc.x*2.,.42,.55));
   if(!hit_){ vec2 q=(p-mc)/R; float z=1.-dot(q,q); if(z>0.) return .08+1.1*sat(dot(vec3(q,-sqrt(z)),normalize(vec3(-.6,.5,-.55))));
-    vec2 g=floor(p*60.); float star=step(.988-.10*H,h2(g+floor(uN.z*.5)))*step(length(fract(p*60.)-.5),.32); return max(star,.20*exp(-max(0.,p.y-.02)*7.)); }
+    vec2 g=floor(p*60.); float sr=h2(g),star=step(.980,sr)*step(length(fract(p*60.)-.5),.32)*(sr>.990?1.:.35+2.*H); float mo=length(p-mc)-R;
+    return max(star,.20*exp(-max(0.,p.y-.02)*7.)+sat(ha)*.55*exp(-mo*13.)); }
   vec3 q=ro+rd*t; vec2 h=vec2(.012*t,0.); vec3 g=normalize(vec3(dn(q.xz-h)-dn(q.xz+h),2.*h.x,dn(q.xz-h.yx)-dn(q.xz+h.yx)));
   float s=sat(dot(g,l)); float v=.02+1.15*pow(s,1.3); v*=exp(-t*.075); v+=.16*(1.-exp(-t*.10));
   vec2 du=floor(vec2(p.x*70.-B*6.,p.y*70.)); return max(v,step(.994-.05*H,h2(du+uN.z))*step(.05,H)); }`,
@@ -188,23 +190,39 @@ float horizon(vec2 p){
     float f=.10+.90*pow(1.-sat(-dot(g,rd)),2.4); v=hSky(e)*f*1.15; float dk=1.; for(int k=0;k<4;k++){ vec3 x=q+e*(1.2+float(k)*1.3); dk=min(dk,smoothstep(0.,.10,hB(x))); } v*=.15+.85*dk; }
   vec2 u=vec2(p.x*30.+p.y*5.,p.y*4.+B*3.4),id=floor(u),f=fract(u); if(H>.03&&h2(id+uN.z)<.05+.42*H&&abs(f.x-.5)<.10&&f.y<.25+.55*H) v=1.-step(.6,v);
   return v; }`,
-LOOM: `
-/* LOOM: the pattern as cloth. Sixteen warp threads are the steps, the bands across are K S H P; a note swells its knot.
-   K punches the cloth from behind, S shears it, H roughens the yarn, P runs over it as a bead */
-float lLit,lWp;
-float lF(vec2 u){ return .13*sin(u.x*1.1+B*.35)+.11*sin(u.y*1.5-B*.27+u.x*.5)+.95*K*exp(-dot(u,u)*.75); }
-float dCl(vec3 q){ q.x+=.34*S*sin(q.y*2.2+uN.y*2.); q.z+=lF(q.xy); float sp=.40; vec2 u=q.xy/sp,c=floor(u),f=(fract(u)-.5)*sp;
-  float st=mod(c.x+8.,16.),tr=mod(-c.y-1.,4.); lLit=texture2D(uTx,vec2((st+.5)/16.,(tr+.5)/4.)).r; float g=mod(c.x+c.y,2.)*2.-1.,am=.115;
-  float rg=.013*H*sin((q.x+q.y)*44.); float w=.135+.05*lLit;
-  float a=length(vec2(f.x,q.z+g*am*cos(f.y/sp*3.14159)+.20*lLit*cos(f.y/sp*3.14159)))-w-rg; float b=length(vec2(f.y,q.z-g*am*cos(f.x/sp*3.14159)))-.135-rg; lWp=step(a,b); lLit*=lWp; return min(a,b); }
-float dBe(vec3 q){ float d=9.; for(int k=0;k<3;k++){ vec4 m=k==0?uH[12]:k==1?uH[13]:uH[14]; if(m.x>2.4) continue; vec2 c=vec2((mod(m.w,2.)*2.-1.)*(3.6-m.x*3.4),m.z*1.5); float R=.26+.14*m.y; d=min(d,length(q-vec3(c,-lF(c)-.27-R))-R); } return d; }
-float loom(vec2 p){
-  mat2 A=rot(-.50+.10*sin(B*.09)),C=rot(.22+.10*sin(B*.061)); vec3 ro=vec3(0.,0.,-5.2),rd=normalize(vec3(p,1.18)); float t=2.6,d,e=9.; vec3 q; bool on=false;
-  for(int i=0;i<72;i++){ q=ro+rd*t; q.yz=A*q.yz; q.xy=C*q.xy; e=dBe(q); d=min(dCl(q)*.6,e); if(d<.0035){ on=true; break; } t+=d; if(t>12.) break; }
-  if(!on) return 0.; float lit=lLit,tone=mix(.30,1.,lWp); vec2 h=vec2(.005,0.); vec3 l=normalize(vec3(-.50,.45,-.80)); l.yz=A*l.yz; l.xy=C*l.xy;
-  if(e<=d+.0001){ vec3 g=normalize(vec3(dBe(q+h.xyy)-dBe(q-h.xyy),dBe(q+h.yxy)-dBe(q-h.yxy),dBe(q+h.yyx)-dBe(q-h.yyx))); return .10+1.15*sat(dot(g,l)); }
-  vec3 g=normalize(vec3(dCl(q+h.xyy)-dCl(q-h.xyy),dCl(q+h.yxy)-dCl(q-h.yxy),dCl(q+h.yyx)-dCl(q-h.yyx))); float s=sat(dot(g,l));
-  float sh=smoothstep(-.02,.30,dBe(q+l*.18)); return (.01+.85*tone*pow(s,1.3)+lit*(.35+.9*s))*(.25+.75*sh)*exp(-max(0.,t-5.6)*.20); }`,
+FLOORS: `
+/* FLOORS: the sequencer itself, 4 x 4 pads a track, the four tracks hung over one another: K, S, H, P from the top. A pad of
+   the pattern is lit, the one that plays leaps. K drives the floors apart, S wrings them, H is a needle of light down through all of them, P a ball that hops on */
+float fL,fGl,fGap; const float fS=.46;
+float fY(float k){ return (1.5-k)*fGap; }
+float fA(float k){ return (k-1.5)*.42*S*(mod(uN.y,2.)*2.-1.); }
+vec2 fC(float st){ return vec2(mod(st,4.)-1.5,1.5-floor(st/4.))*fS; }
+float fPad(vec3 q,float k){
+  q.y-=fY(k); q.xz=rot(fA(k))*q.xz; vec2 c=clamp(floor(q.xz/fS),-2.,1.)+.5,u=q.xz-c*fS; float st=c.x+1.5+4.*(1.5-c.y);
+  vec4 x=texture2D(uTx,vec2((st+.5)/16.,(k+.5)/4.)); float on=step(.5,x.a),up=.03+.035*on+.17*x.r;
+  vec3 b=abs(vec3(u.x,q.y-up*.5,u.y))-vec3(.185,up*.5+.012,.185); float d=length(max(b,0.))+min(max(b.x,max(b.y,b.z)),0.)-.018;
+  float pl=step(abs(st-ST),.5),rim=step(.135,max(abs(u.x),abs(u.y)));
+  fL=max(max(x.r*1.3,.50*on),pl*rim*.9); fL=mix(fL,-1.,(1.-on)*(1.-pl)*(1.-rim)*step(x.r,.1));   /* -1: an empty pad, a hollow */
+  float e=fS*.5-max(abs(u.x),abs(u.y)); if(max(abs(c.x*fS+u.x),abs(c.y*fS+u.y))<fS*2.) d=min(d,max(e,0.)+.05); return d; }
+float dFl(vec3 q){ float k=clamp(floor(2.-q.y/fGap),0.,3.); float d=fPad(q,k),l=fL; if(k<2.5){ float e=fPad(q,k+1.); if(e<d) d=e; else fL=l; } return d; }
+vec3 fBa; float fBr;
+float dBo(vec3 q){ return length(q-fBa)-fBr; }
+float floors(vec2 p){
+  fGap=.60+.20*K; float x=uH[12].x,u=sat(x/.32); u=u*u*(3.-2.*u); fBr=.12+.03*P;
+  float s1=mod(uN.w*7.,16.),s0=mod((uN.w-1.)*7.,16.); vec2 b=mix(fC(s0),fC(s1),u); fBa=vec3(b.x,fY(0.)+.22+4.*u*(1.-u)*(.42+.18*uH[12].z)+.03*sin(B*TAU*.5),b.y);
+  float el=.50+.07*sin(B*.061); mat2 A=rot(-el),C=rot(.7854+.42*sin(B*.043)); vec3 ro=vec3(0.,0.,-6.2),rd=normalize(vec3(p,1.62)); float t=3.6,d=1.,e=9.; vec3 q; bool on=false;
+  ro.yz=A*ro.yz; ro.xz=C*ro.xz; rd.yz=A*rd.yz; rd.xz=C*rd.xz;
+  for(int i=0;i<80;i++){ q=ro+rd*t; e=dBo(q); d=min(dFl(q)*.8,e); if(d<.003){ on=true; break; } t+=d; if(t>9.5) break; }
+  /* the needle: how near the ray passes the upright line through the step that plays */
+  vec2 nc=fC(ST),w=ro.xz-nc; float tn=-dot(w,rd.xz)/dot(rd.xz,rd.xz); vec3 z=ro+rd*tn; float nd=length(z.xz-nc),ln=step(abs(z.y),1.5*fGap+.75)*step(tn,on?t+.02:99.)*step(.03,H);
+  float nl=ln*(step(nd,.012+.016*H)+.45*H*exp(-nd*16.));
+  if(!on){ float g=0.; return max(nl,g); }
+  float l=fL; vec2 h=vec2(.004,0.); vec3 lg=normalize(vec3(-.55,.80,-.30));
+  if(e<=d+.0001){ vec3 g=normalize(q-fBa); return max(nl,.10+1.05*sat(dot(g,lg))+step(.93,dot(reflect(rd,g),lg))); }
+  vec3 g=normalize(vec3(dFl(q+h.xyy)-dFl(q-h.xyy),dFl(q+h.yxy)-dFl(q-h.yxy),dFl(q+h.yyx)-dFl(q-h.yyx)));
+  float top=smoothstep(.5,.9,g.y),v=l<0.?.05*top:mix(.13+.55*max(l,0.),l*1.02+.12,top); v+=(1.-top)*.22*sat(dot(g,normalize(vec3(-1.,0.,-.35))));
+  float bs=length(q.xz-fBa.xz); if(q.y>fY(.5)&&q.y<fBa.y) v*=1.-.75*smoothstep(fBr*1.15,fBr*.5,bs)*top;      /* the ball's shadow */
+  return max(v,nl); }`,
 PIPE: `
 /* PIPE: falling through a duct. K squeezes a ring towards you, S twists the wall, H lights its lamps, P drifts past as balls */
 vec2 pC(float z){ return vec2(sin(z*.42)*.55,cos(z*.31)*.42); }
@@ -324,6 +342,7 @@ class Visuals {
     if (!gl) throw new Error("no WebGL");
     this.hits = Array.from({ length: 16 }, () => [99, 0, 0, 0]);
     this.count = [0, 0, 0, 0]; this.last = [-1, -1, -1, -1]; this.cells = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
+    this.grid = new Float32Array(64).fill(-99); this.run = 0;            // when each step last had a note, in beats
     this.fx = new Float32Array(19); this.fxTo = new Float32Array(19);
     this.beat = 0; this.speed = 1; this.t = 0; this.bpm = 120; this.playing = false; this.step = 0; this.pattern = 0;
     this.scene = 0; this.prev = 0; this.mix = 0; this.auto = false;
@@ -377,7 +396,7 @@ class Visuals {
     const h = this.hits;
     for (let k = 3; k > 0; k--) h[t * 4 + k] = h[t * 4 + k - 1];
     h[t * 4] = [0, Math.max(.25, level), Math.max(-1, Math.min(1, (note - 60) / 24)), ++this.count[t] % 256];
-    this.cells[this.step][t] = Math.max(.35, level);
+    this.cells[this.step][t] = Math.max(.35, level); this.grid[t * 16 + this.step] = this.run;
     if (t === 0) { if (this.sinceKick > 7.5 && this.director) this.drop = 1; this.sinceKick = 0; }
   }
   at16(step) {                                                         // the sixteenth that plays now; a wrap is a new bar
@@ -388,7 +407,7 @@ class Visuals {
    * picture holds back and draws away. The kick that ends it is the drop. */
   direct(dt) {
     const beats = this.playing ? dt * this.bpm / 60 : 0, SHOTS = [[1, 0, 0, 0], [1.28, .09, .03, 0], [.90, -.06, 0, 0], [1.55, 0, -.07, .05], [1.08, -.12, 0, 0], [1.38, .05, .08, -.04]];
-    this.sinceKick = Math.min(99, this.sinceKick + beats); this.phase = Math.min(16, this.phase + beats);
+    this.sinceKick = Math.min(99, this.sinceKick + beats); this.phase = Math.min(16, this.phase + beats); this.run += beats;
     const quiet = this.director && this.playing && this.sinceKick > 7.5 ? 1 : 0;
     this.hush += (quiet - this.hush) * (1 - Math.exp(-dt * (quiet ? .9 : 14)));
     this.drop *= Math.exp(-dt * 2.6); if (this.drop < .004) this.drop = 0;
@@ -398,7 +417,7 @@ class Visuals {
   message(m) {                                                         // the FM-1's F0 7D 'F' 'V' 02 ..; true: it was one
     if (m.length !== 26 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x56 || m[4] !== 2) return false;
     this.playing = !!m[5];
-    if (m[6] !== this.pattern) { this.pattern = m[6]; if (this.auto) this.show(this.pattern % VIZ_SCENES.length); }
+    if (m[6] !== this.pattern) { this.pattern = m[6]; this.grid.fill(-99); if (this.auto) this.show(this.pattern % VIZ_SCENES.length); }
     this.bpm = m[7] | m[8] << 7; this.at16(m[9] & 15);
     const bits = m[10] | m[11] << 7 | m[12] << 14;
     for (let i = 0; i < 19; i++) this.fxTo[i] = bits >> i & 1;
@@ -432,7 +451,8 @@ class Visuals {
     if (this.cv.width !== w || this.cv.height !== hh) { this.cv.width = w; this.cv.height = hh; }
     if (!this.tg || this.size !== w + "x" + hh) { this.targets(w, hh); this.size = w + "x" + hh; }
     const tau = [4.2, 5.5, 13, 3], e = [0, 1, 2, 3].map((t) => { const h = this.hits[t * 4]; return h[1] * Math.exp(-h[0] * tau[t]); });
-    const tx = this.tx || (this.tx = new Uint8Array(64)); for (let i = 0; i < 64; i++) tx[i] = Math.min(255, this.cells[i & 15][i >> 4] * 255);
+    const tx = this.tx || (this.tx = new Uint8Array(128));
+    for (let i = 0; i < 64; i++) { tx[i * 2] = Math.min(255, this.cells[i & 15][i >> 4] * 255); tx[i * 2 + 1] = this.run - this.grid[i] < 4.4 ? 255 : 0; }   // a step that stays empty for a bar goes out
     const [scene, x0, x1, mem] = this.tg, flip = this.flip = this.flip ? 0 : 1, now2 = flip ? x1 : x0, last = flip ? x0 : x1;
     const bind = (n, t) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); };
     const to = (f, x, y, W, H) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(x, y, W, H); };
@@ -449,7 +469,7 @@ class Visuals {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     to(scene.f, 0, 0, w, hh); bind(0, this.notes);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 16, 4, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, tx);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 16, 4, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, tx);
     pass(this.scene, 0);
     if (this.mix) pass(this.prev, this.mix);                           // the last scene runs out like ink
     else if (f[15] > .01) pass((this.scene + 1) % VIZ_SCENES.length, f[15] * (.5 + .12 * Math.sin(this.t * 1.3)));   // MORPH: half in the next one

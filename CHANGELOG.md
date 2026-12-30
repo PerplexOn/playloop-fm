@@ -5,7 +5,7 @@ Newest first.
 ## 2.9.0 (in work)
 
 - **Visuals on the viewer page:** VISUALS in the bar, twelve scenes in the FM-1's own two colors, solid bodies in dithered
-  light: MASS, TOWERS, CHROME, DUNES, KNOT, ABYSS, CELLS, CUBES, HORIZON, LOOM, PIPE, WAVES. K, S, H and P each move a
+  light: MASS, TOWERS, CHROME, DUNES, KNOT, ABYSS, CELLS, CUBES, HORIZON, FLOORS, PIPE, WAVES. K, S, H and P each move a
   part of their own. The camera cuts every four bars, on the
   one; two bars without a kick are a break, the kick that ends it is the drop. AUTO gives each pattern a scene.
 - **The punch-ins on the picture:** nineteen video effects with half a second of memory, each the twin of its sound: SPEW a
