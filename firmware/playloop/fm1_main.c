@@ -916,6 +916,34 @@ static uint8_t grid_msg;                     /* the driver's last word: UH_MSG_*
 static uint8_t mono_k, mono_w;               /* a monome grid on the port (pl_mono.h): 1 FTDI, 2 CDC; 8 / 16 columns, 0 until it answers */
 /* (No data line up: whether the port has 5 V cannot be told. LDO5V_DET, P33 0xA1 bit 5, reads 0 on an FM-1 with a
  * charger on its port, 2026-12-22.) */
+/* THE USB LINE TEST (a test build, not for main): with GRID on and no data line up, once a second each line gets the
+ * port's own pull-up for 2 ms and both are read. L: as found, A: D+ pulled, B: D- pulled, each D+ then D-.
+ *   A10 B01  both lines free: nothing that pulls them, so no device is wired to them
+ *   A11 B11  the two are tied together (a charger's data contacts)      A00 / B00  something holds that line down
+ * N: how often a line was seen up since GRID went on; R: how often the port was set up again (every 5 s) */
+static uint8_t lt_l PL_POOL, lt_a PL_POOL, lt_b PL_POOL;
+static uint16_t lt_n PL_POOL, lt_r PL_POOL;
+static uint8_t pw_boot[4];
+static void line_test(uint32_t m)
+{
+    static uint32_t at PL_POOL, up PL_POOL;
+    static uint8_t was PL_POOL;
+    uint32_t io;
+    if (!host_on) { at = up = m; lt_n = lt_r = 0; lt_l = lt_a = lt_b = 0; was = 0; return; }
+    if (usb_host_connected()) return;
+    if (fm1_usb_line()) { lt_l = (uint8_t)fm1_usb_line(); if (!was && lt_n < 999u) lt_n++; was = 1; at = up = m; return; }
+    was = 0;
+    if (m - at < 1000u) return;
+    at = m;
+    if (m - up >= 5000u) { up = m; if (lt_r < 999u) lt_r++; uh_host_up(); return; }
+    lt_l = (uint8_t)fm1_usb_line();
+    io = FM1_USB_IO_CON0;
+    FM1_USB_IO_CON0 = io | 0x40u; fm1_delay_ms(2); lt_a = (uint8_t)fm1_usb_line();
+    FM1_USB_IO_CON0 = io; fm1_delay_ms(2);
+    FM1_USB_IO_CON0 = io | 0x80u; fm1_delay_ms(2); lt_b = (uint8_t)fm1_usb_line();
+    FM1_USB_IO_CON0 = io;
+    ui_mark_dirty();
+}
 const char *plat_grid_detail(void)
 {
     if (!host_want) return "off";
@@ -936,7 +964,11 @@ const char *plat_grid_detail(void)
     if (grid_msg == UH_MSG_LOW) return "low speed device";
     if (grid_msg == UH_MSG_NOMIDI && fm1_usb_line()) return uh.hub[0].addr ? "hub, no MIDI dev" : "device, no MIDI";
     if (grid_msg == UH_MSG_LOST) return "lost, retrying";
-    if (!fm1_usb_line()) return "nothing on port";
+    if (!fm1_usb_line()) {                    /* (the USB line test, below) */
+        static char t[32];
+        g_fmt(t, sizeof t, "%d%d A%d%d B%d%d R%d", lt_l >> 1 & 1, lt_l & 1, lt_a >> 1 & 1, lt_a & 1, lt_b >> 1 & 1, lt_b & 1, (int)lt_r);
+        return t;
+    }
     return uh.hub[0].addr ? "hub, waiting" : "line up, asking";
 }
 int plat_grid_model(void)                    /* 0 Mini MK3 (and unknown Novation), 1 Pro MK3, 2 Launchpad X,
@@ -955,7 +987,11 @@ const char *plat_grid_why(void)              /* the failed step, for a report: s
 {
     static char b[32];
     if (!host_on || usb_host_connected()) return "";
-    if (!fm1_usb_line()) return "try a powered OTG adapter";
+    if (!fm1_usb_line()) {
+        static char t2[32];
+        g_fmt(t2, sizeof t2, "USB TEST 1  N%d P%d%d", (int)lt_n, pw_boot[1], pw_boot[2]);
+        return t2;
+    }
     if (!uh.d_step) return "";
     g_fmt(b, sizeof b, "step %d r%d c%d m%d l%d", uh.d_step, uh.d_err, uh.d_cls, uh.d_mps0, uh.d_len);
     return b;
@@ -999,6 +1035,7 @@ static void host_service(uint32_t m)
         }
     }
     usb_host_task(m);
+    line_test(m);
     {   /* a monome grid came or went: all dark, and ask its size */
         uint32_t mw = 0, mh = 0, mk = host_on ? usb_host_mono(&mw, &mh) : 0;
         if (mk != mono_k) {
