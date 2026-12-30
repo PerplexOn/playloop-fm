@@ -107,11 +107,33 @@ static void uh_ser_byte(uint8_t b)
     }
 }
 
+/* THE USB LINE TEST 2 (a test build, not for main): what comes up on the port is only watched for 3 s, then asked as
+ * always. Times in ms. */
+#ifndef UH_WATCH_MS
+#define UH_WATCH_MS 3000u
+#endif
+static uint32_t lw_from, lw_last, lw_ask;   /* up since, last seen up, asked at */
+static uint16_t lw_n, lw_quiet, lw_talk;    /* times it came up; how long it stayed: watched / asked */
+static uint8_t lw_up, lw_asked, lw_ever;                /* up now; asked since; asked at all */
+static void uh_watch(void)
+{
+    uint32_t l = fm1_usb_line(), t = fm1_ms, d;
+    if (l) {
+        if (!lw_up) { lw_up = 1; lw_from = t; lw_asked = 0; lw_quiet = 0; if (lw_n < 999u) lw_n++; }
+        lw_last = t;
+    }
+    if (!lw_up) return;
+    d = lw_last - (lw_asked ? lw_ask : lw_from);
+    if (d > 9999u) d = 9999u;
+    if (lw_asked) lw_talk = (uint16_t)d; else lw_quiet = (uint16_t)d;
+}
 static void uh_wait(uint32_t ms)                        /* main loop only */
 {
     uint32_t t = fm1_ms;
-    while (fm1_ms - t < ms)
+    while (fm1_ms - t < ms) {
+        uh_watch();
         fm1_wdt_feed();
+    }
 }
 
 /* CSR0 (host) until want_set bits are all set and want_clr are all clear: >= 0 the CSR0, < 0 a stall / error / timeout */
@@ -130,6 +152,7 @@ static int uh_csr0(uint32_t want_set, uint32_t want_clr)
         }
         if ((v & want_set) == want_set && !(v & want_clr))
             return (int)v;
+        uh_watch();
         if (fm1_ms - t > 500u)
             return -3;
         fm1_wdt_feed();
@@ -530,6 +553,7 @@ static void usb_host_task(uint32_t now)
             uh.on = 1;
             RING_PUBLISH();
             uh_host_up();
+            lw_up = lw_asked = lw_ever = 0; lw_n = lw_quiet = lw_talk = 0;
             uh.retry_ms = now;
             uh.msg = UH_MSG_ON;
         } else {
@@ -556,7 +580,9 @@ static void usb_host_task(uint32_t now)
     if ((int32_t)(now - uh.t_ms) < 20 || (int32_t)(now - uh.retry_ms) < 0)
         return;
     uh.t_ms = now;
+    uh_watch();
     if (!fm1_usb_line()) {
+        if (lw_up && now - lw_last >= 100u) lw_up = 0;  /* (the line test: it is gone) */
         uh.seen = 0;
         if (uh.line_idle < 5u) uh.line_idle++;
         if (uh.line_idle >= 5u) {                       /* debounce root disconnect while idle too */
@@ -587,11 +613,13 @@ static void usb_host_task(uint32_t now)
         }
         return;                                        /* direct failures wait for root unplug/replug */
     }
+    if (!lw_asked && lw_up && now - lw_from < UH_WATCH_MS) return;   /* (the line test: only watched so far) */
     if (uh.seen < 5u) {                                 /* 100 ms of a steady line before the bus reset */
         uh.seen++;
         return;
     }
     uh.seen = 0;
+    if (!lw_asked) { lw_asked = lw_ever = 1; lw_talk = 0; lw_ask = fm1_ms; }
     uh_connect();
 }
 

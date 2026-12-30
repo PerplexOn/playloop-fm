@@ -317,7 +317,14 @@ static void mock_attach(void *p) { (void)p; }
 static void mock_host_attach(void *p) { host_attaches++; ep_radr[0] = p; USB_CON0 = 0x25; }
 static uint32_t mock_one(void) { return 1; }
 static uint32_t mock_zero(void) { return 0; }
-static uint32_t mock_line(void) { return line_state; }
+static volatile uint32_t fm1_ms;
+static uint32_t gone_at, gone_reset, gone_base;         /* (the line test) the device goes: at this time / with the bus reset */
+static uint32_t mock_line(void)
+{
+    if (gone_at && fm1_ms >= gone_at) return 0;
+    if (gone_reset && root_resets != gone_base) return 0;
+    return line_state;
+}
 static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 
 #define fm1_usb_ep_enable mock_enable
@@ -964,6 +971,29 @@ static void test_monome(int which)
     printf("USB host: monome grid (%s): setup, keys, size, LEDs: OK\n", ft ? "FTDI" : "CDC");
 }
 
+static void test_watch(void)                            /* the line test 2: who lets go, and when */
+{
+    int k;
+    for (k = 0; k < 3; k++) {
+        usb_host_switch(0); usb_host_task(fm1_ms);
+        connect(KBD); line_state = 0; uh.msg = 0;
+        host_on();
+        fm1_ms += 1000; usb_host_task(fm1_ms);
+        line_state = 2; bus_dead = 1; gone_base = root_resets;
+        if (k == 0) gone_at = fm1_ms + 900;             /* by itself */
+        if (k == 1) gone_reset = 1;                     /* with our reset */
+        if (k == 2) gone_at = fm1_ms + 3700;            /* a while after it */
+        (void)enumerate();
+        printf("line test %d: N%d W%d ever%d A%d s%d r%d\n", k, lw_n, lw_quiet, lw_ever, lw_talk, uh.d_step, uh.d_err);
+        assert(lw_n == 1 && lw_ever == (k > 0));
+        assert(k ? lw_quiet > 2900 && lw_quiet < 3300 : lw_quiet > 800 && lw_quiet < 920);
+        assert(k != 1 || lw_talk < 60);
+        gone_at = gone_reset = 0;
+    }
+    usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
+    bus_dead = 0;
+}
+
 int main(void)
 {
     devices_init();
@@ -983,6 +1013,7 @@ int main(void)
     test_endpoint_selection();
     test_monome(FTG);
     test_monome(CDG);
+    test_watch();
     test_mode_lifecycle();
     puts("USB host: all OK");
     return 0;
