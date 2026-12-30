@@ -9,7 +9,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=DOCS))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 FAKE = r"""
-window.FM = { old: false, W: null, viz: 0, asked: 0, sent: 0, pic: 0 };
+window.FM = { old: false, W: null, viz: 0, knob: 6, asked: 0, sent: 0, pic: 0 };
 const inp = { id: 'i', name: 'PLAYLOOP FM', onmidimessage: null }, say = (b) => inp.onmidimessage && inp.onmidimessage({ data: Uint8Array.from(b) });
 const out = { id: 'o', name: 'PLAYLOOP FM', send(m) {
   if (m[3] === 0x4C) say([0xF0, 0x7D, 0x46, 0x4C, 1, ...[...(FM.old ? 'PLAYLOOP FM 2.8.1' : 'PLAYLOOP FM 2.9.0')].map((c) => c.charCodeAt(0)), 0, 0xF7]);
@@ -23,7 +23,7 @@ FM.start = async () => {
   const tap = (b, k, n) => { W.emu_input(b, k, 800); run(n); W.emu_input(0, 0, 800); run(4); };
   run(300); tap(1 << 8, 0, 4); tap(1 << 8, 0, 90); tap(1 << 10, 0, 4);
   FM.held = 0; setInterval(() => { W.emu_input(FM.held ? 1 : 0, FM.held, 800); run(1);
-    const m = [...new Uint8Array(W.memory.buffer, W.emu_viz(), 26)], s = m.join();
+    const r = [...new Uint8Array(W.memory.buffer, W.emu_viz(), 58)], m = r.slice(0, r.indexOf(0xF7) + 1), s = m.join();
     if (FM.viz && performance.now() - FM.viz < 3000 && s !== last) { last = s; FM.sent++; say(m); } }, 16); };
 """
 bad = 0
@@ -42,7 +42,8 @@ with sync_playwright() as p:
     ok('notes arrive', pg.evaluate('viz.visuals.count.reduce((a, c) => a + c)') > 2); ok('it plays', pg.evaluate('viz.visuals.playing')); pic('p1')
     n = pg.evaluate('FM.pic'); pg.wait_for_timeout(2500); ok('the picture rests meanwhile', pg.evaluate('FM.pic') == n)
     ok('still live', pg.evaluate("document.body.classList.contains('live')"))
-    pg.evaluate('FM.held = 1 << 16'); pg.wait_for_timeout(500); ok('a held punch-in shows', pg.evaluate('viz.visuals.fxTo.reduce((a, c) => a + c)') == 1); pic('p2'); pg.evaluate('FM.held = 0')
+    pg.evaluate('FM.held = 1 << 16'); pg.wait_for_timeout(500); ok('a held punch-in shows', pg.evaluate('viz.visuals.fxTo.reduce((a, c) => a + c)') == 1); pic('p2')
+    a = pg.evaluate('viz.visuals.amt[9]'); pg.evaluate('FM.W.emu_turn(FM.knob, 2)'); pg.wait_for_timeout(400); c = pg.evaluate('viz.visuals.amt[9]'); ok(f'its knob shows ({a:.2f} to {c:.2f})', c > a + .03); pg.evaluate('FM.held = 0')
     pg.click('#vscene'); pg.wait_for_timeout(700); ok('the next scene', pg.evaluate('viz.visuals.scene') == 1); pic('p3')
     pg.set_viewport_size({'width': 390, 'height': 780}); pg.wait_for_timeout(500); pic('p4'); pg.set_viewport_size({'width': 1100, 'height': 700})
     pg.click('#menuno'); pg.wait_for_timeout(1300); ok('back to the screen', pg.is_visible('#screen') and pg.evaluate('FM.pic') > n); pic('p5')

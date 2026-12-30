@@ -270,8 +270,8 @@ void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
 void seq_hit_pit(int p);                /* the next audition / live note at this pitch (the keyboard) */
 void seq_audition(int ch, int snd);
 int ch_silent(int ch);
-#define VIZ_MSG 26
-int seq_viz(uint8_t *m);                 /* the visuals' message (the viewer page), VIZ_MSG bytes */
+#define VIZ_MSG (26 + 2 * NFX)
+int seq_viz(uint8_t *m);                 /* the visuals' message (the viewer page), up to VIZ_MSG bytes */
 void seq_hit_vol(int v);                 /* the next pad hits at volume v 1..8 (0: the track's own) */
 void seq_step_put(int ch, int pos);      /* step input: the hit into that step of the pattern in use */
 int seq_live_pad(int ch);                /* REC: a pad lands on the nearest step of its track; 1 = placed */                   /* muted, or quiet because another track plays solo */

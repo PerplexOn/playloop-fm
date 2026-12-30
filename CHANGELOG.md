@@ -12,6 +12,7 @@ Newest first.
   kaleidoscope, ROLL the picture in the picture, PITCH an endless spiral, REPEAT a sheet of film, ECHO and REVERSE feedback,
   TAPE melts, SKIP jumps in time, HALF a wet floor, FM a relief of lines, CRUSH blocks, FUZZ burnt outlines, FILTER print
   dots, SWEEP a glass rod, RING ripples, GATE a blind, CLIMB stairs, MUTE the tube goes off, MORPH half the next scene.
+  KNOB 4 turns the picture along with the sound, and recorded moves and LFOs show too.
 
 ## 2.8.1
 

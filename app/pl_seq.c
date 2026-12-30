@@ -110,23 +110,6 @@ static void viz_note(int ch, int snd, float v, float pit)
     viz[ch][1] = (uint8_t)pl_clampi((int)(v * 127.0f + 0.5f), 1, 127);
     viz[ch][2] = (uint8_t)pl_clampi(60 + (int)pl_floorf(pit + 0.5f), 0, 127);
 }
-/* F0 7D 'F' 'V' 02 playing pattern bpm_lo bpm_hi sixteenth fx x 3 {counter << 2 | sound, level, note} x K S H P F7
- * (fx: a bit per FX_* that sounds, 7 to a byte); returns its length, VIZ_MSG */
-int seq_viz(uint8_t *m)
-{
-    uint32_t fx = 0;
-    int k, n = 0;
-    for (k = 0; k < NFX; k++) if (Q.fx_on[k]) fx |= 1u << fx_of(k);
-    m[n++] = 0xF0; m[n++] = 0x7D; m[n++] = 'F'; m[n++] = 'V'; m[n++] = 2;
-    m[n++] = Q.playing ? 1 : 0;
-    m[n++] = (uint8_t)(Q.cur_slot & 15);
-    m[n++] = (uint8_t)(S.bpm & 127); m[n++] = (uint8_t)(S.bpm >> 7 & 127);
-    m[n++] = (uint8_t)(Q.tick_count & 15u);
-    for (k = 0; k < 3; k++) m[n++] = (uint8_t)(fx >> (7 * k) & 127u);
-    for (k = 0; k < NTRK * 3; k++) m[n++] = viz[k / 3][k % 3];
-    m[n++] = 0xF7;
-    return n;
-}
 static int fx_key_on(int e)                      /* its key at this step, -1: off */
 {
     uint32_t bits = 0;
@@ -1207,6 +1190,30 @@ static void fxq_push(uint32_t t, uint16_t bits)
 
 static float lfo_amt[4] PL_POOL;                /* FILTER CRUSH FUZZ RING as an LFO sets them now, -1: not */
 static float fx_now(int e, int j, uint32_t bits) { return lfo_amt[j] >= 0.0f ? fx_value_of(e, lfo_amt[j]) : eff_value(e, bits); }
+/* F0 7D 'F' 'V' 02 playing pattern bpm_lo bpm_hi sixteenth fx x 3 {counter << 2 | sound, level, note} x K S H P
+ * {effect, how far its knob is, 0..127} x the effects that sound F7   (fx: a bit per FX_* that sounds, 7 to a byte);
+ * returns its length, VIZ_MSG at most */
+int seq_viz(uint8_t *m)
+{
+    uint32_t fx = 0, bits = 0;
+    int k, n = 0;
+    for (k = 0; k < NFX; k++) if (Q.fx_on[k]) { bits |= 1u << k; fx |= 1u << fx_of(k); }
+    m[n++] = 0xF0; m[n++] = 0x7D; m[n++] = 'F'; m[n++] = 'V'; m[n++] = 2;
+    m[n++] = Q.playing ? 1 : 0;
+    m[n++] = (uint8_t)(Q.cur_slot & 15);
+    m[n++] = (uint8_t)(S.bpm & 127); m[n++] = (uint8_t)(S.bpm >> 7 & 127);
+    m[n++] = (uint8_t)(Q.tick_count & 15u);
+    for (k = 0; k < 3; k++) m[n++] = (uint8_t)(fx >> (7 * k) & 127u);
+    for (k = 0; k < NTRK * 3; k++) m[n++] = viz[k / 3][k % 3];
+    for (k = 0; k < NFXK; k++) if (fx >> k & 1u) {
+        int key = fx_key_in(k, bits), j = k == FX_FILTER ? 0 : k == FX_CRUSH ? 1 : k == FX_FUZZ ? 2 : k == FX_RING ? 3 : -1;
+        float a = Q.fx_live[key] ? S.fxamt[key] : Q.fx_use[key];
+        if (j >= 0 && lfo_amt[j] >= 0.0f) a = lfo_amt[j];
+        m[n++] = (uint8_t)k; m[n++] = (uint8_t)pl_clampi((int)(a * 127.0f + 0.5f), 0, 127);
+    }
+    m[n++] = 0xF7;
+    return n;
+}
 
 void seq_apply_fx(void)
 {

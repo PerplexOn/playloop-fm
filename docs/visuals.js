@@ -14,6 +14,9 @@
 "use strict";
 const VIZ_FX = { REP: 0, ROLL: 1, HALF: 2, SKIP: 3, REV: 4, TAPE: 5, ECHO: 6, SPEW: 7, FILTER: 8, SWEEP: 9, CRUSH: 10, FUZZ: 11,
   RING: 12, FM: 13, PITCH: 14, MORPH: 15, MUTE: 16, GATE: 17, CLIMB: 18 };
+/* how far each effect's knob stands (0..1) when nobody turned it, and how many places it has (0: it runs through) */
+const VIZ_AMT = [[.25, 6], [.1, 5], [.5, 0], [.444, 0], [.5, 5], [.263, 0], [.5, 5], [.72, 0], [.2, 0], [.5, 5], [.18, 0], [.5, 0],
+  [.474, 0], [.235, 0], [.75, 0], [1, 0], [0, 0], [.417, 6], [.667, 0]];
 const VIZ_HEAD = `
 precision highp float;
 uniform vec2 uR; uniform float B, ST, PAT, T; uniform vec4 uE, uN; uniform vec4 uH[16]; uniform float F[19];
@@ -272,10 +275,10 @@ void main(){                                                   /* 1: the scene, 
   v=v*(1.-.38*uQ)+.35*uD*v;                                    /* the break holds back, the drop burns */
   gl_FragColor=vec4(vec3(sat(v)),1.); }`;
 
-/* 2: the punch-ins. They see the picture (uCur), what they made of the last one (uOld) and half a second of memory (uAt,
+/* 2: the punch-ins. F: how much each is on, G: how far its knob is turned, 0..1 (of a list: its place). They see the picture (uCur), what they made of the last one (uOld) and half a second of memory (uAt,
  * sixteen pictures): so they do to the picture what they do to the sound. */
 const VIZ_FXS = `
-uniform sampler2D uCur,uOld,uAt; uniform float uAi,uRep; float gAge;
+uniform sampler2D uCur,uOld,uAt; uniform float uAi,uRep,uPh,G[19]; float gAge;
 vec2 uv(vec2 p){ return p*min(uR.x,uR.y)/uR+.5; }
 vec2 mir(vec2 u){ return 1.-abs(1.-mod(u,2.)); }               /* past the edge: mirrored */
 float A(vec2 u,float age){ float i=mod(uAi-age+64.,16.); return texture2D(uAt,(vec2(mod(i,4.),floor(i/4.))+clamp(u,.003,.997))*.25).r; }
@@ -283,53 +286,54 @@ float pic(vec2 p){ vec2 u=mir(uv(p)); if(gAge<.5) return texture2D(uCur,u).r; fl
 float old(vec2 p){ vec2 u=uv(p); if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 0.; return texture2D(uOld,u).r; }
 void main(){
   float m=min(uR.x,uR.y); vec2 p=(gl_FragCoord.xy-uR*.5)/m,o=p; float k=1.,neg=0.; gAge=0.;
-  /* CLIMB: the picture is a staircase, every strip a step higher, and it keeps climbing */
-  if(F[18]>.01){ float x=(p.x+1.2)*7.,st=floor(x),f=fract(x); p.y-=F[18]*(st*.13+floor(B*4.)*.13+.13*smoothstep(.6,1.,fract(B*4.))); k*=1.-F[18]*(.75*step(f,.05)+.35*mod(st,2.)); }
-  /* GATE: a blind whose slats turn, one after the other */
-  if(F[17]>.01){ float n=9.,y=p.y*n+.5,id=floor(y),f=fract(y)-.5,c=abs(cos((B+id*.09)*3.14159)); c=mix(1.,c,F[17]); if(abs(f)>.5*c) k=0.; p.y=(id+f/max(c,.03))/n; k*=.30+.70*c; }
-  /* HALF: twice as heavy: a wet floor doubles the picture */
-  if(F[2]>.01){ float h=-.06; if(p.y<h){ float d=h-p.y; p.y=mix(p.y,h+d*1.15,F[2]); p.x+=F[2]*(.012+.10*d)*sin(d*70.-T*7.+sin(p.x*9.)); k*=1.-F[2]*(.25+.9*d); k*=1.-.8*F[2]*step(d,.006); } }
-  /* ROLL: the picture in the picture in the picture, a level deeper with every stroke */
-  if(F[1]>.5){ vec2 a=abs(p)*m/uR; float q=max(a.x,a.y)*2.,l=log(q+1e-4)/.62+floor(B*8.)*.25,id=floor(l); p*=exp(-.62*(id+1.)+.62*floor(B*8.)*.25); float e=fract(l); k*=(1.-step(.95,e))*(1.-.25*mod(id,2.)); }
-  /* PITCH: a spiral that zooms in for ever, as a tone that rises for ever */
-  if(F[14]>.01){ float L=.95,r=length(p)+1e-4,a=atan(p.y,p.x),z=(log(r)+a/TAU*L)/L-B*.25,f=fract(z); vec2 q=p/r*exp((f-1.)*L)*.62; p=mix(p,q,step(.5,F[14])); k*=mix(1.,smoothstep(0.,.05,f)*(.55+.45*f),F[14]); }
-  /* SPEW: a kaleidoscope: eight mirrors, folded twice more; every mirror has its own light, so a plain wall gets facets */
-  if(F[7]>.01){ float r=length(p),a=atan(p.y,p.x)+T*.35,n=TAU/8.,s=mod(floor(a/n*2.),2.); a=abs(mod(a,n)-n*.5); vec2 q=vec2(cos(a),sin(a))*r,g; g=q-vec2(.20+.05*sin(T*.7),.05); s+=2.*step(0.,g.x)+step(0.,g.y); float e=min(abs(g.x),abs(g.y));
-    q=rot(-T*.22+.6)*abs(g); g=q; q=abs(q)-vec2(.10,.04); s+=step(0.,g.x-.12)+2.*step(0.,g.y-.10); e=min(e,min(abs(g.x-.12),abs(g.y-.10)));
-    p=mix(p,q*1.9+vec2(.12*sin(T*.31),.10+.12*sin(T*.23)),smoothstep(0.,.9,F[7])); k*=mix(1.,(1.-.24*mod(s,4.))*step(.0045,e),step(.5,F[7])); }
-  /* RING: a stone in the picture; every other ring is its negative */
-  if(F[12]>.01){ float r=length(o),w=sin(r*30.-T*8.); p+=o/(r+.02)*F[12]*.045*w; neg=max(neg,F[12]*step(.5,fract(r*2.6-B*.25))); k*=1.-.5*F[12]*smoothstep(.93,1.,w); }
-  /* SWEEP: a glass rod rolls through; behind it day is night */
-  if(F[9]>.01){ float x=o.x+o.y*.32,e=max(uR.x,uR.y*.5)/m*.5+.35,at=(fract(B*.25)*2.-1.)*e,d=(x-at)/.17; if(abs(d)<1.){ float s=sqrt(1.-d*d); p.x+=F[9]*(-d*.17+d*.17*(1.-s)*2.2); k*=mix(1.,.45+.55*s,F[9]); if(s<.35) k*=1.-.9*F[9]; } else if(d<0.) neg=max(neg,F[9]); }
-  /* SKIP: blocks jump and show another moment */
-  if(F[3]>.01){ vec2 b=floor(vec2(p.x*4.+.5,p.y*11.)); float t=floor(B*4.),h=h2(b+t*3.); if(h<.55*F[3]){ p.x+=(h2(b+t+9.)-.5)*.62; gAge=1.+13.*h2(b+t+5.); if(h<.07) neg=1.-neg; } }
-  /* REPEAT: a sheet of film: the same half beat, nine moments of it */
-  if(F[0]>.5){ vec2 u=mir(uv(p))*3.,id=floor(u),f=fract(u); f=mix(vec2(.5),f,1.06); if(max(abs(f.x-.5),abs(f.y-.5))>.5) k=0.; p=(f-.5)*uR/m; gAge=1.+mod(48.+id.x+(2.-id.y)*3.-uRep*30.,9.)*1.35; }
-  /* TAPE: every line another moment, the reel hangs through */
-  if(F[5]>.01){ gAge=max(gAge,F[5]*(1.+12.*(.5+.5*sin(p.y*5.+T*1.5)))); p.x+=F[5]*.05*sin(p.y*7.+T*3.)*(1.+p.y); }
-  /* CRUSH: blocks, big where nothing happens, small where something does, in few tones */
-  float v=0.; if(F[10]>.01){ float n=mix(64.,7.,F[10]); vec2 q=p; for(int i=0;i<3;i++){ q=(floor(p*n)+.5)/n; float d=abs(pic(q+.3/n)-pic(q-.3/n))+abs(pic(q+vec2(.3,-.3)/n)-pic(q+vec2(-.3,.3)/n)); if(d<.22) break; n*=2.; }
-    v=(pic(q)+pic(q+.2/n)+pic(q-.2/n))/3.; v=mix(v,floor(v*3.+.5)/3.,F[10]); vec2 f=fract(p*n); v*=1.-.55*F[10]*step(min(f.x,f.y),.07); } else v=pic(p);
-  /* FILTER: the edges go first (its big dots: pass 3) */
-  if(F[8]>.01){ float b=0.; for(int i=0;i<10;i++){ float a=float(i)*2.39996,q=.055*sqrt((float(i)+.5)/10.); b+=pic(p+vec2(cos(a),sin(a))*q*F[8]); } v=mix(v,b*.1,F[8]); }
-  /* FUZZ: only the outlines, burnt in and trembling */
-  if(F[11]>.01){ vec2 j=.004*(vec2(h2(floor(o*40.)+floor(T*9.)),h2(floor(o*40.)+7.+floor(T*9.)))-.5)*3.; float e=.006,x=pic(p+j+vec2(e,0.))-pic(p+j-vec2(e,0.)),y=pic(p+j+vec2(0.,e))-pic(p+j-vec2(0.,e)); float c=sat(length(vec2(x,y))*2.6-.12); v=mix(v,max(c,v*.22)+.35*c*(h2(gl_FragCoord.xy+floor(T*12.))-.3),F[11]); }
-  /* FM: the light bends the lines: a relief of scan lines */
-  if(F[13]>.01){ float n=26.,am=.15,b=0.,y0=floor((o.y-am)*n),hid=-9.; for(int i=0;i<7;i++){ float yl=(y0+float(i)+.5)/n; vec2 q=vec2(p.x+.012*sin(yl*60.+T*8.),yl); float h=(pic(q)*.4+(pic(q+vec2(.02,0.))+pic(q-vec2(.02,0.)))*.3)*am,y=yl+h; if(o.y<y+.0035&&o.y>yl-1.6/n){ b=step(abs(o.y-y),.0062)*(.6+4.*h); if(o.y<y) break; } } v=mix(v,b,step(.4,F[13])); }
+  /* CLIMB: the picture is a staircase, every strip a step higher, and it keeps climbing. Knob: how steep, up or down */
+  if(F[18]>.01){ float hi=.39*(G[18]*2.-1.),x=(p.x+1.2)*7.,st=floor(x),f=fract(x); p.y-=F[18]*hi*(st+mod(floor(B*4.),16.)+smoothstep(.6,1.,fract(B*4.))); k*=1.-F[18]*(.75*step(f,.05)+.35*mod(st,2.)); }
+  /* GATE: a blind whose slats turn, one after the other. Knob: more of them, faster */
+  if(F[17]>.01){ float n=floor(5.5+10.*G[17]),y=p.y*n+.5,id=floor(y),f=fract(y)-.5,c=abs(cos((B*(.5+floor(G[17]*5.+.5)*.25)+id*.09)*3.14159)); c=mix(1.,c,F[17]); if(abs(f)>.5*c) k=0.; p.y=(id+f/max(c,.03))/n; k*=.30+.70*c; }
+  /* HALF: twice as heavy: a wet floor doubles the picture. Knob: the flood rises */
+  if(F[2]>.01){ float s=1.-G[2],h=mix(-.36,.24,s); if(p.y<h){ float d=h-p.y; p.y=mix(p.y,h+d*1.15,F[2]); p.x+=F[2]*(.4+1.2*s)*(.012+.10*d)*sin(d*70.-T*7.+sin(p.x*9.)); k*=1.-F[2]*(.25+.9*d); k*=1.-.8*F[2]*step(d,.006); } }
+  /* ROLL: the picture in the picture in the picture, a level deeper with every stroke. Knob: more strokes, more frames */
+  if(F[1]>.5){ float L=mix(.68,.30,G[1]),sh=floor(B*4.*min(3.,1.+floor(G[1]*4.+.5)))*.25; vec2 a=abs(p)*m/uR; float q=max(a.x,a.y)*2.,l=log(q+1e-4)/L+sh,id=floor(l); p*=exp(L*(sh-id-1.)); float e=fract(l); k*=(1.-step(.95,e))*(1.-.25*mod(id,2.)); }
+  /* PITCH: a spiral that zooms in for ever, as a tone that rises for ever. Knob: up or down, how fast, how tight */
+  if(F[14]>.01&&abs(G[14]-.5)>.012){ float L=mix(1.40,.50,abs(G[14]*2.-1.)),r=length(p)+1e-4,a=atan(p.y,p.x),z=(log(r)+a/TAU*L)/L-uPh,f=fract(z); vec2 q=p/r*exp((f-1.)*L)*.62; p=mix(p,q,step(.5,F[14])); k*=mix(1.,smoothstep(0.,.05,f)*(.55+.45*f),F[14]); }
+  /* SPEW: a kaleidoscope: eight mirrors, folded twice more; every mirror has its own light, so a plain wall gets facets. Knob: from three
+   great mirrors to ten, folded once more */
+  if(F[7]>.01){ float r=length(p),a=atan(p.y,p.x)+T*.35,n=TAU/floor(3.+7.2*G[7]),s=mod(floor(a/n*2.),2.); a=abs(mod(a,n)-n*.5); vec2 q=vec2(cos(a),sin(a))*r,g; g=q-vec2(.20+.05*sin(T*.7),.05); s+=2.*step(0.,g.x)+step(0.,g.y); float e=min(abs(g.x),abs(g.y));
+    q=rot(-T*.22+.6)*abs(g); g=q; if(G[7]>.34){ q=abs(q)-vec2(.10,.04); s+=step(0.,g.x-.12)+2.*step(0.,g.y-.10); e=min(e,min(abs(g.x-.12),abs(g.y-.10))); }
+    p=mix(p,q*(1.1+1.11*G[7])+vec2(.12*sin(T*.31),.10+.12*sin(T*.23)),smoothstep(0.,.9,F[7])); k*=mix(1.,(1.-.24*mod(s,4.))*step(.0045,e),step(.5,F[7])); }
+  /* RING: a stone in the picture; every other ring is its negative. Knob: how close the rings are */
+  if(F[12]>.01){ float fr=mix(10.,52.,G[12]),r=length(o),w=sin(r*fr-T*8.); p+=o/(r+.02)*F[12]*1.35/fr*w; neg=max(neg,F[12]*step(.5,fract(r*mix(1.2,4.2,G[12])-B*.25))); k*=1.-.5*F[12]*smoothstep(.93,1.,w); }
+  /* SWEEP: a glass rod rolls through; behind it day is night. Knob: faster, then two and three of them */
+  if(F[9]>.01){ float x=o.x+o.y*.32,e=max(uR.x,uR.y*.5)/m*.5+.35,ix=floor(G[9]*4.+.5),cn=max(1.,ix-1.),wd=.17/sqrt(cn),y=((x/e*.5+.5)-fract(B*(ix<.5?.0625:ix<1.5?.125:.25))*2.)*cn,d=(fract(y)-.5)*2.*e/cn/wd; if(mod(floor(y+.5),2.)<.5) neg=max(neg,F[9]); if(abs(d)<1.){ float s=sqrt(1.-d*d); p.x+=F[9]*wd*d*(1.2-2.2*s); k*=mix(1.,.45+.55*s,F[9]); if(s<.35) k*=1.-.9*F[9]; } }
+  /* SKIP: blocks jump and show another moment. Knob: how many */
+  if(F[3]>.01){ vec2 b=floor(vec2(p.x*4.+.5,p.y*11.)); float t=floor(B*4.),h=h2(b+t*3.); if(h<(.12+.97*G[3])*F[3]){ p.x+=(h2(b+t+9.)-.5)*.62; gAge=1.+13.*h2(b+t+5.); if(h<.07) neg=1.-neg; } }
+  /* REPEAT: a sheet of film: the same half beat, moment by moment. Knob: 2 x 2 to 6 x 6 */
+  if(F[0]>.5){ float n=floor(2.25+3.99*G[0]); vec2 u=mir(uv(p))*n,id=floor(u),f=fract(u); f=mix(vec2(.5),f,1.06); if(max(abs(f.x-.5),abs(f.y-.5))>.5) k=0.; p=(f-.5)*uR/m; gAge=1.+floor(mod(id.x+(n-1.-id.y)*n-uRep*30.,n*n))*12./(n*n); }
+  /* TAPE: every line another moment, the reel hangs through. Knob: how far */
+  if(F[5]>.01){ gAge=max(gAge,F[5]*(1.+min(13.,5.5+25.*G[5])*(.5+.5*sin(p.y*5.+T*1.5)))); p.x+=F[5]*(.025+.095*G[5])*sin(p.y*7.+T*3.)*(1.+p.y); }
+  /* CRUSH: blocks, big where nothing happens, small where something does, in few tones. Knob: bigger, fewer */
+  float v=0.; if(F[10]>.01){ float g=pow(G[10]+1e-4,.4),lv=floor(mix(6.,2.,g)),n=mix(64.,mix(14.,2.5,g),F[10]); vec2 q=p; for(int i=0;i<3;i++){ q=(floor(p*n)+.5)/n; float d=abs(pic(q+.3/n)-pic(q-.3/n))+abs(pic(q+vec2(.3,-.3)/n)-pic(q+vec2(-.3,.3)/n)); if(d<.22) break; n*=2.; }
+    v=(pic(q)+pic(q+.2/n)+pic(q-.2/n))/3.; v=mix(v,floor(v*lv+.5)/lv,F[10]); vec2 f=fract(p*n); v*=1.-.55*F[10]*step(min(f.x,f.y),.07); } else v=pic(p);
+  /* FILTER: low: the edges go first (its big dots: pass 3); high: only they stay. Knob: left low, right high */
+  float fs=abs(G[8]*2.-1.); if(F[8]>.01&&fs>.03){ float b=0.; for(int i=0;i<10;i++){ float a=float(i)*2.39996,q=.092*fs*sqrt((float(i)+.5)/10.); b+=pic(p+vec2(cos(a),sin(a))*q*F[8]); } v=mix(v,G[8]<.5?b*.1:sat(abs(v-b*.1)*(3.2-1.2*fs)+v*(.5-.5*fs)),F[8]); }
+  /* FUZZ: only the outlines, burnt in and trembling. Knob: thicker, wilder */
+  if(F[11]>.01){ vec2 j=.008*G[11]*(vec2(h2(floor(o*40.)+floor(T*9.)),h2(floor(o*40.)+7.+floor(T*9.)))-.5)*3.; float e=.003+.006*G[11],x=pic(p+j+vec2(e,0.))-pic(p+j-vec2(e,0.)),y=pic(p+j+vec2(0.,e))-pic(p+j-vec2(0.,e)); float c=sat(length(vec2(x,y))*(1.2+2.8*G[11])-.12); v=mix(v,max(c,v*.44*(1.-G[11]))+.7*G[11]*c*(h2(gl_FragCoord.xy+floor(T*12.))-.3),F[11]); }
+  /* FM: the light bends the lines: a relief of scan lines. Knob: how high */
+  if(F[13]>.01){ float n=26.,am=.06+.30*G[13],b=0.,y0=floor((o.y-am)*n),hid=-9.; for(int i=0;i<11;i++){ float yl=(y0+float(i)+.5)/n; vec2 q=vec2(p.x+.012*sin(yl*60.+T*8.),yl); float h=(pic(q)*.4+(pic(q+vec2(.02,0.))+pic(q-vec2(.02,0.)))*.3)*am,y=yl+h; if(o.y<y+.0035&&o.y>yl-1.6/n){ b=step(abs(o.y-y),.0062)*(.6+.6*h/am); if(o.y<y) break; } } v=mix(v,b,step(.4,F[13])); }
   v=mix(v,1.-v,neg)*k;
-  /* what stays of the last picture. ECHO: it comes towards you; REVERSE: it is drawn in; TAPE: it runs down */
-  if(F[6]>.01) v=max(v,F[6]*.93*old(rot(.035)*o/1.055)*(.86+.14*step(.5,fract(length(o)*16.-T*2.))));
-  if(F[4]>.01){ float a=.10*exp(-length(o)*2.); v=max(v*(1.-.35*F[4]),F[4]*.945*old(rot(-.05-a)*o*1.05)); }
-  if(F[5]>.01) v=max(v,F[5]*.965*old(o+vec2(0.,.004+.016*noise(vec2(o.x*14.,1.)))));
+  /* what stays of the last picture. ECHO: it comes towards you; REVERSE: it is drawn in; TAPE: it runs down. Knobs: how long, how far */
+  if(F[6]>.01) v=max(v,F[6]*(.88+.10*G[6])*old(rot(.07*G[6])*o/(1.02+.07*G[6]))*(.86+.14*step(.5,fract(length(o)*16.-T*2.))));
+  if(F[4]>.01){ float a=.20*G[4]*exp(-length(o)*2.); v=max(v*(1.-.35*F[4]),F[4]*.945*old(rot(-.10*G[4]-a)*o*(1.01+.08*G[4]))); }
+  if(F[5]>.01) v=max(v,F[5]*.965*old(o+vec2(0.,.004+(.008+.03*G[5])*noise(vec2(o.x*14.,1.)))));
   /* MUTE: the tube goes off: a line, a dot, nothing */
   if(F[16]>.01){ float a=F[16],h=max(1.-a*1.35,0.)*.5*uR.y/m+.004,w=(1.-smoothstep(.74,.97,a))*.5*uR.x/m; vec2 q=vec2(o.x,o.y/(h/(.5*uR.y/m))); float on=step(abs(o.y),h)*step(abs(o.x),w); v=on*mix(pic(q),1.,smoothstep(.3,.75,a)); }
   gl_FragColor=vec4(vec3(sat(v)),1.); }`;
 /* 3: light to ink: the ordered dither; with FILTER round dots, as in print */
 const VIZ_INK = `
-uniform sampler2D uCur;
+uniform sampler2D uCur; uniform float G[19];
 float bayer(vec2 c){ float v=0.,w=.25; for(int i=0;i<3;i++){ vec2 b=mod(c,2.); v+=w*(b.x<.5?(b.y<.5?0.:3.):(b.y<.5?2.:1.)); c=floor(c/2.); w*=.25; } return v+.008; }
 void main(){ vec2 c=floor(gl_FragCoord.xy); float v=texture2D(uCur,(c+.5)/uR).r,t=bayer(c);
-  if(F[8]>.01){ vec2 q=rot(.46)*c*TAU/7.; t=mix(t,.5+.245*(cos(q.x)+cos(q.y)),step(.3,F[8])); }
+  if(F[8]>.01&&G[8]<.47){ vec2 q=rot(.46)*c*TAU/(3.5+5.8*(1.-2.*G[8])); t=mix(t,.5+.245*(cos(q.x)+cos(q.y)),step(.3,F[8])); }
   gl_FragColor=vec4(mix(uPaper,uInk,step(t,v*1.01-.004)),1.); }`;
 const VIZ_COPY = `
 uniform sampler2D uCur; uniform vec4 uCell;
@@ -344,6 +348,7 @@ class Visuals {
     this.count = [0, 0, 0, 0]; this.last = [-1, -1, -1, -1]; this.cells = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
     this.grid = new Float32Array(64).fill(-99); this.run = 0;            // when each step last had a note, in beats
     this.fx = new Float32Array(19); this.fxTo = new Float32Array(19);
+    this.amt = Float32Array.from(VIZ_AMT, (a) => a[0]); this.g = new Float32Array(19); this.ph = 0;   // the knobs: as told, as shown; PITCH's turn
     this.beat = 0; this.speed = 1; this.t = 0; this.bpm = 120; this.playing = false; this.step = 0; this.pattern = 0;
     this.scene = 0; this.prev = 0; this.mix = 0; this.auto = false;
     this.ink = [1, 1, 1]; this.paper = [0, 0, 0]; this.maxPx = 300; this.adapt = true;
@@ -388,7 +393,7 @@ class Visuals {
     gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, VIZ_HEAD + (body || VIZ_GLSL[name] + VIZ_MAIN.replace(/SCENE/g, name.toLowerCase()))));
     gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(name + ": " + gl.getProgramInfoLog(pr));
-    for (const n of ["uR", "B", "ST", "PAT", "T", "uE", "uN", "uH", "F", "uL", "uInk", "uPaper", "uMix", "uC", "uD", "uQ", "uTx", "uCur", "uOld", "uAt", "uAi", "uRep", "uCell"]) u[n] = gl.getUniformLocation(pr, n);
+    for (const n of ["uR", "B", "ST", "PAT", "T", "uE", "uN", "uH", "F", "uL", "uInk", "uPaper", "uMix", "uC", "uD", "uQ", "uTx", "uCur", "uOld", "uAt", "uAi", "uRep", "uPh", "G", "uCell"]) u[n] = gl.getUniformLocation(pr, n);
     return this.pr[name] = u;
   }
   colours(ink, paper) { this.ink = ink; this.paper = paper; }          // [r, g, b] 0..1
@@ -415,12 +420,13 @@ class Visuals {
     this.cam = [s[0] * push * (1 - .22 * this.hush) * (1 + .22 * this.drop * this.drop), s[1], s[2], s[3]];
   }
   message(m) {                                                         // the FM-1's F0 7D 'F' 'V' 02 ..; true: it was one
-    if (m.length !== 26 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x56 || m[4] !== 2) return false;
+    if (m.length < 26 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46 || m[3] !== 0x56 || m[4] !== 2) return false;
     this.playing = !!m[5];
     if (m[6] !== this.pattern) { this.pattern = m[6]; this.grid.fill(-99); if (this.auto) this.show(this.pattern % VIZ_SCENES.length); }
     this.bpm = m[7] | m[8] << 7; this.at16(m[9] & 15);
     const bits = m[10] | m[11] << 7 | m[12] << 14;
     for (let i = 0; i < 19; i++) this.fxTo[i] = bits >> i & 1;
+    for (let i = 25; i + 2 < m.length; i += 2) if (m[i] < 19) this.amt[m[i]] = m[i + 1] / 127;
     for (let t = 0; t < 4; t++) {
       const c = m[13 + t * 3] >> 2;
       if (this.last[t] >= 0 && c !== this.last[t]) this.hit(t, m[14 + t * 3] / 127, m[15 + t * 3]);
@@ -433,10 +439,13 @@ class Visuals {
     const gl = this.gl, dt = Math.min(.1, Math.max(0, (now - (this.at || now)) / 1000)); this.at = now;
     if (!this.ready) return;
     const f = this.fx;
-    for (let i = 0; i < 19; i++) f[i] += (this.fxTo[i] - f[i]) * (1 - Math.exp(-dt * (i === 16 ? 9 : this.fxTo[i] > f[i] ? 26 : 12)));
-    const want = this.fxTo[5] ? .3 : this.fxTo[2] ? .5 : 1;
+    for (let i = 0; i < 19; i++) f[i] += (this.fxTo[i] - f[i]) * (1 - Math.exp(-dt * (i === 16 ? 1 / (.11 + .7 * this.amt[16]) : this.fxTo[i] > f[i] ? 26 : 12)));
+    const want = this.fxTo[5] ? Math.max(.05, .45 - .57 * this.amt[5]) : this.fxTo[2] ? Math.pow(2, this.amt[2] * 2 - 2) : 1;
     this.speed += (want * (this.fxTo[4] ? -1 : 1) - this.speed) * (1 - Math.exp(-dt * 7));
     this.t = (this.t + dt * Math.abs(this.speed)) % 3600;
+    const g = this.g;                                                  // a turned knob glides, a list snaps
+    for (let i = 0; i < 19; i++) { const n = VIZ_AMT[i][1], a = n ? Math.min(n - 1, Math.floor(this.amt[i] * n)) / (n - 1) : this.amt[i]; g[i] += (a - g[i]) * (n || f[i] < .05 ? 1 : 1 - Math.exp(-dt * 16)); }
+    this.ph = (this.ph + dt * (g[14] - .5) * (this.playing ? this.bpm / 60 : .25) + 512) % 512;
     this.beat = (this.beat + dt * this.speed * (this.playing ? this.bpm / 60 : .25) + 4096) % 4096;
     for (const h of this.hits) h[0] = Math.min(99, h[0] + dt * Math.max(.12, Math.abs(this.speed)));
     for (const c of this.cells) for (let t = 0; t < 4; t++) c[t] *= Math.exp(-dt * [2.2, 2.8, 4, 1.4][t]);
@@ -472,7 +481,7 @@ class Visuals {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 16, 4, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, tx);
     pass(this.scene, 0);
     if (this.mix) pass(this.prev, this.mix);                           // the last scene runs out like ink
-    else if (f[15] > .01) pass((this.scene + 1) % VIZ_SCENES.length, f[15] * (.5 + .12 * Math.sin(this.t * 1.3)));   // MORPH: half in the next one
+    else if (f[15] > .01) pass((this.scene + 1) % VIZ_SCENES.length, f[15] * g[15] * (.5 + .12 * Math.sin(this.t * 1.3)));   // MORPH: half in the next one
     bind(0, scene.t);
     this.memAt = (this.memAt || 0) + dt; this.rep = this.fxTo[0] ? (this.rep || 0) + dt : 0;
     if (this.memAt >= .033 && f[0] < .5) {                             // the memory: thirty pictures a second; REPEAT holds it
@@ -484,11 +493,11 @@ class Visuals {
     let shown = scene.t;
     if (f.some((x, i) => x > .01 && i !== 15)) {
       const u = use(this.program("fx", VIZ_FXS)); to(now2.f, 0, 0, w, hh); bind(1, last.t); bind(2, mem.t);
-      gl.uniform1i(u.uCur, 0); gl.uniform1i(u.uOld, 1); gl.uniform1i(u.uAt, 2); gl.uniform1f(u.uAi, this.memI || 0); gl.uniform1f(u.uRep, this.rep);
+      gl.uniform1i(u.uCur, 0); gl.uniform1i(u.uOld, 1); gl.uniform1i(u.uAt, 2); gl.uniform1f(u.uAi, this.memI || 0); gl.uniform1f(u.uRep, this.rep); gl.uniform1f(u.uPh, this.ph); gl.uniform1fv(u.G, g);
       gl.drawArrays(gl.TRIANGLES, 0, 3); shown = now2.t; this.stale = true;
     } else if (this.stale) { for (const x of [x0, x1]) { to(x.f, 0, 0, w, hh); gl.clear(gl.COLOR_BUFFER_BIT); } this.stale = false; }
     const u = use(this.program("ink", VIZ_INK)); to(null, 0, 0, w, hh); bind(0, shown);
-    gl.uniform1i(u.uCur, 0); gl.uniform3fv(u.uInk, this.ink); gl.uniform3fv(u.uPaper, this.paper);
+    gl.uniform1i(u.uCur, 0); gl.uniform3fv(u.uInk, this.ink); gl.uniform3fv(u.uPaper, this.paper); gl.uniform1fv(u.G, g);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
