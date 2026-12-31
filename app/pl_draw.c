@@ -1206,11 +1206,11 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
                 my += (int)(4.0f * hit_lv[s] * pl_expf(-k / 0.09f) * pl_cosf(k * 6.2832f * 7.0f) + 0.5f);
             }
             int mx = x + CW / 2 - 4 + (U.page == PG_GROOVE ? st->pan * 3 : 0);
-            g_fill(mx, my, 8, 8, C_PAPER);
-            if (U.page == PG_STEP && (st->snd & 3)) {  /* the sound slot, 2 to 4, in the corner (1 is the plain step) */
-                char d[2] = {(char)('1' + (st->snd & 3)), 0};
-                g_caps_r(d, x + CW - 8, y + CHT - 18, 2, C_PAPER);
-            }
+            int n = U.page == PG_STEP ? (st->snd & 3) + 1 : 1, k;   /* Step: the square falls into as many parts as its sound's number */
+            if (n == 1) g_fill(mx, my, 8, 8, C_PAPER);
+            else if (n == 2) for (k = 0; k < 2; k++) g_fill(mx + k * 5, my, 3, 8, C_PAPER);
+            else if (n == 3) for (k = 0; k < 3; k++) g_fill(mx - 1 + k * 4, my, 2, 8, C_PAPER);
+            else for (k = 0; k < 4; k++) g_fill(mx + (k & 1) * 5, my + (k >> 1) * 5, 3, 3, C_PAPER);
         }
         if (st->prob < 100) {                          /* chance: a meter up the left edge */
             int mh = (CHT - 18) * st->prob / 100;

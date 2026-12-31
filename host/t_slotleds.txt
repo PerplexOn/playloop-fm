@@ -1,4 +1,4 @@
-# 2.9: the keys 1..4 flash the sound that plays; STEP shows the slot in the corner
+# 2.9: the keys 1..4 flash the sound that plays; on STEP the square splits into as many parts as the sound's number
 wait 5000
 tap K
 wait 100
