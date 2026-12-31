@@ -18,6 +18,7 @@ Newest first.
   TAPE melts, SKIP jumps in time, HALF a wet floor, FM a relief of lines, CRUSH blocks, FUZZ burnt outlines, FILTER print
   dots, SWEEP a glass rod, RING ripples, GATE a blind, CLIMB stairs, MUTE the tube goes off, MORPH half the next scene.
   KNOB 4 turns the picture along with the sound, and recorded moves and LFOs show too.
+- **Room for more:** steps and undo take less memory (6.7 KB back). Songs, sounds and the song format are the same.
 
 ## 2.8.1
 

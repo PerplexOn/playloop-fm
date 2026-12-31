@@ -96,7 +96,7 @@ static void rname(rbuf_t *r, char *s)
     int n = r8(r), i;
     if (n > NAME_N - 1) { r->bad = 1; n = NAME_N - 1; }
     for (i = 0; i < n; i++) s[i] = (char)r8(r);
-    s[n] = 0;
+    for (; i < NAME_N; i++) s[i] = 0;            /* (to the end: kits are compared as bytes) */
 }
 
 static int rat_index(int r) { int k; for (k = 0; k < 5; k++) if (RATCHETS[k] == r) return k; return 0; }
@@ -152,7 +152,10 @@ static int pattern_used(const pattern_t *p)
  * sound as its number), each distinct kit once (16 sound numbers and 16 shapes), and every pattern names
  * its kit. A pattern saved without one takes the kit in use when it comes up. */
 #define MAXSND 255
-static const sound_t *snd_tab[MAXSND];
+/* the table of sounds, while a song is written (which of the kits' 256: pattern, track, sound) or read (where each
+ * starts in the bytes): never both at once, so one place for the two (2.9: -1 KB) */
+static union { uint8_t kit[MAXSND]; uint16_t at[MAXSND]; } snd_tab;
+static const sound_t *snd_of(int t) { return &S.kit[0][0][0] + snd_tab.kit[t]; }
 static int8_t kit_of[SLOTS];
 
 static int factory_of(const sound_t *v)
@@ -237,16 +240,16 @@ int store_song_encode(uint8_t *buf, int cap)
             for (s = 0; s < 4; s++) {
                 const sound_t *v = &S.kit[kits[k]][i][s];
                 int t;
-                for (t = 0; t < ns; t++) if (!pl_memcmp(snd_tab[t], v, sizeof *v)) break;
-                if (t == ns) { if (ns == MAXSND) return -1; snd_tab[ns++] = v; }
+                for (t = 0; t < ns; t++) if (!pl_memcmp(snd_of(t), v, sizeof *v)) break;
+                if (t == ns) { if (ns == MAXSND) return -1; snd_tab.kit[ns++] = (uint8_t)(v - &S.kit[0][0][0]); }
             }
     w8(&w, ns);
     for (k = 0; k < ns; k++) {
-        int f = factory_of(snd_tab[k]);
+        int f = factory_of(snd_of(k));
         if (f >= 0) { w8(&w, 1); w8(&w, f); continue; }
         w8(&w, 0);
-        wname(&w, snd_tab[k]->name);
-        for (i = 0; i < ENG_NPARAM; i++) wf(&w, snd_tab[k]->p[i]);
+        wname(&w, snd_of(k)->name);
+        for (i = 0; i < ENG_NPARAM; i++) wf(&w, snd_of(k)->p[i]);
     }
     w8(&w, nk);
     for (k = 0; k < nk; k++)
@@ -255,7 +258,7 @@ int store_song_encode(uint8_t *buf, int cap)
                 const sound_t *v = &S.kit[kits[k]][i][s];
                 const shape_t *sh = &S.shape[kits[k]][i][s];
                 int t;
-                for (t = 0; t < ns; t++) if (!pl_memcmp(snd_tab[t], v, sizeof *v)) break;
+                for (t = 0; t < ns; t++) if (!pl_memcmp(snd_of(t), v, sizeof *v)) break;
                 w8(&w, t);
                 w8(&w, (uint8_t)sh->tune); w8(&w, (uint8_t)sh->dec); w8(&w, (uint8_t)sh->tone); w8(&w, sh->to);
             }
@@ -360,11 +363,10 @@ int store_song_decode(const uint8_t *buf, int len)
             pl_memcpy(S.shape[n], S.shape[0], sizeof S.shape[n]);
         }
     } else {
-        static uint16_t snd_at[MAXSND];
         int ns = r8(&r), nk, kits_at;
         uint8_t ref[SLOTS];
         for (k = 0; k < ns && !r.bad; k++) {       /* the sound table: where each one starts */
-            snd_at[k] = (uint16_t)r.at;
+            snd_tab.at[k] = (uint16_t)r.at;
             if (r8(&r) == 1) r8(&r);
             else { int nl = r8(&r); r.at += nl + ENG_NPARAM * 4; }
         }
@@ -379,7 +381,7 @@ int store_song_decode(const uint8_t *buf, int len)
             kr.at = kits_at + ref[n] * NTRK * 4 * 5;
             for (i = 0; i < NTRK * 4; i++) {
                 int t = r8(&kr);
-                S.kit[n][i / 4][i % 4] = t < ns ? sound_at(buf, len, snd_at[t]) : lab_factory(lab_first(i / 4) + i % 4);
+                S.kit[n][i / 4][i % 4] = t < ns ? sound_at(buf, len, snd_tab.at[t]) : lab_factory(lab_first(i / 4) + i % 4);
                 read_shape(&kr, &S.shape[n][i / 4][i % 4]);
             }
             S.kown[n] = 1;

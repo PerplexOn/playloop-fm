@@ -39,7 +39,7 @@ static const int8_t SKIPS[5] = {-2, -1, 1, 2, 4};
 step_t step_default(int ch)
 {
     step_t s;
-    s.on = 1;
+    s.on = 1; s.spare = 0;
     s.vol = DEF_VOL[ch & 3];
     s.len = 6; s.pit = 0; s.bnd = 4; s.bln = 6; s.snd = 0;
     s.dly = 0; s.pan = 0; s.met = 1; s.mph = 0; s.prob = 100; s.rat = 1;
@@ -515,7 +515,7 @@ void tmix_default(void)
  * the amount itself, the depth says how far). A punch-in held by hand wins. */
 const uint8_t LFO_RATE[NLRATE] = {1, 2, 4, 8, 16, 32, 64, 128};
 static uint8_t hit_cnt[NLFO][NTRK] PL_POOL;     /* per hit: each track's hits since the last new value */
-static float hit_val[NLFO][NTRK] PL_POOL;
+static int16_t hit_val[NLFO][NTRK] PL_POOL;    /* thousandths, -1000..1000 */
 
 /* per hit: a new value each Nth hit. The rate knob, from where it stood (1 bar: each hit, as before 2.5.3) up:
  * every 2nd, 3rd, 4th */
@@ -656,9 +656,9 @@ static void lfo_hit(int ch, float pos, int *prob, int *dly)
         }
         if (l->shape == LS_HIT) {                   /* a new value every hit, or every 2nd, 3rd, 4th (2.5.3, #10) */
             int ev = lfo_hit_every(l);
-            if (hit_cnt[n][ch] % ev == 0) hit_val[n][ch] = (float)pl_rng_range(&RNG, -1000, 1000) / 1000.0f;
+            if (hit_cnt[n][ch] % ev == 0) hit_val[n][ch] = (int16_t)pl_rng_range(&RNG, -1000, 1000);
             hit_cnt[n][ch] = (uint8_t)((hit_cnt[n][ch] + 1) % ev);
-            m = hit_val[n][ch];
+            m = (float)hit_val[n][ch] / 1000.0f;
         } else m = lfo_wave(n, pos);
         m *= (float)l->dep / 100.0f;
         if (l->tgt >= LT_SYN) {                    /* a synth's own value, for this note (the engine moves it) */

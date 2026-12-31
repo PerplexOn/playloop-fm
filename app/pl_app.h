@@ -36,15 +36,20 @@ enum { LED_OFF, LED_GLOW, LED_MID, LED_BREATH, LED_ON };
 extern uint8_t pl_leds[NLEDS];
 
 /* ------------------------------------------------------------ steps and patterns */
+/* a step in 8 bytes (2.9; before: a byte a value, 13): each value has room beyond its range, and nothing but the main
+ * loop touches the steps (a write reads and writes the whole word). The song's format is another matter: step_pack */
 typedef struct {
-    uint8_t on;                          /* a note is set */
-    int8_t vol, len, pit, bnd, bln;      /* 1..8, 1..12, -24..24, -8..8, 1..12 */
-    int8_t snd;                          /* 0..3 */
-    int8_t dly, pan;                     /* 0..7 (eighths of a step late), -4..4 */
-    int8_t met, mph;                     /* plays on loop mph of every met */
-    int8_t prob;                         /* 10..100 % */
-    int8_t rat;                          /* ratchet: 1, 2, 3, 4 or 6 hits inside the step (1.1) */
+    uint32_t on : 1;                     /* a note is set */
+    int32_t vol : 5, len : 5;            /* 1..8, 1..12 */
+    int32_t pit : 8, bnd : 5, bln : 5;   /* -24..39, -8..8, 1..12 */
+    int32_t snd : 3;                     /* 0..3 */
+    int32_t dly : 4, pan : 5;            /* 0..7 (eighths of a step late), -4..4 */
+    int32_t met : 4, mph : 4;            /* plays on loop mph of every met */
+    int32_t prob : 8;                    /* 10..100 % */
+    int32_t rat : 4;                     /* ratchet: 1, 2, 3, 4 or 6 hits inside the step (1.1) */
+    uint32_t spare : 3;                  /* always 0 (undo compares whole steps) */
 } step_t;
+_Static_assert(sizeof(step_t) == 8, "step_t: 8 bytes");
 extern const int8_t RATCHETS[5];
 
 typedef struct {
