@@ -72,6 +72,7 @@ typedef struct {
     fxstep_t fx[STEPS];
     uint8_t fx_len;                      /* the punch-in lane's length in its steps, 0: 16 (2.5.4) */
     uint8_t fx_div;                      /* its clock: a step is 2^fx_div 16ths (0..3: 1/16 .. 1/2) */
+    uint8_t lfo_off[3];                  /* the song's LFOs that pause in this pattern: a bit each (2.9) */
 } pattern_t;
 
 /* ------------------------------------------------------------ sounds */
@@ -386,7 +387,10 @@ void mix_send(void);
 void lfo_default(void);                  /* every LFO off: sine, a bar, depth 50 */
 int lfo_any(void);                       /* an LFO aims at something */
 int lfo_of_track(int ch);                /* 1 an LFO plays on this track (one of its own or one for all) */
-int lfo_group_on(int g);                 /* the LFOs of group g that run: a bit each */
+int lfo_group_on(int g);                 /* the LFOs of group g that run in this pattern: a bit each */
+int lfo_aimed(int n);                    /* LFO n has a target and a depth (whether it pauses here or not) */
+int lfo_paused(int n);                   /* LFO n pauses in the pattern in use (2.9) */
+void lfo_pause(int n, int on);
 int lfo_tgt_shown(int n, int t);        /* ... and offered now (the synth's values: only with a synth on the track) */
 int lfo_tgt_ok(int n, int t);            /* LFO n may aim at t (a track's own: what one track can do) */
 float lfo_wave(int n, float pos);        /* LFO n's wave at pos (steps since the start), -1..1 */

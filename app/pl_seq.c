@@ -526,7 +526,15 @@ void lfo_default(void)
     int i;
     for (i = 0; i < NLFO; i++) { S.lfo[i].shape = LS_SINE; S.lfo[i].rate = 4; S.lfo[i].tgt = LT_OFF; S.lfo[i].dep = 50; }
 }
-static int lfo_on(int n) { return S.lfo[n].tgt != LT_OFF && S.lfo[n].dep != 0 && lfo_tgt_ok(n, S.lfo[n].tgt); }
+/* the LFOs are the song's; each pattern says which of them pause while it plays (2.9; none at first) */
+int lfo_paused(int n) { return S.pat[Q.cur_slot].lfo_off[n >> 3] >> (n & 7) & 1; }
+void lfo_pause(int n, int on)
+{
+    uint8_t *b = &S.pat[Q.cur_slot].lfo_off[n >> 3], m = (uint8_t)(1u << (n & 7));
+    *b = (uint8_t)(on ? *b | m : *b & ~m);
+}
+int lfo_aimed(int n) { return S.lfo[n].tgt != LT_OFF && S.lfo[n].dep != 0 && lfo_tgt_ok(n, S.lfo[n].tgt); }
+static int lfo_on(int n) { return lfo_aimed(n) && !lfo_paused(n); }
 int lfo_any(void) { int n; for (n = 0; n < NLFO; n++) if (lfo_on(n)) return 1; return 0; }
 int lfo_group_on(int g) { int s, m = 0; for (s = 0; s < NLFOS; s++) if (lfo_on(LFO_N(g, s))) m |= 1 << s; return m; }
 int lfo_of_track(int ch) { return lfo_group_on(0) || lfo_group_on(ch + 1); }
@@ -699,6 +707,7 @@ void pattern_clear(int slot)
     for (i = 0; i < NTRK; i++) track_init(&S.pat[slot].t[i]);
     pl_memset(S.pat[slot].fx, 0, sizeof S.pat[slot].fx);
     S.pat[slot].fx_len = S.pat[slot].fx_div = 0;
+    pl_memset(S.pat[slot].lfo_off, 0, sizeof S.pat[slot].lfo_off);
 }
 
 void pattern_copy(int dst, int src)      /* the notes and the kit */

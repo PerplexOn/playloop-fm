@@ -640,6 +640,12 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "chanat")) grid_event(0xD9, (uint8_t)atoi(a), 0);                    /* chanat PRESSURE */
         else if (!strcmp(cmd, "fxamt")) printf("fxamt %.2f\n", (double)S.fxamt[atoi(a) % NFX]);
         else if (!strcmp(cmd, "cur")) printf("cur track %d\n", Q.cur);                              /* the selected track 0..3 */
+        else if (!strcmp(cmd, "lfooff")) {   /* the LFOs that pause: PATTERN:its LFOs (0..19), and how many run here */
+            int sn, k, c = 0; printf("lfooff");
+            for (sn = 0; sn < SLOTS; sn++) for (k = 0; k < NLFO; k++) if ((S.pat[sn].lfo_off[k >> 3] >> (k & 7)) & 1) printf(" %d:%d", sn + 1, k);
+            for (k = 0; k < NLFOG; k++) { int m = lfo_group_on(k); while (m) { c += m & 1; m >>= 1; } }
+            printf(" run %d\n", c);
+        }
         else if (!strcmp(cmd, "lfosel")) printf("lfo tab %d row %d\n", ui_lfo_grp(), ui_lfo_row() + 1);   /* LFO: the tab (0 all) and row */
         else if (!strcmp(cmd, "len")) { int tt; printf("len"); for (tt = 0; tt < NTRK; tt++) printf(" %d", S.pat[Q.cur_slot].t[tt].len); printf("\n"); }   /* the tracks' lengths */
         else if (!strcmp(cmd, "helpp")) printf("help %d\n", U.help);   /* the help page shown, 0 none */

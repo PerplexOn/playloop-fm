@@ -6,6 +6,9 @@ Newest first.
 
 - **See which sound plays:** while the pattern runs, the keys 1-4 flash with the selected track: the sound you hear lights
   up, the one you picked glows half. On the Step page a step's square shows its sound: whole for 1, split into two, three or four for the others.
+- **LFOs per pattern:** the LFOs are still the song's, but each pattern can leave some out. On the LFO page hold MUTE and
+  tap 1-4: that LFO of the tab pauses in this pattern, again: it runs. Saved with the song, kept by a copy of the pattern.
+  Songs from before sound the same; older firmware plays all LFOs everywhere.
 - **Visuals on the viewer page:** VISUALS in the bar, twelve scenes in the FM-1's own two colors, solid bodies in dithered
   light: MASS, TOWERS, CHROME, DUNES, KNOT, ABYSS, CELLS, CUBES, HORIZON, FLOORS, PIPE, WAVES. K, S, H and P each move a
   part of their own. The camera cuts every four bars, on the

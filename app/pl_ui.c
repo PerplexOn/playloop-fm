@@ -464,6 +464,7 @@ static void knob(int k, int d)
                 if (u < 0 || u >= NLTGT) break;
                 t = u;
             }
+            if (l->tgt == LT_OFF && t != LT_OFF) lfo_pause(n, 0);   /* (a fresh one runs here) */
             l->tgt = (uint8_t)t;
         }
         else l->dep = (int8_t)pl_clampi(l->dep + d * 5, -100, 100);
@@ -1316,6 +1317,18 @@ static void black_down(int b, int key)
         static const char TR[4] = {'K', 'S', 'H', 'P'};
         char msg[24];
         int g = ui_lfo_grp();
+        if (prev.keys & (1u << BLACK_KEY[BK_MUTE])) {  /* MUTE held: that LFO pauses in this pattern, or runs again (2.9) */
+            int n = LFO_N(g, b - BK_S1);
+            key_used[BLACK_KEY[BK_MUTE]] = 1;
+            if (!lfo_aimed(n)) { toast("no target yet"); return; }
+            undo_touch(U_PATTERN, Q.cur_slot, 0);
+            lfo_pause(n, !lfo_paused(n));
+            g_fmt(msg, sizeof msg, lfo_paused(n) ? "LFO %d off in P%02d" : "LFO %d on in P%02d", b - BK_S1 + 1, Q.cur_slot + 1);
+            toast(msg);
+            ui_mark_dirty();
+            U.full_redraw = 1;
+            return;
+        }
         lfo_row[g] = (int8_t)(b - BK_S1);
         if (g) g_fmt(msg, sizeof msg, "LFO %d of %c", b - BK_S1 + 1, TR[g - 1]);
         else g_fmt(msg, sizeof msg, "LFO %d of all", b - BK_S1 + 1);
@@ -2067,8 +2080,10 @@ void ui_leds(void)
             pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == hot ? LED_ON : i == snd_cur() ? (run ? LED_MID : LED_ON) : LED_GLOW;
     }
     if (U.page == PG_LFO) {                          /* LFO: 1..4 the rows of the tab: the one picked lit, one at work mid */
-        int on = lfo_group_on(ui_lfo_grp());
-        for (i = 0; i < 4; i++)
+        int on = lfo_group_on(ui_lfo_grp()), mu = (prev.keys >> BLACK_KEY[BK_MUTE]) & 1;   /* (MUTE held: which ones run here) */
+        for (i = 0; i < 4 && mu; i++)
+            pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = ((on >> i) & 1) ? LED_ON : lfo_aimed(LFO_N(ui_lfo_grp(), i)) ? LED_GLOW : LED_OFF;
+        for (i = 0; i < 4 && !mu; i++)
             pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == ui_lfo_row() ? LED_ON : ((on >> i) & 1) ? LED_MID : LED_GLOW;
     }
     /* M C U each their own light (the LEDs have one colour): M a soft glow (lit while the track is muted),

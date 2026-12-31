@@ -1,0 +1,47 @@
+# 2.9: MUTE held + 1..4 on the LFO page: an LFO pauses in this pattern only; copied, cleared, undone and saved with it
+wait 4600
+tap LFO
+tap LFO
+turn K1 2
+turn K4 10
+tap S3
+turn K1 3
+turn K4 10
+lfooff
+tap PLAY
+hitlog 4
+wait 1000
+tap PLAY
+wait 300
+echo --- LFO 1 pauses in pattern 1, LFO 2 has no target
+down MUTE
+wait 50
+slotleds
+tap S1
+tap S2
+slotleds
+up MUTE
+lfooff
+wait 1600
+shot pause
+tap PLAY
+hitlog 4
+wait 1000
+tap PLAY
+echo --- undo, redo by hand
+tap UNDO
+lfooff
+down MUTE
+tap S1
+up MUTE
+lfooff
+echo --- pattern 2: it runs there
+tap SEQ
+tap w2
+wait 300
+lfooff
+tap w1
+wait 300
+lfooff
+songtrip
+lfooff

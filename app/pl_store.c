@@ -276,6 +276,11 @@ int store_song_encode(uint8_t *buf, int cap)
     w8(&w, S.mix.pre); w8(&w, (uint8_t)S.mix.cut); w8(&w, (uint8_t)S.mix.tone);
     w8(&w, 'K');                                   /* 2.8: the effect on each key */
     for (k = 0; k < NFX; k++) w8(&w, S.fxkey[k]);
+    for (n = k = 0; n < SLOTS; n++) k |= S.pat[n].lfo_off[0] | S.pat[n].lfo_off[1] | S.pat[n].lfo_off[2];
+    if (k) {                                       /* 2.9: the LFOs that pause in each pattern (only when one does) */
+        w8(&w, 'Q');
+        for (n = 0; n < SLOTS; n++) for (i = 0; i < 3; i++) w8(&w, S.pat[n].lfo_off[i]);
+    }
     return w.bad ? -1 : w.n;
 }
 
@@ -426,6 +431,10 @@ int store_song_decode(const uint8_t *buf, int len)
                     if (!r.bad && r.at + 1 + NFX <= len && buf[r.at] == 'K') {   /* 2.8: the keys' effects (else in their order) */
                         r.at++;
                         for (k = 0; k < NFX; k++) { int e = r8(&r); if (e < NFXK) S.fxkey[k] = (uint8_t)e; }
+                        if (!r.bad && r.at + 1 + SLOTS * 3 <= len && buf[r.at] == 'Q') {   /* 2.9: LFOs that pause (else none) */
+                            r.at++;
+                            for (n = 0; n < SLOTS; n++) for (i = 0; i < 3; i++) S.pat[n].lfo_off[i] = (uint8_t)r8(&r);
+                        }
                     }
                 }
             }

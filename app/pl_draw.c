@@ -1749,7 +1749,11 @@ static void draw_lfo(void)
             g_text(cur ? "Knob 1: aim it" : "free", tx, y + 21, C_INK);
             continue;
         }
-        lfo_scope(n, x + 20, y + 3, 50, LF_H - 6, C_INK);
+        if (lfo_paused(n)) {                           /* it pauses in this pattern: the wave gives way to the pause sign */
+            g_dither(x + 22, y + 5, 46, LF_H - 10);
+            g_fill(x + 35, y + 11, 20, 20, C_PAPER);
+            g_fill(x + 38, y + 13, 5, 16, C_INK); g_fill(x + 47, y + 13, 5, 16, C_INK);
+        } else lfo_scope(n, x + 20, y + 3, 50, LF_H - 6, C_INK);
         {
             int fx = l->tgt >= LT_FX && l->tgt < LT_SYN, nw = g_caps_w(lfo_tgt_name(l->tgt), 2);
             if (fx) g_fill(tx - 2, y + 4, nw + 15, 12, C_INK);          /* an effect: inverted, as a key held */
@@ -1758,7 +1762,8 @@ static void draw_lfo(void)
         }
         g_fmt(b, sizeof b, "%+d", l->dep);
         g_caps_r(b, x + LF_W - 6, y + 5, 2, C_INK);
-        if (l->shape == LS_HIT) {
+        if (lfo_paused(n)) g_fmt(b, sizeof b, "Paused in P%02d", Q.cur_slot + 1);
+        else if (l->shape == LS_HIT) {
             static const char *const PH[4] = {"Per hit", "Per 2nd hit", "Per 3rd hit", "Per 4th hit"};
             pl_strncpy(b, PH[(lfo_hit_every(l) - 1) & 3], sizeof b);
         }
@@ -1780,6 +1785,7 @@ static void draw_lfo(void)
         for (i = 0; i < NLFOS; i++) {                  /* a pip each: at work filled */
             int px = cx - 15 + i * 8, py = y + LFT_H - 8;
             if ((m >> i) & 1) g_fill(px, py, 6, 5, fg); else g_rect(px, py, 6, 5, fg);
+            if (lfo_aimed(LFO_N(r, i)) && lfo_paused(LFO_N(r, i))) g_fill(px + 2, py + 2, 2, 1, fg);   /* pausing here: a dot */
         }
     }
 }
@@ -2209,7 +2215,9 @@ static void draw_band_content(int kind, int y)
             if (g) g_fmt(b, sizeof b, "LFO %d of %c", ui_lfo_row() + 1, TRK[g - 1]);
             else g_fmt(b, sizeof b, "LFO %d of all tracks", ui_lfo_row() + 1);
             g_text(b, BAND_X, y + 2, C_INK);
-            g_text(g && tracks_held() < 0 ? "1-4: row, tap again: all" : "1-4: row, K S H P: track", BAND_X, y + 18, C_INK);
+            if (lfo_aimed(LFO_N(g, ui_lfo_row()))) pl_strncpy(b, "hold MUTE + 1-4: pause it", sizeof b);
+            else pl_strncpy(b, g && tracks_held() < 0 ? "1-4: row, tap again: all" : "1-4: row, K S H P: track", sizeof b);
+            g_text(b, BAND_X, y + 18, C_INK);
         } else if (U.page == PG_TRACK) {               /* TRACKS at rest: what the knobs do; a track held: its clock */
             int h = tracks_held();
             if (h >= 0) {
