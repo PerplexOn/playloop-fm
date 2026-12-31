@@ -2056,8 +2056,16 @@ void ui_leds(void)
         int flash = Q.playing && (int32_t)(now - hit) >= 0 && now - hit < sp / 2u;
         *l = ch_silent(i) ? LED_OFF : (i == Q.cur || flash) ? LED_ON : LED_GLOW;
     }
-    for (i = 0; i < 4; i++)
-        pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == snd_cur() ? LED_ON : LED_GLOW;
+    {   /* 1..4: the sound picked; while it plays, the one you hear flashes and the picked one steps back to half */
+        int p = playhead_step(Q.cur), hot = -1, run = Q.playing && !U.held_steps;
+        if (run && p >= 0 && !ch_silent(Q.cur)) {
+            const step_t *st = &cur_steps()[p];
+            uint32_t hit = Q.hit_at[Q.cur][p];
+            if (st->on && (int32_t)(now - hit) >= 0 && now - hit < sp / 2u) hot = st->snd & 3;
+        }
+        for (i = 0; i < 4; i++)
+            pl_leds[NBTN + BLACK_KEY[BK_S1 + i]] = i == hot ? LED_ON : i == snd_cur() ? (run ? LED_MID : LED_ON) : LED_GLOW;
+    }
     if (U.page == PG_LFO) {                          /* LFO: 1..4 the rows of the tab: the one picked lit, one at work mid */
         int on = lfo_group_on(ui_lfo_grp());
         for (i = 0; i < 4; i++)

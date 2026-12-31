@@ -74,6 +74,7 @@ jobs:
           ./sim t_lfo4.txt /tmp/l4 | grep "^lfo" | grep -v "tgt 0 " | cut -d" " -f2,8 | tr "\n" " " | grep -q "0: 3 2: 16 9: 2 11: 2 0: 3 2: 16 9: 2 11: 2" || { echo "::error::failed: ./sim t_lfo4.txt /tmp/l4 | grep \"^lfo\" | grep -v \"tgt 0 \" | cut -d\" \" -f2,8 | tr \"\n\" \" \" | grep -q \"0: 3 2: "; exit 1; }
           ./sim t_synth.txt /tmp/mo > /dev/null || { echo "::error::failed: ./sim t_synth.txt /tmp/mo > /dev/null"; exit 1; }
           ./sim t_browse.txt /tmp/mo | grep "^tag" | tr "\n" " " | grep -q "tag P12 tag T01 tag T02 tag T06 tag T07 tag T08 tag T07 tag T06 tag T05 " || { echo "::error::failed: ./sim t_browse.txt /tmp/mo | grep \"^tag\" | tr \"\n\" \" \" | grep -q \"tag P12 tag T01 tag T02 tag T06 tag T07 tag T08"; exit 1; }
+          ./sim t_slotleds.txt /tmp/mo | grep "^slotleds" | uniq > /tmp/sl.log && head -7 /tmp/sl.log | cut -d" " -f2- | tr "\n" "|" | grep -q "^4 1 1 1|1 4 1 1|1 1 4 1|1 1 1 4|1 2 1 1|1 2 4 1|1 2 1 1|" && tail -1 /tmp/sl.log | grep -qx "slotleds 1 2 1 1" || { echo "::error::failed: ./sim t_slotleds.txt (the keys 1-4 flash the sound that plays)"; exit 1; }
           ./sim t_pageleds.txt /tmp/mo | grep "^lit" > /tmp/lit.log || { echo "::error::failed: ./sim t_pageleds.txt /tmp/mo | grep \"^lit\" > /tmp/lit.log"; exit 1; }
           ! grep -qE "^lit [0-9]+$" /tmp/lit.log || { echo "::error::failed: ! grep -qE \"^lit [0-9]+$\" /tmp/lit.log"; exit 1; }
           grep -c "^lit 7 FX" /tmp/lit.log | grep -qx 2 || { echo "::error::failed: grep -c \"^lit 7 FX\" /tmp/lit.log | grep -qx 2"; exit 1; }

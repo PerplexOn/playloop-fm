@@ -664,6 +664,11 @@ int main(int argc, char **argv)
             for (lb = 0; lb < NBTN; lb++) if (pl_leds[lb] == LED_ON) printf(" %s", BTN[lb]);
             printf("\n");
         }
+        else if (!strcmp(cmd, "slotleds")) {   /* the keys 1..4: their light levels (0 off .. 4 on) */
+            int sk; ui_leds(); printf("slotleds");
+            for (sk = 0; sk < 4; sk++) printf(" %d", pl_leds[NBTN + BLACK_KEY[BK_S1 + sk]]);
+            printf("\n");
+        }
         else if (!strcmp(cmd, "colours")) printf("colours pal %d ink %04X paper %04X own %d %d %d / %d %d %d wheel %d\n", SET.palette, col_ink, col_paper,
             SET.own[0][0], SET.own[0][1], SET.own[0][2], SET.own[1][0], SET.own[1][1], SET.own[1][2], pl_wheel);
         else if (!strcmp(cmd, "held")) printf("held %d\n", tracks_held());   /* the track key held, -1 none */

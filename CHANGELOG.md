@@ -4,6 +4,8 @@ Newest first.
 
 ## 2.9.0 (in work)
 
+- **See which sound plays:** while the pattern runs, the keys 1-4 flash with the selected track: the sound you hear lights
+  up, the one you picked glows half. On the Step page a small 2, 3 or 4 in a step's corner names its sound (no number: 1).
 - **Visuals on the viewer page:** VISUALS in the bar, twelve scenes in the FM-1's own two colors, solid bodies in dithered
   light: MASS, TOWERS, CHROME, DUNES, KNOT, ABYSS, CELLS, CUBES, HORIZON, FLOORS, PIPE, WAVES. K, S, H and P each move a
   part of their own. The camera cuts every four bars, on the

@@ -1207,6 +1207,10 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
             }
             int mx = x + CW / 2 - 4 + (U.page == PG_GROOVE ? st->pan * 3 : 0);
             g_fill(mx, my, 8, 8, C_PAPER);
+            if (U.page == PG_STEP && (st->snd & 3)) {  /* the sound slot, 2 to 4, in the corner (1 is the plain step) */
+                char d[2] = {(char)('1' + (st->snd & 3)), 0};
+                g_caps_r(d, x + CW - 8, y + CHT - 18, 2, C_PAPER);
+            }
         }
         if (st->prob < 100) {                          /* chance: a meter up the left edge */
             int mh = (CHT - 18) * st->prob / 100;

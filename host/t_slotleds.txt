@@ -1,0 +1,459 @@
+# 2.9: the keys 1..4 flash the sound that plays; STEP shows the slot in the corner
+wait 5000
+tap K
+wait 100
+slotleds
+down w1
+wait 60
+tap S2
+slotleds
+up w1
+wait 60
+down w5
+wait 60
+tap S3
+slotleds
+up w5
+wait 60
+down w9
+wait 60
+tap S4
+slotleds
+up w9
+wait 60
+down w9
+turn K2 3
+turn K3 -8
+up w9
+down w13
+wait 60
+tap S2
+turn K1 -5
+turn K4 2
+up w13
+wait 1500
+shot slot_stop
+tap PLAY
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+shot slot_play
+tap MUTE
+wait 100
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
+wait 20
+slotleds
