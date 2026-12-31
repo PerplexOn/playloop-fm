@@ -1,0 +1,70 @@
+# 2.9: FILL. KNOB 4 on STEP, to the left: a step plays only in a fill (OCT+ held, every nth bar), or not in one
+wait 5000
+tap S
+wait 100
+echo --- step 15 FILL, step 5 NO FILL
+down w15
+turn K4 -1
+wait 100
+shot fill_knob
+up w15
+down w5
+turn K4 -1
+turn K4 -1
+wait 100
+shot fill_no
+up w5
+wait 100
+fills
+wait 2500
+shot fill_off
+echo --- it runs: no fill
+tap PLAY
+hitlog 40
+wait 1900
+echo --- OCT+ held
+down OCT+
+wait 300
+fills
+shot fill_on
+slotleds
+lit
+wait 1600
+up OCT+
+wait 100
+fills
+page
+wait 1900
+echo --- a tap still turns the page
+tap OCT+
+wait 100
+page
+tap HOME
+wait 100
+tap PLAY
+echo --- every 2nd bar by itself
+tap SEQ
+wait 100
+turn K3 1
+hitlog 80
+wait 200
+shot fill_knob3
+tap PLAY
+wait 600
+shot fill_auto
+wait 5400
+tap PLAY
+wait 200
+fills
+echo --- saved and loaded; undone
+songtrip
+fills
+tap HOME
+tap S
+down w15
+turn K4 1
+up w15
+wait 600
+fills
+tap UNDO
+fills

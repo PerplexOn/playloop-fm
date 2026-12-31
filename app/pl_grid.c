@@ -11,7 +11,7 @@
  *   row 2  [ punch-in 9-12     ] [ patterns 9-12  ]  [   ...     ]
  *   row 1  [ punch-in 13-16    ] [ patterns 13-16 ]  [morph 0 %  ]
  *   top row: the first button plays / stops, the second arms REC, the arrows left and right (third and fourth) undo
- *   and redo, Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it
+ *   and redo, the fifth is a fill as long as it is held, Drums (the sixth, red) rolls the whole kit wide, as ENV held on SOUND (the notes stay, UNDO brings it
  *   back), Keys (the seventh, orange) rolls the whole pattern and the kit, as ARP held on RANDOM.
  *
  * Patterns (bottom right, 4 x 4): orange against the yellow punch-ins: the one playing bright, the one queued for
@@ -40,6 +40,7 @@
 #define LP_REDO 94
 #define UNDO_RGB 0x103A7Fu
 static uint8_t lp_undo_flash[2];             /* frames each flashes white after a press */
+#define LP_FILL 95                           /* the button after the arrows: a fill, held (2.9; white) */
 #define LP_KIT 96                            /* Drums: the kit rolled wide (red) */
 #define LP_PDICE 97                          /* Keys: the whole pattern rolled, with the kit (orange) */
 static uint8_t lp_kit_flash PL_POOL, lp_pdice_flash PL_POOL; /* frames the dice buttons flash white after a roll */
@@ -236,6 +237,7 @@ static void compose(void)
     int len = S.pat[Q.cur_slot].t[Q.cur].len ? S.pat[Q.cur_slot].t[Q.cur].len : 16;
     for (i = 0; i < 16; i++) {                       /* the steps; past the track's end dimmer; a track pad held: its length */
         uint32_t c = s[i].on ? TRACK_RGB[Q.cur] : (i % 4 == 0 ? rgb(9, 9, 9) : 0u);
+        if (s[i].on && step_asleep(&s[i], Q.fill)) c = dim(TRACK_RGB[Q.cur], 1, 4);   /* waits for a fill */
         if (i >= len) c = s[i].on ? dim(TRACK_RGB[Q.cur], 1, 6) : 0u;
         if (lp_trk_held) c = i < len ? (i == len - 1 ? WHITE : dim(TRACK_RGB[Q.cur], 1, 3)) : 0u;
         else if (i == head) c = WHITE;
@@ -283,6 +285,7 @@ static void compose(void)
     lp_want[LP_PLAY] = Q.playing ? rgb(0, 127, 20) : rgb(0, 14, 3);
     lp_want[LP_REC] = ui_rec_armed() ? (Q.playing ? rgb(127, 0, 0) : rgb(60, 0, 0)) : rgb(10, 0, 0);
     lp_want[LP_PDICE] = lp_pdice_flash ? WHITE : PAT_RGB;
+    lp_want[LP_FILL] = Q.fill && (Q.fill_held || pattern_has_fill(Q.cur_slot)) ? WHITE : rgb(14, 14, 14);
     lp_want[LP_KIT] = lp_kit_flash ? WHITE : rgb(100, 0, 6);
     lp_want[LP_UNDO] = lp_undo_flash[0] ? WHITE : dim(UNDO_RGB, 1, 2);
     lp_want[LP_REDO] = lp_undo_flash[1] ? WHITE : dim(UNDO_RGB, 1, 2);
@@ -460,6 +463,7 @@ void grid_event(uint8_t status, uint8_t d1, uint8_t d2)
     if (d1 == LP_PLAY && on) ui_grid_play();
     if (d1 == LP_REC && on) ui_grid_rec();
     if (d1 == LP_PDICE && on) { ui_grid_patdice(); lp_pdice_flash = 4; }
+    if (d1 == LP_FILL) ui_fill(FILL_GRID, on);
     if (d1 == LP_KIT && on) { ui_grid_kitdice(); lp_kit_flash = 4; }
     if ((d1 == LP_UNDO || d1 == LP_REDO) && on) { ui_grid_undo(d1 == LP_REDO); lp_undo_flash[d1 == LP_REDO] = 4; }
 }
@@ -489,6 +493,7 @@ void grid_pump(void)
     if (st != 2) {
         if (lp_prog) {                               /* (gone: nothing stays held) */
             for (i = 0; i < NFX; i++) if (Q.fx_live[i]) ui_grid_fx(i, 0);
+            if (Q.fill_held & FILL_GRID) ui_fill(FILL_GRID, 0);
             for (i = 0; i < 8; i++) if (lp_morph_held[i]) { lp_morph_held[i] = 0; ui_grid_morph(0, 0.0f); }
             for (i = 0; i < 8; i++) lp_amt_held[i] = 0;
             ui_grid_amount(0, 0.0f);

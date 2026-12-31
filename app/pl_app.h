@@ -47,7 +47,8 @@ typedef struct {
     int32_t met : 4, mph : 4;            /* plays on loop mph of every met */
     int32_t prob : 8;                    /* 10..100 % */
     int32_t rat : 4;                     /* ratchet: 1, 2, 3, 4 or 6 hits inside the step (1.1) */
-    uint32_t spare : 3;                  /* always 0 (undo compares whole steps) */
+    uint32_t fill : 2;                   /* 0 as ever; 1 FILL: plays only in a fill, 2 NO FILL: not in one (2.9) */
+    uint32_t spare : 1;                  /* always 0 (undo compares whole steps) */
 } step_t;
 _Static_assert(sizeof(step_t) == 8, "step_t: 8 bytes");
 extern const int8_t RATCHETS[5];
@@ -146,6 +147,7 @@ typedef struct {
     uint8_t rep[SLOTS];                  /* song: how often each position plays, 1..8 */
     tmix_t tmix[NTRK];                   /* the track mixer (MIX, a track key held) */
     lfo_t lfo[NLFO];                     /* 1.5: the LFOs (song-wide) */
+    uint8_t fill_every;                  /* 2.9: the last of every 2, 4, 8, 16 bars is a fill; 0: only by hand */
 } song_t;
 
 /* the kit of the pattern in use */
@@ -233,6 +235,7 @@ typedef struct {
     int ev_every;                        /* 0..3: a new variation every 1, 2, 4, 8 bars */
     int ev_face;                         /* the die in the header, 1..6 */
     int ev_fill;                         /* this bar is a fill */
+    uint8_t fill_held, fill;             /* a fill held: FILL_* a bit each; this step is in a fill (held, the bar's turn, evolve's) */
     int ev_slot;                         /* the pattern the variation belongs to */
     struct { int8_t op, arg; } ev[NTRK][STEPS];
 } seq_t;
@@ -305,6 +308,12 @@ void step_place(int idx);                /* a note from CH[cur].last */
 int cond_index(const step_t *st);        /* 0..6 in COND */
 void cond_set(step_t *st, int c);
 extern const int8_t COND[7][2];
+/* a step's FILL mark (2.9): one place with the loops, KNOB 4 on STEP: -2 NO FILL, -1 FILL, 0 always, 1..6 as COND */
+int when_get(const step_t *st);
+void when_set(step_t *st, int w);
+static inline int step_asleep(const step_t *st, int fill) { return fill ? st->fill == 2 : st->fill == 1; }
+int pattern_has_fill(int slot);
+enum { FILL_KEY = 1, FILL_GRID = 2, FILL_MIDI = 4 };   /* who holds it */
 
 /* sounds */
 void verb_default(void);                 /* the reverb page's three as before 2.7 */

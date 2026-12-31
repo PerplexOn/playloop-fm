@@ -1259,7 +1259,7 @@ const step_t *ev_step(int ch, const track_t *tr, int play, int len)
         const step_t *m = o->on ? o : ev_model(tr, play, len);
         if (!m) return o;
         v = *m;
-        v.on = 1; v.prob = 100; v.met = 1;
+        v.on = 1; v.prob = 100; v.met = 1; v.fill = 0;
         if (ch == 1) { v.vol = (int8_t)pl_clampi(3 + (play - (len - 4)) * 2, 1, 8); v.rat = play == len - 1 ? 2 : 1; }
         else if (o->on) v.rat = 2;
         else return o;
@@ -1271,7 +1271,7 @@ const step_t *ev_step(int ch, const track_t *tr, int play, int len)
         const step_t *m;
         if (o->on) return o;                                  /* (a note came since) */
         if (!(m = ev_model(tr, play, len))) return o;
-        v = *m; v.on = 1; v.vol = (int8_t)arg; v.prob = 100; v.met = 1; v.rat = 1; v.dly = 0;
+        v = *m; v.on = 1; v.vol = (int8_t)arg; v.prob = 100; v.met = 1; v.rat = 1; v.dly = 0; v.fill = 0;
         return &v;
     }
     case EV_FROM_L: case EV_FROM_R: {

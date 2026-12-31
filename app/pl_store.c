@@ -284,6 +284,16 @@ int store_song_encode(uint8_t *buf, int cap)
         w8(&w, 'Q');
         for (n = 0; n < SLOTS; n++) for (i = 0; i < 3; i++) w8(&w, S.pat[n].lfo_off[i]);
     }
+    for (n = 0, used = 0; n < SLOTS; n++) if (pattern_has_fill(n)) used |= (uint16_t)(1u << n);
+    if (used || S.fill_every) {                    /* 2.9: fills (only when there are any): how often, the patterns with marks, */
+        w8(&w, 'F'); w8(&w, S.fill_every); w16(&w, used);   /* then their steps, 2 bits each (older firmware plays them all) */
+        for (n = 0; n < SLOTS; n++)
+            for (i = 0; ((used >> n) & 1u) && i < NTRK * STEPS; i += 4) {
+                const step_t *st = &S.pat[n].t[i / STEPS].s[i % STEPS];
+                for (s = k = 0; s < 4; s++) if (st[s].on) k |= (int)st[s].fill << (2 * s);
+                w8(&w, k);
+            }
+    }
     return w.bad ? -1 : w.n;
 }
 
@@ -436,6 +446,18 @@ int store_song_decode(const uint8_t *buf, int len)
                         if (!r.bad && r.at + 1 + SLOTS * 3 <= len && buf[r.at] == 'Q') {   /* 2.9: LFOs that pause (else none) */
                             r.at++;
                             for (n = 0; n < SLOTS; n++) for (i = 0; i < 3; i++) S.pat[n].lfo_off[i] = (uint8_t)r8(&r);
+                        }
+                        if (!r.bad && r.at + 4 <= len && buf[r.at] == 'F') {   /* 2.9: fills (else none) */
+                            r.at++;
+                            k = r8(&r);
+                            S.fill_every = (uint8_t)(k == 2 || k == 4 || k == 8 || k == 16 ? k : 0);
+                            used = (uint16_t)r16(&r);
+                            for (n = 0; n < SLOTS; n++)
+                                for (i = 0; ((used >> n) & 1u) && i < NTRK * STEPS; i += 4) {
+                                    step_t *st = &S.pat[n].t[i / STEPS].s[i % STEPS];
+                                    int b = r8(&r);
+                                    for (s = 0; s < 4; s++) if (st[s].on && ((b >> (2 * s)) & 3) < 3) st[s].fill = (uint32_t)(b >> (2 * s)) & 3u;
+                                }
                         }
                     }
                 }

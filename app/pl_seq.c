@@ -39,7 +39,7 @@ static const int8_t SKIPS[5] = {-2, -1, 1, 2, 4};
 step_t step_default(int ch)
 {
     step_t s;
-    s.on = 1; s.spare = 0;
+    s.on = 1; s.fill = 0; s.spare = 0;
     s.vol = DEF_VOL[ch & 3];
     s.len = 6; s.pit = 0; s.bnd = 4; s.bln = 6; s.snd = 0;
     s.dly = 0; s.pan = 0; s.met = 1; s.mph = 0; s.prob = 100; s.rat = 1;
@@ -60,12 +60,26 @@ void cond_set(step_t *st, int c)
     st->mph = COND[c][1];
 }
 
+int when_get(const step_t *st) { return st->fill ? -(int)st->fill : cond_index(st); }
+void when_set(step_t *st, int w)
+{
+    w = pl_clampi(w, -2, 6);
+    cond_set(st, w < 0 ? 0 : w);
+    st->fill = (uint32_t)(w < 0 ? -w : 0);
+}
+int pattern_has_fill(int slot)
+{
+    int i, s;
+    for (i = 0; i < NTRK; i++) for (s = 0; s < STEPS; s++) if (S.pat[slot].t[i].s[s].on && S.pat[slot].t[i].s[s].fill) return 1;
+    return 0;
+}
+
 void step_place(int idx)
 {
     step_t st = CH[Q.cur].last;
     undo_touch(U_TRACK, Q.cur_slot, Q.cur);
     st.on = 1;
-    st.dly = 0; st.met = 1; st.mph = 0; st.prob = 100; st.rat = 1;
+    st.dly = 0; st.met = 1; st.mph = 0; st.prob = 100; st.rat = 1; st.fill = 0;
     S.pat[Q.cur_slot].t[Q.cur].s[idx] = st;
     if (!Q.playing) seq_trigger(Q.cur, &st, eng_now(), 1.0f);
 }
@@ -739,6 +753,7 @@ void song_new(void)
     tmix_default();
     lfo_default();
     S.morph = 0.0f;
+    S.fill_every = 0;
     kit_default();
 }
 
@@ -835,6 +850,7 @@ void seq_stop(void)
 {
     if (Q.playing) eng_midi_clock_stop();
     Q.playing = 0;
+    Q.fill = 0;
 }
 #ifdef PL_LINK
 void seq_toggle(void)
@@ -899,6 +915,7 @@ static void tick(uint32_t t)
     }
 
     if (Q.tick_count % STEPS == 0) ev_bar(Q.tick_count / STEPS);   /* evolve: a new variation, a fill */
+    Q.fill = Q.fill_held || (Q.ev_amt && Q.ev_fill) || (S.fill_every && (Q.tick_count / STEPS) % S.fill_every == S.fill_every - 1u);
 
     /* punch-in automation: record the held fx, erase, or play the lane back */
     pat = &S.pat[Q.cur_slot];
@@ -1063,8 +1080,8 @@ static void tick(uint32_t t)
             if (fire && !Q.sync_silent) {
                 const step_t *st = Q.ev_amt ? ev_step(i, tr, play, len) : &tr->s[play];
                 int prob = st ? st->prob : 100, dly = st ? st->dly : 0;
-                if (st && st->on && lfo_of_track(i)) lfo_hit(i, (float)Q.tick_count + (float)sub / (float)mul, &prob, &dly);
-                if (st && st->on && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
+                if (st && st->on && !step_asleep(st, Q.fill) && lfo_of_track(i)) lfo_hit(i, (float)Q.tick_count + (float)sub / (float)mul, &prob, &dly);
+                if (st && st->on && !step_asleep(st, Q.fill) && !ch_silent(i) && (st->met <= 1 || ch->loop % st->met == st->mph) &&
                     (prob >= 100 || pl_rng_range(&RNG, 1, 100) <= prob)) {
                     uint32_t when = t + sw + pl_f2u((float)sub * sdur + (float)dly * sdur / 8.0f);
                     int r = trat > 1 ? trat : (st->rat > 1 ? st->rat : 1);   /* the live roll beats the step's own */
@@ -1095,7 +1112,7 @@ static void tick(uint32_t t)
 static void step_put(step_t *st, int ch)
 {
     *st = CH[ch].last;
-    st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1;
+    st->on = 1; st->dly = 0; st->met = 1; st->mph = 0; st->prob = 100; st->rat = 1; st->fill = 0;
     if (hit_vol) st->vol = hit_vol;               /* how hard it was hit (Launchpad Pro) */
     if (hit_pit != SEQ_NO_PIT) {                /* the note the keyboard played; past a step's range an octave nearer */
         int p = hit_pit;

@@ -164,6 +164,7 @@ void ui_grid_pattern(int w);             /* a pattern: queued to the bar line wh
 void ui_grid_mute(int ch);
 void ui_grid_len(int ch, int len);       /* a track's length, 1..16 (its pad held + a step) */
 void ui_grid_fx(int k, int on);          /* a punch-in, held on any page */
+void ui_fill(int who, int on);           /* a fill, held (FILL_*) */
 void ui_grid_morph(int on, float level); /* morph held at level; off: back to where it was */
 void ui_grid_amount(int on, float level);/* the held punch-in's amount at level; 0: let go (it stays), -1: let go, back */
 void ui_grid_play(void);

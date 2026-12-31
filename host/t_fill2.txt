@@ -1,0 +1,40 @@
+# 2.9: a fill from the Launchpad (its fifth top button) and from the MIDI map (note 70, CC 108), held; unplugged: let go
+wait 4600
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 3
+wait 300
+tap HOME
+tap S
+down w15
+turn K4 -1
+up w15
+lp 95 1
+wait 100
+fills
+lp 95 0
+wait 100
+fills
+lp 95 1
+wait 100
+tap GLO
+wait 100
+tap GLO
+wait 200
+turn K2 -3
+wait 400
+fills
+tap GLO
+wait 200
+turn K3 1
+wait 100
+midi 90 70 100
+fills
+midi 80 70 0
+fills
+midi B0 108 127
+fills
+midi B0 108 0
+fills

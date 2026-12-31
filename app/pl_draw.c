@@ -327,9 +327,10 @@ static void fill_step_slots(kslot_t *k, char *cap, int capn)
         slot_label(&k[1], "Ratchet"); g_fmt(k[1].value, 20, "%dX", t->rat > 0 ? t->rat : 1); k[1].frac = r / 4.0f;
         slot_label(&k[2], "Chance"); g_fmt(k[2].value, 20, "%d%%", t->prob); k[2].frac = (t->prob - 10) / 90.0f;
         slot_label(&k[3], "Loops");
-        if (t->met <= 1) pl_strncpy(k[3].value, "ALL", 20);
+        if (t->fill) pl_strncpy(k[3].value, t->fill == 1 ? "FILL" : "NO FILL", 20);   /* (2.9: to the left) */
+        else if (t->met <= 1) pl_strncpy(k[3].value, "ALL", 20);
         else g_fmt(k[3].value, 20, "%d/%d", t->mph + 1, t->met);
-        k[3].frac = cond_index(t) / 6.0f;
+        k[3].frac = t->fill ? when_get(t) / 2.0f : cond_index(t) / 6.0f; k[3].bi = 1;
     }
     }
 }
@@ -513,7 +514,10 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
         slot_label(&k[0], "Tempo"); g_itoa(S.bpm, k[0].value); k[0].frac = (S.bpm - 40) / 200.0f;
         slot_label(&k[1], "Switch"); pl_strncpy(k[1].value, SET.pat_now ? "AT ONCE" : "AT BAR", 20);
         k[1].frac = SET.pat_now ? 1.0f : 0.0f;
-        k[2].empty = k[3].empty = 1;
+        slot_label(&k[2], "Auto fill");
+        if (S.fill_every) g_fmt(k[2].value, 20, "%d BARS", S.fill_every); else pl_strncpy(k[2].value, "OFF", 20);
+        k[2].frac = (S.fill_every == 2 ? 1 : S.fill_every == 4 ? 2 : S.fill_every == 8 ? 3 : S.fill_every ? 4 : 0) / 4.0f;
+        k[3].empty = 1;
         g_fmt(cap, capn, "Pattern %d", Q.cur_slot + 1);
         *hint = ui_pattern_held() >= 0 ? "tap: copy, ENV: kit to all" : "hold one, tap: copy";
         break;
@@ -898,7 +902,7 @@ static void draw_help(void)
         {"White keys: the 16 steps", "Tap: note on or off", "Hold a step + knob: edit it", "K S H P: track, listen",
          "1 2 3 4: sound of the track", "M: mute   hold M: solo", "M + K S H P: mute that track", "C held: clear   U: undo"},
         {"KNOB 1-4: values of the page", "SELECT: tempo (HOME held: page)", "ALGORITHM: morph all sounds", "PRESETS: browse the sound",
-         "MASTER: volume", "Step: level, ratchet, chance", "OCT- / OCT+: page back, on", "OCT- + OCT+: this help"},
+         "MASTER: volume", "Step: level, ratchet, chance", "OCT-/+: page   OCT+ held: fill", "OCT- + OCT+: this help"},
         {"HOME steps, again: tracks", "SEL pitch, held: keys", "ENV sound, again: dice", "EDIT synth   ARP random",
          "FX punch-in, reverb   GLO mix, setup, MIDI, colors", "SEQ patterns, again: song", "SAVE library", "PLAY start   REC record"},
         {"FX held + white keys: effects", "Effect held: KNOB 4 its amount", "REC: K S H P drum, C held erase", "Patterns: hold one, tap another", "MIX, K S H P held: track mix",
@@ -1154,7 +1158,7 @@ static void watch_hits(void)
         int h = Q.playing ? CH[t].shown : -1;
         if (h != last[t] && h >= 0 && h < STEPS) {
             const step_t *st = &S.pat[Q.cur_slot].t[t].s[h];
-            if (st->on && !CH[t].mute && !ch_silent(t)) {
+            if (st->on && !step_asleep(st, Q.fill) && !CH[t].mute && !ch_silent(t)) {
                 float lv = 0.45f + 0.55f * (float)(st->vol - 1) / 7.0f;
                 trk_hit[t] = now_ms; trk_lv[t] = lv;
                 if (t == Q.cur) { hit_t[h] = now_ms; hit_lv[h] = lv; }
@@ -1191,13 +1195,17 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
         float e = decay(hit_t[s], 70.0f) * hit_lv[s];
         int pu = (int)(2.0f * e + 0.5f);               /* the punch: into the gaps, 2 px at most */
         uint32_t dt = now_ms - hit_t[s];
+        int zz = step_asleep(st, Q.fill), fg = zz ? C_INK : C_PAPER;   /* it waits for a fill (or for its end): only its outline */
         if (ins) { g_fill(x + ins, y + ins, CW - 2 * ins, CHT - 2 * ins, C_INK); return; }   /* the pop */
-        if (silent) { g_rect(x, y, CW, CHT, C_INK); g_dither(x + 1, y + 1, CW - 2, CHT - 2); }
-        else g_fill(x - pu, y - pu, CW + 2 * pu, CHT + 2 * pu, C_INK);
-        g_notch(x - pu, y - pu, CW + 2 * pu, 8 + pu, -1);
+        if (zz) { g_rect(x, y, CW, CHT, C_INK); g_notch(x, y, CW, 8, C_INK); }
+        else {
+            if (silent) { g_rect(x, y, CW, CHT, C_INK); g_dither(x + 1, y + 1, CW - 2, CHT - 2); }
+            else g_fill(x - pu, y - pu, CW + 2 * pu, CHT + 2 * pu, C_INK);
+            g_notch(x - pu, y - pu, CW + 2 * pu, 8 + pu, -1);
+        }
         if (U.page == PG_SOUND) {                      /* the sound slot, as a digit */
             char d[2] = {(char)('1' + (st->snd & 3)), 0};
-            g_caps_c(d, x + CW / 2, y + CHT / 2 - 7, 3, C_PAPER);
+            g_caps_c(d, x + CW / 2, y + CHT / 2 - 7, 3, fg);
         } else {   /* the page's value: a paper square that travels up (pitch: from the middle up or down) */
             int my = bi ? y + CHT / 2 - 4 - (int)(f * (CHT / 2 - 10))
                         : y + CHT - 13 - (int)(f * (CHT - 21) + 0.5f);
@@ -1207,21 +1215,21 @@ static void draw_cell(int s, const track_t *tr, int head, int silent)
             }
             int mx = x + CW / 2 - 4 + (U.page == PG_GROOVE ? st->pan * 3 : 0);
             int n = U.page == PG_STEP ? (st->snd & 3) + 1 : 1, k;   /* Step: the square falls into as many parts as its sound's number */
-            if (n == 1) g_fill(mx, my, 8, 8, C_PAPER);
-            else if (n == 2) for (k = 0; k < 2; k++) g_fill(mx + k * 5, my, 3, 8, C_PAPER);
-            else if (n == 3) for (k = 0; k < 3; k++) g_fill(mx - 1 + k * 4, my, 2, 8, C_PAPER);
-            else for (k = 0; k < 4; k++) g_fill(mx + (k & 1) * 5, my + (k >> 1) * 5, 3, 3, C_PAPER);
+            if (n == 1) g_fill(mx, my, 8, 8, fg);
+            else if (n == 2) for (k = 0; k < 2; k++) g_fill(mx + k * 5, my, 3, 8, fg);
+            else if (n == 3) for (k = 0; k < 3; k++) g_fill(mx - 1 + k * 4, my, 2, 8, fg);
+            else for (k = 0; k < 4; k++) g_fill(mx + (k & 1) * 5, my + (k >> 1) * 5, 3, 3, fg);
         }
         if (st->prob < 100) {                          /* chance: a meter up the left edge */
             int mh = (CHT - 18) * st->prob / 100;
-            g_fill(x + 2, y + CHT - 5 - (CHT - 18), 3, CHT - 18, C_PAPER);
-            g_fill(x + 3, y + CHT - 5 - mh, 1, mh, C_INK);
+            g_fill(x + 2, y + CHT - 5 - (CHT - 18), 3, CHT - 18, fg);
+            g_fill(x + 3, y + CHT - 5 - mh, 1, mh, zz ? C_PAPER : C_INK);
         }
-        if (st->rat > 1) { int k; for (k = 0; k < st->rat; k++) g_fill(x + 4 + k * 4, y + 3, 2, 4, C_PAPER); }
-        if (st->met > 1) g_tri(x, y + CHT - 9, x, y + CHT - 1, x + 8, y + CHT - 1, C_PAPER);
+        if (st->rat > 1) { int k; for (k = 0; k < st->rat; k++) g_fill(x + 4 + k * 4, y + 3, 2, 4, fg); }
+        if (st->met > 1 || st->fill) g_tri(x, y + CHT - 9, x, y + CHT - 1, x + 8, y + CHT - 1, fg);
         if (head) {                                    /* the playhead: a paper frame, closing in after the hit */
             int in = 5 - (int)(3.0f * decay(hit_t[s], 90.0f) + 0.5f);
-            g_frame(x + in, y + in, CW - 2 * in, CHT - 2 * in, 2, C_PAPER);
+            g_frame(x + in, y + in, CW - 2 * in, CHT - 2 * in, 2, fg);
         }
     } else {
         g_rect(x, y, CW, CHT, C_INK);
@@ -1627,7 +1635,8 @@ static void draw_tracks(void)
         for (i = 0; i < STEPS; i++) {
             int x = gx + (i % 4) * 20, y = qy + (i / 4) * 20;
             if (i >= t->len) { g_fill(x + 8, y + 8, 2, 2, C_INK); continue; }
-            if (t->s[i].on) { g_fill(x, y, 18, 18, C_INK); if (sil) g_dither(x + 2, y + 2, 14, 14); }
+            if (t->s[i].on && step_asleep(&t->s[i], Q.fill)) { g_rect(x, y, 18, 18, C_INK); g_fill(x + 6, y + 6, 6, 6, C_INK); }   /* waits for a fill */
+            else if (t->s[i].on) { g_fill(x, y, 18, 18, C_INK); if (sil) g_dither(x + 2, y + 2, 14, 14); }
             else g_rect(x, y, 18, 18, C_INK);
             if (i == head) { g_frame(x - 2, y - 2, 22, 22, 2, C_INK); if (t->s[i].on) g_fill(x + 6, y + 6, 6, 6, C_PAPER); }
         }
@@ -2138,6 +2147,7 @@ static void draw_band_content(int kind, int y)
             kslot_t *q = &k[U.kb_last & 3];
             int sc = g_caps_w(q->value, 3) <= BAND_W - 8 - g_text_w(q->label) ? 3 : 2;
             g_text(q->label, BAND_X, y + 1, C_INK);
+            if (U.page == PG_STEP && (U.kb_last & 3) == 3 && q->frac < 0) g_text("hold OCT+", BAND_X, y + 14, C_INK);   /* FILL: how to make one */
             g_caps_r(q->value, BAND_X + BAND_W, y + 3, sc, C_INK);
             g_fill(BAND_X, y + 29, BAND_W, 1, C_INK);
             if (q->bi) {

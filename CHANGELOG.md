@@ -4,6 +4,10 @@ Newest first.
 
 ## 2.9.0 (in work)
 
+- **Fills:** a step can wait for its moment. On the Step page KNOB 4 has two new places to the left: FILL (plays only in a
+  fill) and NO FILL (quiet in one). Hold OCT+ while it plays for a fill, a tap still turns the page; or on PATTERNS KNOB 3,
+  Auto fill: the last of every 2, 4, 8 or 16 bars. Also the fifth top button of a Launchpad and note 70 or CC 108 of the
+  MIDI map. A waiting step shows its outline and turns solid in its turn. Older firmware plays all these steps.
 - **See which sound plays:** while the pattern runs, the keys 1-4 flash with the selected track: the sound you hear lights
   up, the one you picked glows half. On the Step page a step's square shows its sound: whole for 1, split into two, three or four for the others.
 - **LFOs per pattern:** the LFOs are still the song's, but each pattern can leave some out. On the LFO page hold MUTE and

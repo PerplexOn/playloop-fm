@@ -276,7 +276,7 @@ static void edit_steps(int knob, int d)
                 st->rat = RATCHETS[pl_clampi(r + (d > 0 ? 1 : -1), 0, 4)];
             }
             else if (knob == 2) st->prob = (int8_t)pl_clampi(st->prob + d * 10, 10, 100);
-            else cond_set(st, cond_index(st) + (d > 0 ? 1 : -1));
+            else when_set(st, when_get(st) + (d > 0 ? 1 : -1));   /* (2.9: left of always: FILL, NO FILL) */
         }
         if (pl_memcmp(&before, st, sizeof before)) changed = 1;
     }
@@ -508,6 +508,13 @@ static void knob(int k, int d)
     case PG_PATTERN:
         if (k == 0) { S.bpm = (uint8_t)pl_clampi(S.bpm + d, 40, 240); ui_mark_dirty(); }
         else if (k == 1) { SET.pat_now = d > 0; set_unsaved = 1; U.full_redraw = 1; }   /* at the bar / at once (2.5.4) */
+        else if (k == 2) {                           /* the automatic fill: off, every 2, 4, 8, 16 bars (2.9) */
+            int e = S.fill_every ? S.fill_every : 1;
+            e = d > 0 ? (e < 16 ? e * 2 : 16) : e / 2;
+            S.fill_every = (uint8_t)(e < 2 ? 0 : e);
+            ui_mark_dirty();
+            U.full_redraw = 1;
+        }
         break;
     case PG_SONG:
         if (k == 0 || k == 1) {
@@ -962,6 +969,14 @@ void ui_grid_pad(int ch, int vel)
     track_pad(ch, 0);
     seq_hit_vol(0);
 }
+/* a fill held (2.9): OCT+, the Launchpad's fifth top button, the MIDI map's note 70. It starts and ends with the steps */
+void ui_fill(int who, int on)
+{
+    int was = Q.fill_held;
+    Q.fill_held = (uint8_t)(on ? was | who : was & ~who);
+    if (!was && Q.fill_held) toast(pattern_has_fill(Q.cur_slot) ? "FILL" : "no FILL steps yet");
+    U.full_redraw = 1;
+}
 /* The MIDI map (2.6): what the Launchpad does, from any controller, a DAW or the MIDI IN jack, on the channel
  * SET.map_ch (the MIDI page, KNOB 3). Notes press and hold, CCs turn (0..127) or press (64 and up).
  *   notes  0-15  steps 1-16 of the picked track (set / clear)    CC 1   ALGORITHM (morph, or the effect on it)
@@ -971,6 +986,7 @@ void ui_grid_pad(int ch, int vel)
  *         32-47  punch-ins 1-16, held
  *         48-63  patterns 1-16 (at the bar line when playing)
  *         64 play / stop, 65 REC, 66 undo, 67 redo, 68 kit dice, 69 pattern dice
+ *         70 fill, held (2.9; CC 108: 64 and up)
  * It comes before notes in on the same channel. */
 static void map_button(int b)
 {
@@ -1005,12 +1021,14 @@ int ui_map_in(uint8_t status, uint8_t d1, uint8_t d2)
             int up = (d2 & 0x7F) >= 64;
             if (up && !cc_was[n - 102]) map_button(n - 102);
             cc_was[n - 102] = (uint8_t)up;
-        } else return 1;
+        } else if (n == 108) { ui_fill(FILL_MIDI, (d2 & 0x7F) >= 64); return 1; }
+        else return 1;
         U.full_redraw = 1;
         ui_mark_dirty();
         return 1;
     }
     if (n >= 32 && n <= 47) { ui_grid_fx(n - 32, on); return 1; }   /* punch-ins: held, so the offs count */
+    if (n == 70) { ui_fill(FILL_MIDI, on); return 1; }              /* a fill: held too */
     if (!on) return 1;
     if (n <= 15) ui_grid_step(n);
     else if (n <= 19) ui_grid_track(n - 16);
@@ -1707,8 +1725,10 @@ static void help_input(uint32_t bp, uint32_t kp)
     U.full_redraw = 1;
 }
 
+#define FILL_HOLD_MS 180u                             /* (shorter: a tap, the next page) */
 void ui_frame(const pl_input_t *in)
 {
+    static uint32_t fill_at PL_POOL;
     uint32_t bp = in->buttons & ~prev.buttons, br = ~in->buttons & prev.buttons;
     uint32_t kp = in->keys & ~prev.keys, kr = ~in->keys & prev.keys;
     uint32_t both = (1u << B_OCTDN) | (1u << B_OCTUP);
@@ -1727,7 +1747,16 @@ void ui_frame(const pl_input_t *in)
             if (left != U.uboot_left) { U.uboot_left = left; U.full_redraw = 1; }
         }
         bp &= ~both;
+        if (Q.fill_held & FILL_KEY) ui_fill(FILL_KEY, 0);
     } else {
+        /* OCT+ held while it plays: a fill, as long as it is down (2.9); a tap still turns the page */
+        if ((in->buttons >> B_OCTUP) & 1u) {
+            if (!((prev.buttons >> B_OCTUP) & 1u)) fill_at = now_ms;
+            else if (Q.playing && !U.help && !both_at && !btn_used[B_OCTUP] && now_ms - fill_at >= FILL_HOLD_MS) {
+                btn_used[B_OCTUP] = 1;
+                ui_fill(FILL_KEY, 1);
+            }
+        } else if (Q.fill_held & FILL_KEY) ui_fill(FILL_KEY, 0);
         if (both_at && (in->buttons & both) == 0) {
             if (now_ms - both_at < 1000u) { U.help = U.help ? 0 : 1; U.full_redraw = 1; }
             both_at = 0;
@@ -2030,6 +2059,7 @@ void ui_leds(void)
     beat = Q.playing && (int32_t)(now - Q.beat_at) >= 0 && now - Q.beat_at < sp;
     if (Q.playing) pl_leds[B_PLAY] = beat ? LED_MID : LED_ON;   /* playing: lit, a dip on each beat (the backlight is the mid level) */
     if (rec) pl_leds[B_REC] = Q.rec_arm ? LED_ON : LED_BREATH;
+    if (Q.fill_held || (Q.fill && pattern_has_fill(Q.cur_slot))) pl_leds[B_OCTUP] = LED_ON;   /* a fill is on (2.9) */
     if (stepin()) {                                  /* step input: REC blinks; on a step page the write position too */
         int on = ((now / 6615u) & 1u) != 0;
         pl_leds[B_REC] = on ? LED_ON : LED_OFF;
@@ -2057,7 +2087,7 @@ void ui_leds(void)
             const step_t *st = &tr->s[w];
             int head = playhead_step(Q.cur) == w;
             if (w >= tr->len) *l = LED_OFF;
-            else if (st->on) *l = head ? LED_OFF : (st->prob < 100 || st->met > 1) ? LED_MID : LED_ON;
+            else if (st->on) *l = head ? LED_OFF : (st->prob < 100 || st->met > 1 || step_asleep(st, Q.fill)) ? LED_MID : LED_ON;
             else *l = head ? LED_ON : (w % 4 == 0) ? LED_GLOW : LED_OFF;   /* an empty 1, 5, 9, 13: a faint glow, the count of four */
             if ((U.held_steps >> w) & 1u) *l = LED_ON;
         }

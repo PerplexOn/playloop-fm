@@ -252,7 +252,7 @@
       <kbd>SELECT</kbd> picks one, let go to jump there. With no step held, the knobs set the next note you place.</p>
     <table>
       <tr><th>BUTTON</th><th>PAGE</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
-      <tr><td><kbd>HOME</kbd></td><td>Step</td><td>Level · Ratchet (1–6 hits) · Chance · Loops (play only on loop n of m)</td></tr>
+      <tr><td><kbd>HOME</kbd></td><td>Step</td><td>Level · Ratchet (1–6 hits) · Chance · Loops (play only on loop n of m; to the left <b>FILL</b> and <b>NO FILL</b>, see Fills)</td></tr>
       <tr><td><kbd>HOME</kbd> again</td><td>Tracks</td><td>Length of K · S · H · P. A white key ends the picked track there. Hold a track key + knob: its clock, x2 · x1 · /2 · /4 (1/32 to 1/4), shown under its length.</td></tr>
       <tr><td><kbd>SEL</kbd></td><td>Pitch, held: keyboard</td><td>Note · Octave · Bend · Bend rate</td></tr>
       <tr><td><kbd>LFO</kbd></td><td>Groove</td><td>Delay · Pan · Note length · Swing (whole song)</td></tr>
@@ -266,7 +266,7 @@
       <tr><td><kbd>GLO</kbd> again</td><td>Setup</td><td>Colors · USB out · LEDs · Sync (see Connect)</td></tr>
       <tr><td><kbd>GLO</kbd> a third time</td><td>MIDI</td><td>Notes in · Notes out · MIDI map (see Connect). The last row shows the last note that came in and where it went.</td></tr>
       <tr><td><kbd>GLO</kbd> a fourth time</td><td>Colors</td><td>(From 2.6.2.) Your own two colors on a color wheel. KNOB 1 picks which one: <kbd>TEXT</kbd> or <kbd>BACK</kbd>. KNOB 2 Hue (around the wheel) · KNOB 3 Strength (from the middle out) · KNOB 4 Light. The screen changes as you turn. Too close to read: the text turns black or white until they are apart again. Hold <kbd>CLEAR</kbd>: start again. In Setup they are <kbd>CUSTOM</kbd>, the last of the Colors. On the viewer page, slide a finger on the wheel. Once more: back to Mix.</td></tr>
-      <tr><td><kbd>SEQ</kbd></td><td>Pattern</td><td>16 patterns on the white keys. A tap picks one (playing: it comes in at the next bar) and ends song mode: the song’s pattern plays out, then yours; on SONG its start slot twice brings the song back. Hold one and tap another: copy. Hold one and press <kbd>ENV</kbd>, then <kbd>ENV</kbd> again: its kit goes to all 16 patterns (notes kept).</td></tr>
+      <tr><td><kbd>SEQ</kbd></td><td>Pattern</td><td>Tempo · Switch at the bar or at once · Auto fill (see Fills). 16 patterns on the white keys. A tap picks one (playing: it comes in at the next bar) and ends song mode: the song’s pattern plays out, then yours; on SONG its start slot twice brings the song back. Hold one and tap another: copy. Hold one and press <kbd>ENV</kbd>, then <kbd>ENV</kbd> again: its kit goes to all 16 patterns (notes kept).</td></tr>
       <tr><td><kbd>SEQ</kbd> again</td><td>Song</td><td>Pattern · Repeats per position. Hold <kbd>SEQ</kbd>: fill the song with every pattern that has notes.</td></tr>
       <tr><td><kbd>SAVE</kbd></td><td>Library</td><td>16 songs. <kbd>SAVE</kbd> again: save. Hold a white key: load.</td></tr>
     </table>
@@ -277,6 +277,16 @@
       longer on H, so the two drift apart and meet again, a pulse below and a second cell in an odd length) and
       <b>drone</b> (a root, a fifth and colours, held for many seconds on slow tracks of 16, 15, 13 and 11 steps,
       most notes only every second or fourth round: nothing comes back for minutes). They roll four synths in one key and mode; rolling one track keeps the key.</p>
+  </section>
+
+  <section>
+    <h2 data-caps="FILLS">Fills</h2>
+    <p>(From 2.9.) Notes that wait for their moment. On the Step page hold a step and turn <kbd>KNOB 4</kbd> to the left:
+      <b>FILL</b>, it plays only in a fill, or <b>NO FILL</b>, it stays quiet in one. A step that waits shows only its
+      outline; when it is its turn, it turns solid.</p>
+    <p>Hold <kbd>OCT+</kbd> while the pattern runs: a fill, as long as you hold it (a tap still turns the page). Or let it come
+      by itself: <kbd>SEQ</kbd>, <kbd>KNOB 3</kbd> <b>Auto fill</b> makes the last of every 2, 4, 8 or 16 bars a fill. Evolve's fills
+      play them too. Saved with the song; older firmware plays all these steps.</p>
   </section>
 
   <section>
@@ -444,7 +454,7 @@
           <kbd>REC</kbd>) beside the steps; the 16 patterns bottom right, in orange against the yellow punch-ins: tap
           one to play it next (at the bar line, it blinks until then; at once when stopped). Morph in the right column.
           Hold a track pad and tap a step: the track ends there. Top row: play, REC, the arrows <b>left</b> and
-          <b>right</b> (blue) undo and redo as the FM-1's UNDO, <b>Drums</b> (red) rolls the whole kit wide as holding
+          <b>right</b> (blue) undo and redo as the FM-1's UNDO, the one after them (white, from 2.9) is a fill as long as you hold it, <b>Drums</b> (red) rolls the whole kit wide as holding
           <kbd>ENV</kbd> on SOUND, <b>Keys</b> (orange) rolls the whole pattern with its kit as holding <kbd>ARP</kbd>
           on RANDOM. On a monome 128 the right half's first six pads: play, REC, pattern dice, kit dice, undo, redo. <b>SMC-PAD</b>: punch-ins in <kbd>GRID</kbd>, the four
           middle pads play K S H P in <kbd>DRUM</kbd>; press both lower corner pads to switch. GRID and DRUM
@@ -503,6 +513,7 @@
           <tr><td>2</td><td>The held punch-in's amount (none held: the one picked on the FX page). It stays.</td></tr>
           <tr><td>20–23</td><td>Length of K, S, H, P (1–16 steps).</td></tr>
           <tr><td>102–107</td><td>As notes 64–69, for buttons that send CCs (64 and up is a press).</td></tr>
+          <tr><td>108</td><td>Fill, held (64 and up); also note 70. From 2.9.</td></tr>
         </table>
         <p>The map comes first on its channel: notes in on the same channel do nothing. A controller on the FM-1's
           own USB port works in <kbd>DRUM</kbd> mode (the port hosts it).</p>

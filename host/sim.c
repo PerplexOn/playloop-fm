@@ -640,6 +640,11 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "chanat")) grid_event(0xD9, (uint8_t)atoi(a), 0);                    /* chanat PRESSURE */
         else if (!strcmp(cmd, "fxamt")) printf("fxamt %.2f\n", (double)S.fxamt[atoi(a) % NFX]);
         else if (!strcmp(cmd, "cur")) printf("cur track %d\n", Q.cur);                              /* the selected track 0..3 */
+        else if (!strcmp(cmd, "fills")) {    /* the marks of the pattern in use, a row each: . empty, x plays, F only in a fill, n not in one */
+            int tk, sk; printf("fills");
+            for (tk = 0; tk < NTRK; tk++) { printf(" "); for (sk = 0; sk < STEPS; sk++) { const step_t *st = &S.pat[Q.cur_slot].t[tk].s[sk]; printf("%c", !st->on ? '.' : "xFn?"[st->fill]); } }
+            printf(" every %d now %d held %d\n", S.fill_every, Q.fill, Q.fill_held);
+        }
         else if (!strcmp(cmd, "lfooff")) {   /* the LFOs that pause: PATTERN:its LFOs (0..19), and how many run here */
             int sn, k, c = 0; printf("lfooff");
             for (sn = 0; sn < SLOTS; sn++) for (k = 0; k < NLFO; k++) if ((S.pat[sn].lfo_off[k >> 3] >> (k & 7)) & 1) printf(" %d:%d", sn + 1, k);
